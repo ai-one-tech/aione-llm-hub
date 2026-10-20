@@ -1,7 +1,46 @@
 basePath: /
 definitions:
+  admin.VersionDiff:
+    properties:
+      a: {}
+      b: {}
+      different:
+        type: boolean
+      field:
+        type: string
+    type: object
+  domain.PromptMessage:
+    properties:
+      content:
+        type: string
+      role:
+        type: string
+    type: object
+  domain.VariableDef:
+    properties:
+      default:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+      required:
+        type: boolean
+    type: object
+  http.CreateWorkspaceRequest:
+    properties:
+      code:
+        type: string
+      name:
+        type: string
+    required:
+    - code
+    - name
+    type: object
   http.ErrorResponse:
     properties:
+      code:
+        type: string
       message:
         type: string
     type: object
@@ -10,6 +49,226 @@ definitions:
       status:
         example: ok
         type: string
+    type: object
+  http.LoginRequest:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  http.MeResponse:
+    properties:
+      username:
+        type: string
+    type: object
+  http.ModelDTO:
+    properties:
+      capabilities:
+        items:
+          type: string
+        type: array
+      contextLength:
+        type: integer
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      id:
+        type: integer
+      modelId:
+        type: string
+      name:
+        type: string
+      providerId:
+        type: integer
+      status:
+        type: string
+      taskType:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.ModelRequest:
+    properties:
+      capabilities:
+        items:
+          type: string
+        type: array
+      contextLength:
+        type: integer
+      modelId:
+        type: string
+      name:
+        type: string
+      providerId:
+        type: integer
+    required:
+    - name
+    type: object
+  http.ProviderDTO:
+    properties:
+      baseUrl:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      credentialMasked:
+        type: string
+      credentialSet:
+        type: boolean
+      id:
+        type: integer
+      name:
+        type: string
+      status:
+        type: string
+      type:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.ProviderRequest:
+    properties:
+      baseUrl:
+        type: string
+      credential:
+        type: string
+      name:
+        type: string
+      type:
+        type: string
+    required:
+    - baseUrl
+    - name
+    type: object
+  http.SceneDTO:
+    properties:
+      activatedAt:
+        type: string
+      activatedBy:
+        type: string
+      activeVersionId:
+        type: integer
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      sceneCode:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.SceneRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      sceneCode:
+        type: string
+    required:
+    - name
+    type: object
+  http.SceneVersionDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      fallbackModelId:
+        type: integer
+      id:
+        type: integer
+      modelId:
+        type: integer
+      params:
+        additionalProperties: {}
+        type: object
+      promptTemplate:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      remark:
+        type: string
+      retryTimes:
+        type: integer
+      sceneId:
+        type: integer
+      status:
+        type: string
+      timeoutMs:
+        type: integer
+      variableDefs:
+        items:
+          $ref: '#/definitions/domain.VariableDef'
+        type: array
+      versionNo:
+        type: integer
+    type: object
+  http.SceneVersionRequest:
+    properties:
+      fallbackModelId:
+        type: integer
+      modelId:
+        type: integer
+      params:
+        additionalProperties: {}
+        type: object
+      promptTemplate:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      remark:
+        type: string
+      retryTimes:
+        type: integer
+      timeoutMs:
+        type: integer
+      variableDefs:
+        items:
+          $ref: '#/definitions/domain.VariableDef'
+        type: array
+    required:
+    - modelId
+    - promptTemplate
+    type: object
+  http.StatusRequest:
+    properties:
+      status:
+        type: string
+    required:
+    - status
+    type: object
+  http.UpdateWorkspaceRequest:
+    properties:
+      name:
+        type: string
+    required:
+    - name
+    type: object
+  http.VersionCompareResponse:
+    properties:
+      a:
+        $ref: '#/definitions/http.SceneVersionDTO'
+      b:
+        $ref: '#/definitions/http.SceneVersionDTO'
+      diffs:
+        items:
+          $ref: '#/definitions/admin.VersionDiff'
+        type: array
     type: object
   http.WorkspaceDTO:
     properties:
@@ -32,6 +291,595 @@ info:
   title: aione LLM Hub API
   version: "0.1"
 paths:
+  /api/admin/auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 凭据
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.MeResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 管理端登录
+      tags:
+      - admin-auth
+  /api/admin/auth/logout:
+    post:
+      responses:
+        "204":
+          description: No Content
+      summary: 管理端登出
+      tags:
+      - admin-auth
+  /api/admin/auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.MeResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 当前登录账号
+      tags:
+      - admin-auth
+  /api/admin/models:
+    get:
+      parameters:
+      - description: 按供应商过滤
+        in: query
+        name: providerId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.ModelDTO'
+            type: array
+      summary: 模型列表
+      tags:
+      - admin-provider
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 模型
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ModelRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.ModelDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 注册模型
+      tags:
+      - admin-provider
+  /api/admin/models/{id}:
+    delete:
+      parameters:
+      - description: 模型 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除模型（被引用则返回 409）
+      tags:
+      - admin-provider
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 模型 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 模型
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ModelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ModelDTO'
+      summary: 修改模型
+      tags:
+      - admin-provider
+  /api/admin/models/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 模型 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态 active/disabled
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: 启用/停用模型
+      tags:
+      - admin-provider
+  /api/admin/providers:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.ProviderDTO'
+            type: array
+      summary: 供应商列表
+      tags:
+      - admin-provider
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 供应商
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.ProviderDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建供应商
+      tags:
+      - admin-provider
+  /api/admin/providers/{id}:
+    delete:
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除供应商
+      tags:
+      - admin-provider
+    get:
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ProviderDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 供应商详情
+      tags:
+      - admin-provider
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 供应商
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ProviderDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改供应商
+      tags:
+      - admin-provider
+  /api/admin/providers/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态 active/disabled
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: 启用/停用供应商
+      tags:
+      - admin-provider
+  /api/admin/scenes:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.SceneDTO'
+            type: array
+      summary: Scene 列表
+      tags:
+      - admin-scene
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SceneRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.SceneDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建 Scene
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除 Scene
+      tags:
+      - admin-scene
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SceneDTO'
+      summary: Scene 详情
+      tags:
+      - admin-scene
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Scene
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SceneRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SceneDTO'
+      summary: 修改 Scene
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.SceneVersionDTO'
+            type: array
+      summary: Scene 版本列表
+      tags:
+      - admin-scene
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SceneVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.SceneVersionDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 新建 Scene 版本
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions/{vid}:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID
+        in: path
+        name: vid
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SceneVersionDTO'
+      summary: Scene 版本详情
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions/{vid}/activate:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID
+        in: path
+        name: vid
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 设为生效版本（回滚即切换到历史版本）
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions/{vid}/archive:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID
+        in: path
+        name: vid
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 归档版本
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions/compare:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID A
+        in: query
+        name: a
+        required: true
+        type: integer
+      - description: 版本 ID B
+        in: query
+        name: b
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.VersionCompareResponse'
+      summary: 版本对比
+      tags:
+      - admin-scene
   /api/admin/workspaces:
     get:
       produces:
@@ -43,13 +891,109 @@ paths:
             items:
               $ref: '#/definitions/http.WorkspaceDTO'
             type: array
-        "500":
-          description: Internal Server Error
+        "401":
+          description: Unauthorized
           schema:
             $ref: '#/definitions/http.ErrorResponse'
       summary: 工作空间列表
       tags:
-      - admin
+      - admin-workspace
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作空间
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.CreateWorkspaceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.WorkspaceDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建工作空间
+      tags:
+      - admin-workspace
+  /api/admin/workspaces/{id}:
+    delete:
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除工作空间
+      tags:
+      - admin-workspace
+    get:
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.WorkspaceDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 工作空间详情
+      tags:
+      - admin-workspace
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 工作空间
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.UpdateWorkspaceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.WorkspaceDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改工作空间
+      tags:
+      - admin-workspace
   /healthz:
     get:
       produces:

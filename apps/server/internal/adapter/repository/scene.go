@@ -1,0 +1,350 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"aione-llm-hub/server/internal/domain"
+	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/reqctx"
+	"aione-llm-hub/server/internal/usecase/port"
+)
+
+type sceneRepository struct{ pool *pgxpool.Pool }
+
+func NewSceneRepository(pool *pgxpool.Pool) port.SceneRepository {
+	return &sceneRepository{pool: pool}
+}
+
+// ErrNoWorkspace 上下文中缺少工作空间（编程错误，不应出现）。
+var ErrNoWorkspace = errors.New("context 缺少工作空间")
+
+func wsOf(ctx context.Context) (int64, error) {
+	id, ok := reqctx.WorkspaceID(ctx)
+	if !ok {
+		return 0, ErrNoWorkspace
+	}
+	return id, nil
+}
+
+func int8Ptr(v pgtype.Int8) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int64
+}
+
+func toScene(r sqlc.Scene) domain.Scene {
+	s := domain.Scene{
+		ID: r.ID, WorkspaceID: r.WorkspaceID, Code: r.SceneCode, Name: r.Name, Description: r.Description,
+		Status: r.Status, ActiveVersionID: int8Ptr(r.ActiveVersionID), ActivatedBy: r.ActivatedBy.String,
+		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
+	if r.ActivatedAt.Valid {
+		t := r.ActivatedAt.Time
+		s.ActivatedAt = &t
+	}
+	return s
+}
+
+func toVersion(r sqlc.SceneVersion) (domain.SceneVersion, error) {
+	v := domain.SceneVersion{
+		ID: r.ID, WorkspaceID: r.WorkspaceID, SceneID: r.SceneID, VersionNo: r.VersionNo,
+		ModelID: r.ModelID, FallbackModelID: int8Ptr(r.FallbackModelID),
+		TimeoutMS: r.TimeoutMs, RetryTimes: r.RetryTimes, Status: r.Status, Remark: r.Remark,
+		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+	}
+	if err := json.Unmarshal(r.PromptTemplate, &v.Messages); err != nil {
+		return v, err
+	}
+	if err := json.Unmarshal(r.VariableDefs, &v.Variables); err != nil {
+		return v, err
+	}
+	if err := json.Unmarshal(r.Params, &v.Params); err != nil {
+		return v, err
+	}
+	return v, nil
+}
+
+func (r *sceneRepository) List(ctx context.Context) ([]domain.Scene, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Scene
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		rows, err := q.ListScenes(ctx, ws)
+		for _, row := range rows {
+			out = append(out, toScene(row))
+		}
+		return err
+	})
+	return out, mapErr(err)
+}
+
+func (r *sceneRepository) Get(ctx context.Context, id int64) (*domain.Scene, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out domain.Scene
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.GetScene(ctx, sqlc.GetSceneParams{WorkspaceID: ws, ID: id})
+		out = toScene(row)
+		return err
+	})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &out, nil
+}
+
+func (r *sceneRepository) Create(ctx context.Context, s *domain.Scene) (*domain.Scene, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out domain.Scene
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.CreateScene(ctx, sqlc.CreateSceneParams{
+			WorkspaceID: ws, SceneCode: s.Code, Name: s.Name, Description: s.Description, CreatedBy: s.CreatedBy,
+		})
+		out = toScene(row)
+		return err
+	})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &out, nil
+}
+
+func (r *sceneRepository) Update(ctx context.Context, id int64, name, description string) (*domain.Scene, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out domain.Scene
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.UpdateScene(ctx, sqlc.UpdateSceneParams{WorkspaceID: ws, ID: id, Name: name, Description: description})
+		out = toScene(row)
+		return err
+	})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &out, nil
+}
+
+func (r *sceneRepository) Delete(ctx context.Context, id int64) error {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return err
+	}
+	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		n, err := q.DeleteScene(ctx, sqlc.DeleteSceneParams{WorkspaceID: ws, ID: id})
+		if err == nil && n == 0 {
+			return domain.ErrNotFound
+		}
+		return err
+	}))
+}
+
+func (r *sceneRepository) CreateVersion(ctx context.Context, sceneID int64, v *domain.SceneVersion) (*domain.SceneVersion, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tpl, _ := json.Marshal(v.Messages)
+	defs, _ := json.Marshal(v.Variables)
+	params := v.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	pj, _ := json.Marshal(params)
+	fb := pgtype.Int8{}
+	if v.FallbackModelID != nil {
+		fb = pgtype.Int8{Int64: *v.FallbackModelID, Valid: true}
+	}
+	var out domain.SceneVersion
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		// 行锁串行化同一 Scene 的版本号分配
+		if _, err := q.LockScene(ctx, sqlc.LockSceneParams{WorkspaceID: ws, ID: sceneID}); err != nil {
+			return err
+		}
+		no, err := q.NextVersionNo(ctx, sceneID)
+		if err != nil {
+			return err
+		}
+		row, err := q.CreateSceneVersion(ctx, sqlc.CreateSceneVersionParams{
+			WorkspaceID: ws, SceneID: sceneID, VersionNo: no, PromptTemplate: tpl, VariableDefs: defs, Params: pj,
+			ModelID: v.ModelID, FallbackModelID: fb, TimeoutMs: v.TimeoutMS, RetryTimes: v.RetryTimes,
+			Remark: v.Remark, CreatedBy: v.CreatedBy,
+		})
+		if err != nil {
+			return err
+		}
+		out, err = toVersion(row)
+		return err
+	})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &out, nil
+}
+
+func (r *sceneRepository) ListVersions(ctx context.Context, sceneID int64) ([]domain.SceneVersion, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.SceneVersion
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		rows, err := q.ListSceneVersions(ctx, sqlc.ListSceneVersionsParams{WorkspaceID: ws, SceneID: sceneID})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			v, err := toVersion(row)
+			if err != nil {
+				return err
+			}
+			out = append(out, v)
+		}
+		return nil
+	})
+	return out, mapErr(err)
+}
+
+func (r *sceneRepository) GetVersion(ctx context.Context, sceneID, versionID int64) (*domain.SceneVersion, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out domain.SceneVersion
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.GetSceneVersion(ctx, sqlc.GetSceneVersionParams{WorkspaceID: ws, SceneID: sceneID, ID: versionID})
+		if err != nil {
+			return err
+		}
+		out, err = toVersion(row)
+		return err
+	})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &out, nil
+}
+
+func (r *sceneRepository) ArchiveVersion(ctx context.Context, sceneID, versionID int64) error {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return err
+	}
+	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		n, err := q.SetSceneVersionStatus(ctx, sqlc.SetSceneVersionStatusParams{
+			WorkspaceID: ws, SceneID: sceneID, ID: versionID, Status: domain.VersionArchived,
+		})
+		if err == nil && n == 0 {
+			return domain.ErrNotFound
+		}
+		return err
+	}))
+}
+
+func (r *sceneRepository) Activate(ctx context.Context, sceneID, versionID int64, operator string) error {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return err
+	}
+	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		n, err := q.ActivateSceneVersion(ctx, sqlc.ActivateSceneVersionParams{
+			WorkspaceID: ws, ID: sceneID, ActiveVersionID: pgtype.Int8{Int64: versionID, Valid: true},
+			ActivatedBy: pgtype.Text{String: operator, Valid: true},
+		})
+		if err == nil && n == 0 {
+			return domain.ErrNotFound
+		}
+		return err
+	}))
+}
+
+func (r *sceneRepository) ListCodes(ctx context.Context, workspaceID int64) ([]string, error) {
+	var out []string
+	err := withWorkspace(ctx, r.pool, workspaceID, func(q *sqlc.Queries) error {
+		var err error
+		out, err = q.ListActiveSceneCodes(ctx, workspaceID)
+		return err
+	})
+	return out, mapErr(err)
+}
+
+func (r *sceneRepository) resolve(ctx context.Context, q *sqlc.Queries, modelID int64) (*domain.ResolvedModel, error) {
+	m, err := q.GetModelAny(ctx, modelID)
+	if err != nil {
+		return nil, err
+	}
+	p, err := q.GetProviderAny(ctx, m.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.ResolvedModel{Model: *toModel(m), Provider: *toProvider(p)}, nil
+}
+
+func (r *sceneRepository) LoadRuntime(ctx context.Context, workspaceID int64, sceneCode string) (*domain.SceneRuntime, error) {
+	var out domain.SceneRuntime
+	err := withWorkspace(ctx, r.pool, workspaceID, func(q *sqlc.Queries) error {
+		sc, err := q.GetSceneByCode(ctx, sqlc.GetSceneByCodeParams{WorkspaceID: workspaceID, SceneCode: sceneCode})
+		if err != nil {
+			return err
+		}
+		if !sc.ActiveVersionID.Valid || sc.Status != "active" {
+			return domain.ErrNotFound
+		}
+		vr, err := q.GetSceneVersionByID(ctx, sqlc.GetSceneVersionByIDParams{WorkspaceID: workspaceID, ID: sc.ActiveVersionID.Int64})
+		if err != nil {
+			return err
+		}
+		v, err := toVersion(vr)
+		if err != nil {
+			return err
+		}
+		primary, err := r.resolve(ctx, q, v.ModelID)
+		if err != nil {
+			return err
+		}
+		out = domain.SceneRuntime{Scene: toScene(sc), Version: v, Primary: *primary}
+		if v.FallbackModelID != nil {
+			if out.Fallback, err = r.resolve(ctx, q, *v.FallbackModelID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &out, nil
+}
+
+func (r *sceneRepository) ModelUsable(ctx context.Context, modelID int64) (bool, error) {
+	q := sqlc.New(r.pool)
+	m, err := q.GetModel(ctx, modelID)
+	if err != nil {
+		if e := mapErr(err); errors.Is(e, domain.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	p, err := q.GetProvider(ctx, m.ProviderID)
+	if err != nil {
+		if e := mapErr(err); errors.Is(e, domain.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return m.Status == domain.StatusActive && p.Status == domain.StatusActive, nil
+}

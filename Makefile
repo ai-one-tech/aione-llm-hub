@@ -4,7 +4,7 @@ GO_BIN := $(shell bash -lc 'dirname "$$(command -v go)"' 2>/dev/null | tail -1)
 GOBIN  := $(shell bash -lc 'go env GOPATH' 2>/dev/null | tail -1)/bin
 export PATH := $(GO_BIN):$(GOBIN):$(PATH)
 
-.PHONY: install dev-web build-web swag sqlc tidy build-server run-server test-server vet-server
+.PHONY: migrate-up migrate-down migrate-new migrate-version install dev-web build-web swag sqlc tidy build-server run-server test-server vet-server
 
 install:
 	pnpm install
@@ -36,3 +36,17 @@ test-server:
 
 vet-server:
 	cd $(SERVER) && go vet ./...
+
+# 迁移：make migrate-up APP_ENV=local-dev；回退 make migrate-down APP_ENV=local-dev N=1
+# 新建：make migrate-new NAME=add_xxx APP_ENV=local-dev
+migrate-up:
+	cd $(SERVER) && APP_ENV=$(APP_ENV) go run ./cmd/migrate up
+
+migrate-down:
+	cd $(SERVER) && APP_ENV=$(APP_ENV) go run ./cmd/migrate down $(N)
+
+migrate-new:
+	cd $(SERVER) && APP_ENV=$(APP_ENV) go run ./cmd/migrate new $(NAME)
+
+migrate-version:
+	cd $(SERVER) && APP_ENV=$(APP_ENV) go run ./cmd/migrate version

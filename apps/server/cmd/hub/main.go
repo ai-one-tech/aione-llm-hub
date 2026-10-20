@@ -18,6 +18,7 @@ import (
 
 	_ "aione-llm-hub/server/docs" // swag 生成的 OpenAPI 文档
 
+	"aione-llm-hub/server/internal/adapter/cache"
 	apihttp "aione-llm-hub/server/internal/adapter/http"
 	"aione-llm-hub/server/internal/adapter/repository"
 	"aione-llm-hub/server/internal/infra/config"
@@ -47,6 +48,18 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if err := db.CheckMigrated(cfg.DatabaseURL, cfg.MigrationsDir); err != nil {
+		return err
+	}
+	accounts := make([]admin.Account, 0, len(cfg.AdminAccounts))
+	for _, a := range cfg.AdminAccounts {
+		accounts = append(accounts, admin.Account{Username: a.Username, PasswordHash: a.PasswordHash})
+	}
+	authUC, err := admin.NewAuthUsecase(accounts)
+	if err != nil {
+		return err
+	}
+
 	pool, err := db.NewPool(ctx, cfg.DatabaseURL, cfg.DBMaxConns)
 	if err != nil {
 		return err
@@ -57,12 +70,24 @@ func run() error {
 	workspaceRepo := repository.NewWorkspaceRepository(pool)
 	workspaceUC := admin.NewWorkspaceUsecase(workspaceRepo)
 
+	sceneRepo := repository.NewSceneRepository(pool)
+	sceneCache := cache.NewSceneCache(sceneRepo, 60*time.Second)
+	// 供应商/模型变更后清空全部 Scene 缓存
+	providerUC := admin.NewProviderUsecase(
+		repository.NewProviderRepository(pool), repository.NewModelRepository(pool), sceneCache.InvalidateAll)
+	sceneUC := admin.NewSceneUsecase(sceneRepo, sceneCache)
+
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: apihttp.NewRouter(apihttp.Deps{
 			Env:            cfg.Env,
 			SwaggerEnabled: cfg.SwaggerEnabled,
 			Workspace:      workspaceUC,
+			Auth:           authUC,
+			Provider:       providerUC,
+			Scene:          sceneUC,
+			SessionSecret:  cfg.SessionSecret,
+			SessionTTL:     time.Duration(cfg.SessionTTLHours) * time.Hour,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

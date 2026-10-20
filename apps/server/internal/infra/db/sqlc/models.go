@@ -10,6 +10,70 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Model struct {
+	ID            int64
+	ProviderID    int64
+	Name          string
+	ModelID       string
+	TaskType      string
+	ContextLength int32
+	Capabilities  []string
+	Status        string
+	CreatedBy     string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeletedAt     pgtype.Timestamptz
+}
+
+type Provider struct {
+	ID         int64
+	Name       string
+	Type       string
+	BaseUrl    string
+	Credential string
+	Status     string
+	CreatedBy  string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	DeletedAt  pgtype.Timestamptz
+}
+
+type Scene struct {
+	ID              int64
+	WorkspaceID     int64
+	SceneCode       string
+	Name            string
+	Description     string
+	TaskType        string
+	Status          string
+	ActiveVersionID pgtype.Int8
+	ActivatedBy     pgtype.Text
+	ActivatedAt     pgtype.Timestamptz
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	DeletedAt       pgtype.Timestamptz
+}
+
+type SceneVersion struct {
+	ID              int64
+	WorkspaceID     int64
+	SceneID         int64
+	VersionNo       int32
+	PromptTemplate  []byte
+	VariableDefs    []byte
+	Params          []byte
+	ModelID         int64
+	FallbackModelID pgtype.Int8
+	TimeoutMs       int32
+	RetryTimes      int32
+	Status          string
+	Remark          string
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
 type Workspace struct {
 	ID        int64
 	Code      string

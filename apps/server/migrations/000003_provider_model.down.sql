@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS model;
+DROP TABLE IF EXISTS provider;

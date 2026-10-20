@@ -40,6 +40,11 @@ type Config struct {
 	SessionSecret    string
 	LogLevel         string
 	SwaggerEnabled   bool
+
+	SessionTTLHours     int
+	LogQueueSize        int
+	MaxRequestBodyBytes int64
+	MigrationsDir       string
 }
 
 // IsProdLike 生产或连接生产资源的环境。
@@ -84,6 +89,22 @@ func Load() (*Config, error) {
 	} else {
 		c.LogRetentionDays = int(days)
 	}
+	if v, err := getInt32("SESSION_TTL_HOURS", 12); err != nil {
+		errs = append(errs, err)
+	} else {
+		c.SessionTTLHours = int(v)
+	}
+	if v, err := getInt32("LOG_QUEUE_SIZE", 10000); err != nil {
+		errs = append(errs, err)
+	} else {
+		c.LogQueueSize = int(v)
+	}
+	if v, err := getInt32("MAX_REQUEST_BODY_BYTES", 1<<20); err != nil {
+		errs = append(errs, err)
+	} else {
+		c.MaxRequestBodyBytes = int64(v)
+	}
+	c.MigrationsDir = getString("MIGRATIONS_DIR", "migrations")
 	// Swagger 默认：生产类环境关闭，其余开启，可由环境变量显式覆盖
 	if c.SwaggerEnabled, err = getBool("SWAGGER_ENABLED", !c.IsProdLike()); err != nil {
 		errs = append(errs, err)
@@ -106,6 +127,15 @@ func Load() (*Config, error) {
 	if c.LogRetentionDays <= 0 {
 		errs = append(errs, errors.New("LOG_RETENTION_DAYS 必须大于 0"))
 	}
+	if c.SessionTTLHours <= 0 {
+		errs = append(errs, errors.New("SESSION_TTL_HOURS 必须大于 0"))
+	}
+	if c.LogQueueSize <= 0 {
+		errs = append(errs, errors.New("LOG_QUEUE_SIZE 必须大于 0"))
+	}
+	if c.MaxRequestBodyBytes <= 0 {
+		errs = append(errs, errors.New("MAX_REQUEST_BODY_BYTES 必须大于 0"))
+	}
 	if env == EnvLocalProd && os.Getenv("CONFIRM_PROD") != "true" {
 		errs = append(errs, errors.New("local-prod 连接生产资源，需显式设置 CONFIRM_PROD=true"))
 	}
@@ -127,6 +157,9 @@ func (c *Config) LogValue() slog.Value {
 		slog.Bool("session_secret_set", c.SessionSecret != ""),
 		slog.String("log_level", c.LogLevel),
 		slog.Bool("swagger_enabled", c.SwaggerEnabled),
+		slog.Int("session_ttl_hours", c.SessionTTLHours),
+		slog.Int("log_queue_size", c.LogQueueSize),
+		slog.Int64("max_request_body_bytes", c.MaxRequestBodyBytes),
 	)
 }
 
