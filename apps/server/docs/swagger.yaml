@@ -1,0 +1,65 @@
+basePath: /
+definitions:
+  http.ErrorResponse:
+    properties:
+      message:
+        type: string
+    type: object
+  http.HealthResponse:
+    properties:
+      status:
+        example: ok
+        type: string
+    type: object
+  http.WorkspaceDTO:
+    properties:
+      code:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: aione LLM Hub 管理端与调用入口 API
+  title: aione LLM Hub API
+  version: "0.1"
+paths:
+  /api/admin/workspaces:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.WorkspaceDTO'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 工作空间列表
+      tags:
+      - admin
+  /healthz:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.HealthResponse'
+      summary: 存活检查
+      tags:
+      - system
+swagger: "2.0"

@@ -8,6 +8,8 @@
 *.so
 *.dylib
 
+.history
+
 # Test binary, built with `go test -c`
 *.test
 
@@ -31,3 +33,10 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# monorepo
+node_modules/
+dist/
+
+# server build output
+apps/server/bin/

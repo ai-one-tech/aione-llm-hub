@@ -1,0 +1,29 @@
+{
+  "name": "aione-llm-hub",
+  "private": true,
+  "packageManager": "pnpm@11.5.0",
+  "scripts": {
+    "install:all": "pnpm install",
+
+    "dev:web": "pnpm --filter @aione/web dev",
+    "build:web": "pnpm --filter @aione/web build",
+    "lint:web": "pnpm --filter @aione/web lint",
+    "format:web": "pnpm --filter @aione/web format",
+    "preview:web": "pnpm --filter @aione/web preview",
+
+    "dev:server": "make run-server APP_ENV=local-dev",
+    "dev:server:local-dev": "make run-server APP_ENV=local-dev",
+    "dev:server:local-uat": "make run-server APP_ENV=local-uat",
+    "dev:server:local-prod": "make run-server APP_ENV=local-prod",
+    "build:server": "make build-server",
+    "test:server": "make test-server",
+    "vet:server": "make vet-server",
+    "tidy:server": "make tidy",
+
+    "gen:swag": "make swag",
+    "gen:sqlc": "make sqlc",
+    "gen": "pnpm gen:sqlc && pnpm gen:swag",
+
+    "build": "pnpm build:web && pnpm build:server"
+  }
+}

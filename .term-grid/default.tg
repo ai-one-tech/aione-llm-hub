@@ -1,0 +1,41 @@
+cells:
+  - command:
+      default: pnpm dev:web
+    cwd: .
+    delay: 0
+    env: {}
+    envFiles: []
+    id: cell-1
+    order: 1
+    title: dev:web
+  - command:
+      default: pnpm dev:server:local-uat
+    cwd: .
+    delay: 0
+    env: {}
+    envFiles: []
+    id: cell-2
+    order: 2
+    title: dev:server:local-uat
+  - command:
+      default: pnpm gen
+    cwd: .
+    delay: 0
+    env: {}
+    envFiles: []
+    id: cell-3
+    order: 3
+    title: gen
+  - cwd: .
+    delay: 0
+    id: cell-4
+    order: 4
+    title: Terminal 4
+initialDelay: 2000
+language: zh
+layout:
+  cols: 2
+  rows: 2
+maxOutputLines: 5000
+mergedCells: []
+name: default

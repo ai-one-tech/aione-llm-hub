@@ -1,0 +1,38 @@
+# Go 由 vfox 管理，需要登录 shell 才能定位；swag / sqlc 位于 GOPATH/bin
+SERVER := apps/server
+GO_BIN := $(shell bash -lc 'dirname "$$(command -v go)"' 2>/dev/null | tail -1)
+GOBIN  := $(shell bash -lc 'go env GOPATH' 2>/dev/null | tail -1)/bin
+export PATH := $(GO_BIN):$(GOBIN):$(PATH)
+
+.PHONY: install dev-web build-web swag sqlc tidy build-server run-server test-server vet-server
+
+install:
+	pnpm install
+
+dev-web:
+	pnpm dev:web
+
+build-web:
+	pnpm build:web
+
+swag:
+	cd $(SERVER) && swag init -g cmd/hub/main.go -o docs --parseDependency=false
+
+sqlc:
+	cd $(SERVER) && sqlc generate
+
+tidy:
+	cd $(SERVER) && go mod tidy
+
+build-server:
+	cd $(SERVER) && go build -o bin/hub ./cmd/hub
+
+# 用法：make run-server APP_ENV=local-dev
+run-server:
+	cd $(SERVER) && APP_ENV=$(APP_ENV) go run ./cmd/hub
+
+test-server:
+	cd $(SERVER) && go test ./...
+
+vet-server:
+	cd $(SERVER) && go vet ./...

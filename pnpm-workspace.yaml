@@ -1,0 +1,6 @@
+packages:
+  - apps/web
+
+# node-pty 仅用于 code-inspector 的终端 AI 功能，复制路径不需要，明确跳过其构建脚本
+allowBuilds:
+  node-pty: false
