@@ -50,7 +50,10 @@ export function Providers() {
 
   const selected =
     providers.data?.find((p) => p.id === selectedId) ?? providers.data?.[0] ?? null
-  const selectedModels = models.data?.filter((m) => m.providerId === selected?.id) ?? []
+  // 启用的模型排在前面,其余保持原有顺序(sort 稳定)
+  const selectedModels = (models.data?.filter((m) => m.providerId === selected?.id) ?? []).sort(
+    (a, b) => Number(b.status === 'active') - Number(a.status === 'active'),
+  )
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: providersKey })

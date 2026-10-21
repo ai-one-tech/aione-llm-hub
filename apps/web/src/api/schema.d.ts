@@ -1280,7 +1280,7 @@ export interface paths {
                 };
             };
         };
-        /** 修改 Scene 版本（原地修改，版本号不变） */
+        /** 修改 Scene 版本（保存即新增一条版本，版本号 = 最大值 +1） */
         put: {
             parameters: {
                 query?: never;
@@ -2196,6 +2196,8 @@ export interface components {
             total?: number;
         };
         "http.ChatCompletionRequest": {
+            /** @description 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id */
+            biz_id?: string;
             /** @description true 时响应附带发给上游的请求参数（不含凭证） */
             debug?: boolean;
             messages?: components["schemas"]["http.ChatMessage"][];
@@ -2259,6 +2261,8 @@ export interface components {
             code?: string;
             message?: string;
             param?: string;
+            /** @description 调用日志的 traceId；请求未进入调用链路时为空 */
+            trace_id?: string;
             type?: string;
         };
         "http.OpenAIErrorResponse": {
@@ -2283,6 +2287,8 @@ export interface components {
             type?: string;
         };
         "http.ResponsesRequest": {
+            /** @description 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id */
+            biz_id?: string;
             /** @description true 时响应附带发给上游的请求参数（不含凭证） */
             debug?: boolean;
             /** @description 文本，或 message 条目数组（content 为文本 / input_text 片段数组 / JSON 对象）；可为空 */

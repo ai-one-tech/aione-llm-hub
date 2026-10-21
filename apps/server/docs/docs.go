@@ -1266,7 +1266,7 @@ const docTemplate = `{
                 "tags": [
                     "admin-scene"
                 ],
-                "summary": "修改 Scene 版本（原地修改，版本号不变）",
+                "summary": "修改 Scene 版本（保存即新增一条版本，版本号 = 最大值 +1）",
                 "parameters": [
                     {
                         "type": "integer",
@@ -2247,6 +2247,10 @@ const docTemplate = `{
         "http.ChatCompletionRequest": {
             "type": "object",
             "properties": {
+                "biz_id": {
+                    "description": "业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id",
+                    "type": "string"
+                },
                 "debug": {
                     "description": "true 时响应附带发给上游的请求参数（不含凭证）",
                     "type": "boolean"
@@ -2442,6 +2446,10 @@ const docTemplate = `{
                 "param": {
                     "type": "string"
                 },
+                "trace_id": {
+                    "description": "调用日志的 traceId；请求未进入调用链路时为空",
+                    "type": "string"
+                },
                 "type": {
                     "type": "string"
                 }
@@ -2514,6 +2522,10 @@ const docTemplate = `{
         "http.ResponsesRequest": {
             "type": "object",
             "properties": {
+                "biz_id": {
+                    "description": "业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id",
+                    "type": "string"
+                },
                 "debug": {
                     "description": "true 时响应附带发给上游的请求参数（不含凭证）",
                     "type": "boolean"

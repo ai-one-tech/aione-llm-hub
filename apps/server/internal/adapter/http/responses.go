@@ -19,7 +19,8 @@ type ResponsesRequest struct {
 	Model  string `json:"model"`
 	Input  any    `json:"input"` // 文本，或 message 条目数组（content 为文本 / input_text 片段数组 / JSON 对象）；可为空
 	Stream bool   `json:"stream"`
-	Debug  bool   `json:"debug"` // true 时响应附带发给上游的请求参数（不含凭证）
+	Debug  bool   `json:"debug"`  // true 时响应附带发给上游的请求参数（不含凭证）
+	BizID  string `json:"biz_id"` // 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id
 	// Instructions 仅在原样透传（user 消息为非 JSON 文本）时作为首条 system 消息，渲染模板时被忽略。
 	Instructions string `json:"instructions"`
 }
@@ -79,6 +80,11 @@ func (h *gatewayHandler) responses(c *gin.Context) {
 		openAIError(c, apperr.BadRequest("model 必填，应填写 sceneCode"))
 		return
 	}
+	bizID, err := bizIDOf(c, req.BizID)
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
 	msgs, err := inputMessages(req.Input)
 	if err != nil {
 		openAIError(c, err)
@@ -90,7 +96,7 @@ func (h *gatewayHandler) responses(c *gin.Context) {
 	}
 	sink := newResponsesSink(&ginSink{c: c}, req.Model)
 	err = h.svc.Execute(c.Request.Context(), gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Debug: req.Debug,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, BizID: bizID, Debug: req.Debug,
 	}, sink)
 	if err != nil {
 		if !sink.inner.started {

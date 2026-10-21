@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -25,7 +26,8 @@ type ChatCompletionRequest struct {
 	Model    string        `json:"model"`
 	Messages []ChatMessage `json:"messages"`
 	Stream   bool          `json:"stream"`
-	Debug    bool          `json:"debug"` // true 时响应附带发给上游的请求参数（不含凭证）
+	Debug    bool          `json:"debug"`  // true 时响应附带发给上游的请求参数（不含凭证）
+	BizID    string        `json:"biz_id"` // 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id
 }
 
 // ModelListResponse OpenAI 模型列表格式。
@@ -102,6 +104,20 @@ func bearerToken(c *gin.Context) string {
 		return strings.TrimSpace(h[7:])
 	}
 	return ""
+}
+
+const maxBizIDLen = 128
+
+// bizIDOf 业务关联 ID：优先取请求体 biz_id，缺省时取请求头 X-Biz-Id；超长返回 400。
+func bizIDOf(c *gin.Context, body string) (string, error) {
+	id := strings.TrimSpace(body)
+	if id == "" {
+		id = strings.TrimSpace(c.GetHeader("X-Biz-Id"))
+	}
+	if utf8.RuneCountInString(id) > maxBizIDLen {
+		return "", apperr.BadRequest("bizId 过长，最多 128 个字符")
+	}
+	return id, nil
 }
 
 var errBodyTooLarge = apperr.New(http.StatusRequestEntityTooLarge, "payload_too_large", "请求体过大")
@@ -246,10 +262,15 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 		openAIError(c, apperr.BadRequest("model 必填，应填写 sceneCode"))
 		return
 	}
+	bizID, err := bizIDOf(c, req.BizID)
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
 	vars, raw := resolveInput(req.Messages)
 	sink := &ginSink{c: c}
 	err = h.svc.Execute(c.Request.Context(), gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Debug: req.Debug,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, BizID: bizID, Debug: req.Debug,
 	}, sink)
 	if err != nil && !sink.started {
 		openAIError(c, err)
