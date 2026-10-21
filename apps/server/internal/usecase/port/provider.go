@@ -2,30 +2,97 @@ package port
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
 
 	"aione-llm-hub/server/internal/domain"
 )
 
-// ProviderRepository 供应商存储端口（平台级）。
-type ProviderRepository interface {
-	List(ctx context.Context) ([]domain.Provider, error)
-	Get(ctx context.Context, id int64) (*domain.Provider, error)
-	Create(ctx context.Context, p *domain.Provider) (*domain.Provider, error)
-	// Update 修改名称、地址；credential 为空串表示不修改。
-	Update(ctx context.Context, id int64, name, baseURL, credential string) (*domain.Provider, error)
-	SetStatus(ctx context.Context, id int64, status string) error
-	Delete(ctx context.Context, id int64) error
-	CountModels(ctx context.Context, id int64) (int64, error)
+// Usage 上游返回的 token 用量。
+type Usage struct {
+	PromptTokens     int
+	CompletionTokens int
+	TotalTokens      int
 }
 
-// ModelRepository 模型存储端口（平台级）。
-type ModelRepository interface {
-	List(ctx context.Context, providerID *int64) ([]domain.Model, error)
-	Get(ctx context.Context, id int64) (*domain.Model, error)
-	Create(ctx context.Context, m *domain.Model) (*domain.Model, error)
-	Update(ctx context.Context, id int64, name string, contextLength int32, capabilities []string) (*domain.Model, error)
-	SetStatus(ctx context.Context, id int64, status string) error
-	Delete(ctx context.Context, id int64) error
-	// IsReferenced 模型是否被 Scene 版本引用（引用则只能停用）。
-	IsReferenced(ctx context.Context, id int64) (bool, error)
+// UpstreamRequest 统一使用 OpenAI 格式的请求体。
+type UpstreamRequest struct {
+	BaseURL     string
+	Credential  string
+	Body        map[string]any
+	IdleTimeout time.Duration // 非流式为整体超时；流式为相邻 chunk 空闲超时
 }
+
+// UpstreamResponse 非流式响应：Body 为 OpenAI chat completion JSON。
+type UpstreamResponse struct {
+	Body    []byte
+	Usage   *Usage
+	Content string
+}
+
+// UpstreamStream 流式响应。Recv 返回一个完整的 SSE 事件（含结尾空行），结束时返回 io.EOF。
+type UpstreamStream interface {
+	Recv() ([]byte, error)
+	Usage() *Usage
+	Content() string
+	Close() error
+}
+
+// Provider 屏蔽各供应商协议差异，对内统一为 OpenAI 格式。
+type Provider interface {
+	Invoke(ctx context.Context, req *UpstreamRequest) (*UpstreamResponse, error)
+	InvokeStream(ctx context.Context, req *UpstreamRequest) (UpstreamStream, error)
+	// Headers 返回调用该上游时发送的请求头（含凭证明文，仅供内部使用，对外展示前须脱敏）。
+	Headers(credential string) map[string]string
+}
+
+// ProviderFactory 按供应商类型返回实现。
+type ProviderFactory interface {
+	For(providerType string) (Provider, error)
+}
+
+// RemoteModel 上游 /models 返回的模型条目。
+type RemoteModel struct {
+	ID   string
+	Name string
+}
+
+// ModelLister 拉取供应商上游的模型清单。
+type ModelLister interface {
+	ListModels(ctx context.Context, providerType, baseURL, credential string) ([]RemoteModel, error)
+}
+
+// CallRecorder 记录调用日志事件，必须非阻塞。
+type CallRecorder interface {
+	Record(ev *domain.CallEvent)
+}
+
+// UpstreamError 上游调用失败。Status 为 0 表示网络层错误。
+type UpstreamError struct {
+	Status int
+	Body   []byte
+	Err    error
+}
+
+func (e *UpstreamError) Error() string {
+	b := e.Body
+	if len(b) > 300 {
+		b = b[:300]
+	}
+	return fmt.Sprintf("上游错误 status=%d err=%v body=%s", e.Status, e.Err, b)
+}
+
+func (e *UpstreamError) Unwrap() error { return e.Err }
+
+// Retryable 网络错误、429、5xx 可重试；其余 4xx 不重试但仍可降级。
+func (e *UpstreamError) Retryable() bool {
+	return e.Status == 0 || e.Status == 429 || e.Status >= 500
+}
+
+// UnsupportedError 请求包含当前供应商协议不支持的字段，应返回 400 且不降级。
+type UnsupportedError struct{ Field string }
+
+func (e *UnsupportedError) Error() string { return "当前供应商类型不支持字段: " + e.Field }
+
+var ErrIdleTimeout = errors.New("上游响应超时")

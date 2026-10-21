@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"time"
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/pkg/apperr"
@@ -17,6 +18,8 @@ type ProviderUsecase struct {
 	providers port.ProviderRepository
 	models    port.ModelRepository
 	onChange  func() // 供应商/模型变更后用于使网关缓存失效，可为空
+	lister    port.ModelLister
+	factory   port.ProviderFactory
 }
 
 func NewProviderUsecase(p port.ProviderRepository, m port.ModelRepository, onChange func()) *ProviderUsecase {
@@ -152,6 +155,107 @@ func (u *ProviderUsecase) CreateModel(ctx context.Context, providerID int64, nam
 		ContextLength: contextLength, Capabilities: capabilities, CreatedBy: reqctx.Operator(ctx),
 	})
 	return m, mapRepoErr(err, "", "该供应商下已存在相同 modelId")
+}
+
+// SyncResult 远端模型同步结果。
+type SyncResult struct {
+	Added    int
+	Existing int
+}
+
+// SetModelLister 注入上游模型拉取能力（未注入时同步功能不可用）。
+func (u *ProviderUsecase) SetModelLister(l port.ModelLister) { u.lister = l }
+
+// SetProviderFactory 注入上游调用能力（未注入时模型测试不可用）。
+func (u *ProviderUsecase) SetProviderFactory(f port.ProviderFactory) { u.factory = f }
+
+// TestResult 模型连通性测试结果。
+type TestResult struct {
+	OK        bool
+	LatencyMs int64
+	Message   string
+}
+
+// TestModel 向模型发送一条极短请求，验证供应商 baseUrl、凭证与模型标识是否可用。
+// 上游失败不视为接口错误，而是以 OK=false 返回原因。
+func (u *ProviderUsecase) TestModel(ctx context.Context, modelID int64) (*TestResult, error) {
+	if u.factory == nil {
+		return nil, apperr.BadRequest("未启用模型测试")
+	}
+	m, err := u.models.Get(ctx, modelID)
+	if err != nil {
+		return nil, mapRepoErr(err, "模型不存在", "")
+	}
+	p, err := u.providers.Get(ctx, m.ProviderID)
+	if err != nil {
+		return nil, mapRepoErr(err, "供应商不存在", "")
+	}
+	impl, err := u.factory.For(p.Type)
+	if err != nil {
+		return nil, apperr.BadRequest(err.Error())
+	}
+	start := time.Now()
+	_, err = impl.Invoke(ctx, &port.UpstreamRequest{
+		BaseURL:    p.BaseURL,
+		Credential: p.Credential,
+		Body: map[string]any{
+			"model":      m.ModelID,
+			"messages":   []map[string]any{{"role": "user", "content": "hi"}},
+			"max_tokens": 16,
+		},
+		IdleTimeout: 30 * time.Second,
+	})
+	res := &TestResult{OK: err == nil, LatencyMs: time.Since(start).Milliseconds()}
+	if err != nil {
+		res.Message = err.Error()
+	}
+	return res, nil
+}
+
+// SyncRemoteModels 拉取供应商上游模型清单，并注册本地尚不存在的模型（已存在的不改动）。
+func (u *ProviderUsecase) SyncRemoteModels(ctx context.Context, providerID int64) (*SyncResult, error) {
+	if u.lister == nil {
+		return nil, apperr.BadRequest("未启用远端模型加载")
+	}
+	p, err := u.providers.Get(ctx, providerID)
+	if err != nil {
+		return nil, mapRepoErr(err, "供应商不存在", "")
+	}
+	if p.Status != domain.StatusActive {
+		return nil, apperr.BadRequest("供应商已停用")
+	}
+	remote, err := u.lister.ListModels(ctx, p.Type, p.BaseURL, p.Credential)
+	if err != nil {
+		return nil, apperr.New(502, "upstream_error", "加载远端模型失败，请检查 baseUrl 与凭证").Wrap(err)
+	}
+	local, err := u.models.List(ctx, &providerID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	have := make(map[string]bool, len(local))
+	for _, m := range local {
+		have[m.ModelID] = true
+	}
+	res := &SyncResult{}
+	for _, r := range remote {
+		if have[r.ID] {
+			res.Existing++
+			continue
+		}
+		_, err := u.models.Create(ctx, &domain.Model{
+			ProviderID: providerID, Name: r.Name, ModelID: r.ID, TaskType: domain.TaskTypeChat,
+			Capabilities: []string{}, CreatedBy: reqctx.Operator(ctx),
+		})
+		switch {
+		case err == nil:
+			res.Added++
+		case errors.Is(err, domain.ErrConflict): // 并发下已被注册
+			res.Existing++
+		default:
+			return res, apperr.Internal(err)
+		}
+	}
+	return res, nil
 }
 
 func (u *ProviderUsecase) UpdateModel(ctx context.Context, id int64, name string, contextLength int32, capabilities []string) (*domain.Model, error) {

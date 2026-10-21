@@ -14,7 +14,7 @@ type fakeModels struct {
 }
 
 func (f *fakeModels) List(context.Context, *int64) ([]domain.Model, error) { return nil, nil }
-func (f *fakeModels) Get(context.Context, int64) (*domain.Model, error)   { return nil, nil }
+func (f *fakeModels) Get(context.Context, int64) (*domain.Model, error)    { return nil, nil }
 func (f *fakeModels) Create(context.Context, *domain.Model) (*domain.Model, error) {
 	return nil, nil
 }

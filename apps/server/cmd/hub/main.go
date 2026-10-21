@@ -1,9 +1,14 @@
-// Command hub 是 aione LLM Hub 的入口，同时也是组合根：在此手动装配依赖。
+// Command hub 是 AiOne LLM Hub 的入口，同时也是组合根：在此手动装配依赖。
 //
-//	@title			aione LLM Hub API
+//	@title			AiOne LLM Hub API
 //	@version		0.1
-//	@description	aione LLM Hub 管理端与调用入口 API
+//	@description	AiOne LLM Hub 管理端与调用入口 API
 //	@BasePath		/
+//
+//	@securityDefinitions.apikey	BearerAuth
+//	@in						header
+//	@name					Authorization
+//	@description				格式：Bearer <API Key>
 package main
 
 import (
@@ -13,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -20,11 +26,15 @@ import (
 
 	"aione-llm-hub/server/internal/adapter/cache"
 	apihttp "aione-llm-hub/server/internal/adapter/http"
+	"aione-llm-hub/server/internal/adapter/provider"
 	"aione-llm-hub/server/internal/adapter/repository"
 	"aione-llm-hub/server/internal/infra/config"
 	"aione-llm-hub/server/internal/infra/db"
 	"aione-llm-hub/server/internal/infra/logger"
+	"aione-llm-hub/server/internal/infra/runtimecfg"
+	"aione-llm-hub/server/internal/infra/worker"
 	"aione-llm-hub/server/internal/usecase/admin"
+	"aione-llm-hub/server/internal/usecase/gateway"
 )
 
 func main() {
@@ -40,6 +50,7 @@ func run() error {
 		return err
 	}
 	logger.Init(cfg.LogLevel)
+	rt := runtimecfg.New(cfg)
 	slog.Info("配置已加载", "config", cfg)
 	if cfg.IsProdLike() {
 		slog.Warn("当前运行在生产类环境", "env", cfg.Env)
@@ -75,7 +86,50 @@ func run() error {
 	// 供应商/模型变更后清空全部 Scene 缓存
 	providerUC := admin.NewProviderUsecase(
 		repository.NewProviderRepository(pool), repository.NewModelRepository(pool), sceneCache.InvalidateAll)
+	providerUC.SetModelLister(provider.NewFactory())
+	providerUC.SetProviderFactory(provider.NewFactory())
 	sceneUC := admin.NewSceneUsecase(sceneRepo, sceneCache)
+	apiKeyRepo := repository.NewApiKeyRepository(pool)
+	apiKeyCache := cache.NewApiKeyCache(apiKeyRepo, 60*time.Second)
+	apiKeyUC := admin.NewApiKeyUsecase(apiKeyRepo, apiKeyCache)
+
+	// 后台任务使用独立 context：HTTP 停机完成后才停止，使日志队列有机会刷出。
+	// defer 顺序：本 defer 晚于 pool.Close 注册，因此先执行（先刷日志，再关连接池）。
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	runWorker := func(f func(context.Context)) {
+		wg.Add(1)
+		go func() { defer wg.Done(); f(workerCtx) }()
+	}
+	defer func() { stopWorkers(); wg.Wait() }()
+
+	lastUsed := worker.NewLastUsedTracker(apiKeyRepo, 10*time.Second)
+	runWorker(lastUsed.Run)
+
+	// 日志分区：启动时同步确保今天及未来分区存在，否则网关写日志会失败
+	partitions := repository.NewPartitionManager(pool)
+	partitionJob := worker.NewPartitionJob(partitions, rt.RetentionDays)
+	if err := partitions.EnsureRange(ctx, time.Now(), time.Now().AddDate(0, 0, 3)); err != nil {
+		return err
+	}
+	if err := partitionJob.RunOnce(ctx); err != nil {
+		slog.Error("日志分区清理失败", "err", err)
+	}
+	runWorker(partitionJob.Run)
+
+	callLogRepo := repository.NewCallLogRepository(pool)
+	callLogWorker := worker.NewCallLogWorker(callLogRepo, partitions, cfg.LogQueueSize)
+	runWorker(callLogWorker.Run)
+	callLogUC := admin.NewCallLogUsecase(callLogRepo)
+	usageUC := admin.NewUsageUsecase(repository.NewUsageRepository(pool))
+
+	settingsUC := admin.NewSettingsUsecase(cfg.Settings)
+	settingsUC.SetApplier(rt.Apply)
+	settingsUC.SetDBPinger(db.Ping)
+
+	gatewaySvc := gateway.NewService(
+		gateway.NewAuthenticator(apiKeyCache, lastUsed), sceneCache, sceneRepo,
+		provider.NewFactory(), callLogWorker)
 
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
@@ -86,8 +140,15 @@ func run() error {
 			Auth:           authUC,
 			Provider:       providerUC,
 			Scene:          sceneUC,
+			ApiKey:         apiKeyUC,
+			CallLog:        callLogUC,
+			Usage:          usageUC,
+			Settings:       settingsUC,
+			Gateway:        gatewaySvc,
+			MaxBodyBytes:   rt.MaxBodyBytes,
+			WebDistDir:     cfg.WebDistDir,
 			SessionSecret:  cfg.SessionSecret,
-			SessionTTL:     time.Duration(cfg.SessionTTLHours) * time.Hour,
+			SessionTTL:     rt.SessionTTL,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

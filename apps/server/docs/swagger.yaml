@@ -27,6 +27,187 @@ definitions:
       required:
         type: boolean
     type: object
+  http.ApiKeyDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      expireAt:
+        type: string
+      id:
+        type: integer
+      keyMasked:
+        type: string
+      lastUsedAt:
+        type: string
+      name:
+        type: string
+      sceneWhitelist:
+        items:
+          type: string
+        type: array
+      status:
+        type: string
+    type: object
+  http.ApiKeyDetailDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      expireAt:
+        type: string
+      id:
+        type: integer
+      key:
+        type: string
+      keyMasked:
+        type: string
+      lastUsedAt:
+        type: string
+      name:
+        type: string
+      sceneWhitelist:
+        items:
+          type: string
+        type: array
+      status:
+        type: string
+    type: object
+  http.ApiKeyRequest:
+    properties:
+      expireAt:
+        type: string
+      name:
+        type: string
+      sceneWhitelist:
+        items:
+          type: string
+        type: array
+    required:
+    - name
+    type: object
+  http.CallLogDetailDTO:
+    properties:
+      apiKeyId:
+        type: integer
+      bizId:
+        type: string
+      completionTokens:
+        type: integer
+      createdAt:
+        type: string
+      entryType:
+        type: string
+      errorMsg:
+        type: string
+      fallbackUsed:
+        type: boolean
+      id:
+        type: integer
+      inputVars:
+        additionalProperties: {}
+        type: object
+      latencyMs:
+        type: integer
+      modelId:
+        type: integer
+      promptTokens:
+        type: integer
+      renderedMessages:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      response:
+        type: string
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      sceneVersionId:
+        type: integer
+      status:
+        type: string
+      stream:
+        type: boolean
+      traceId:
+        type: string
+      usageEstimated:
+        type: boolean
+      versionNo:
+        type: integer
+    type: object
+  http.CallLogItemDTO:
+    properties:
+      bizId:
+        type: string
+      completionTokens:
+        type: integer
+      createdAt:
+        type: string
+      entryType:
+        type: string
+      fallbackUsed:
+        type: boolean
+      id:
+        type: integer
+      latencyMs:
+        type: integer
+      modelId:
+        type: integer
+      promptTokens:
+        type: integer
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      sceneVersionId:
+        type: integer
+      status:
+        type: string
+      stream:
+        type: boolean
+      traceId:
+        type: string
+      usageEstimated:
+        type: boolean
+      versionNo:
+        type: integer
+    type: object
+  http.CallLogPageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.CallLogItemDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.ChatCompletionRequest:
+    properties:
+      debug:
+        description: true 时响应附带发给上游的请求参数（不含凭证）
+        type: boolean
+      messages:
+        items:
+          $ref: '#/definitions/http.ChatMessage'
+        type: array
+      model:
+        type: string
+      stream:
+        type: boolean
+    type: object
+  http.ChatMessage:
+    properties:
+      content: {}
+      role:
+        type: string
+    type: object
   http.CreateWorkspaceRequest:
     properties:
       code:
@@ -92,6 +273,26 @@ definitions:
       updatedAt:
         type: string
     type: object
+  http.ModelListItem:
+    properties:
+      created:
+        type: integer
+      id:
+        type: string
+      object:
+        type: string
+      owned_by:
+        type: string
+    type: object
+  http.ModelListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/http.ModelListItem'
+        type: array
+      object:
+        type: string
+    type: object
   http.ModelRequest:
     properties:
       capabilities:
@@ -108,6 +309,22 @@ definitions:
         type: integer
     required:
     - name
+    type: object
+  http.OpenAIErrorBody:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+      param:
+        type: string
+      type:
+        type: string
+    type: object
+  http.OpenAIErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/http.OpenAIErrorBody'
     type: object
   http.ProviderDTO:
     properties:
@@ -146,6 +363,21 @@ definitions:
     - baseUrl
     - name
     type: object
+  http.ResponsesRequest:
+    properties:
+      debug:
+        description: true 时响应附带发给上游的请求参数（不含凭证）
+        type: boolean
+      input:
+        description: 文本，或 message 条目数组（content 为文本 / input_text 片段数组 / JSON 对象）；可为空
+      instructions:
+        description: Instructions 仅在原样透传（user 消息为非 JSON 文本）时作为首条 system 消息，渲染模板时被忽略。
+        type: string
+      model:
+        type: string
+      stream:
+        type: boolean
+    type: object
   http.SceneDTO:
     properties:
       activatedAt:
@@ -178,6 +410,7 @@ definitions:
       name:
         type: string
       sceneCode:
+        description: 创建时可选，留空由后端生成 10 位小写字母
         type: string
     required:
     - name
@@ -245,6 +478,67 @@ definitions:
     - modelId
     - promptTemplate
     type: object
+  http.SettingDTO:
+    properties:
+      default:
+        type: string
+      group:
+        type: string
+      key:
+        type: string
+      kind:
+        enum:
+        - int
+        - bool
+        - enum
+        - string
+        - secret
+        type: string
+      label:
+        type: string
+      locked:
+        type: boolean
+      mode:
+        enum:
+        - hot
+        - restart
+        - readonly
+        type: string
+      options:
+        items:
+          type: string
+        type: array
+      pendingRestart:
+        type: boolean
+      readOnly:
+        type: boolean
+      sensitive:
+        type: boolean
+      source:
+        enum:
+        - default
+        - dotenv
+        - file
+        - env
+        type: string
+      value:
+        type: string
+    type: object
+  http.SettingsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.SettingDTO'
+        type: array
+      notices:
+        items:
+          type: string
+        type: array
+      pendingRestart:
+        items:
+          type: string
+        type: array
+    type: object
   http.StatusRequest:
     properties:
       status:
@@ -252,12 +546,69 @@ definitions:
     required:
     - status
     type: object
+  http.SyncModelsResponse:
+    properties:
+      added:
+        type: integer
+      existing:
+        type: integer
+    type: object
+  http.TestModelResponse:
+    properties:
+      latencyMs:
+        type: integer
+      message:
+        type: string
+      ok:
+        type: boolean
+    type: object
+  http.UpdateSettingsRequest:
+    properties:
+      values:
+        additionalProperties:
+          type: string
+        type: object
+    required:
+    - values
+    type: object
   http.UpdateWorkspaceRequest:
     properties:
       name:
         type: string
     required:
     - name
+    type: object
+  http.UsagePointDTO:
+    properties:
+      callCount:
+        type: integer
+      completionTokens:
+        type: integer
+      date:
+        type: string
+      failCount:
+        type: integer
+      promptTokens:
+        type: integer
+      totalTokens:
+        type: integer
+    type: object
+  http.UsageRankDTO:
+    properties:
+      callCount:
+        type: integer
+      completionTokens:
+        type: integer
+      failCount:
+        type: integer
+      id:
+        type: integer
+      label:
+        type: string
+      promptTokens:
+        type: integer
+      totalTokens:
+        type: integer
     type: object
   http.VersionCompareResponse:
     properties:
@@ -287,10 +638,153 @@ definitions:
     type: object
 info:
   contact: {}
-  description: aione LLM Hub 管理端与调用入口 API
-  title: aione LLM Hub API
+  description: AiOne LLM Hub 管理端与调用入口 API
+  title: AiOne LLM Hub API
   version: "0.1"
 paths:
+  /api/admin/api-keys:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.ApiKeyDTO'
+            type: array
+      summary: API Key 列表（脱敏）
+      tags:
+      - admin-apikey
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ApiKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.ApiKeyDetailDTO'
+      summary: 创建 API Key
+      tags:
+      - admin-apikey
+  /api/admin/api-keys/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除 API Key
+      tags:
+      - admin-apikey
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ApiKeyDetailDTO'
+      summary: API Key 详情（含完整 Key）
+      tags:
+      - admin-apikey
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: API Key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ApiKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ApiKeyDTO'
+      summary: 修改 API Key（名称、过期时间、场景白名单）
+      tags:
+      - admin-apikey
+  /api/admin/api-keys/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: 启用/停用 API Key
+      tags:
+      - admin-apikey
   /api/admin/auth/login:
     post:
       consumes:
@@ -340,6 +834,96 @@ paths:
       summary: 当前登录账号
       tags:
       - admin-auth
+  /api/admin/call-logs:
+    get:
+      description: 默认最近 24 小时，最大跨度 30 天
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 开始时间 RFC3339（含）
+        in: query
+        name: from
+        type: string
+      - description: 结束时间 RFC3339（不含）
+        in: query
+        name: to
+        type: string
+      - description: 场景编码
+        in: query
+        name: sceneCode
+        type: string
+      - description: Scene 版本 ID
+        in: query
+        name: versionId
+        type: integer
+      - description: 模型 ID
+        in: query
+        name: modelId
+        type: integer
+      - description: success/failed/interrupted
+        in: query
+        name: status
+        type: string
+      - description: invoke/openai
+        in: query
+        name: entryType
+        type: string
+      - description: traceId
+        in: query
+        name: traceId
+        type: string
+      - description: 业务 ID
+        in: query
+        name: bizId
+        type: string
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20，最大 200
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.CallLogPageDTO'
+      summary: 调用日志组合检索
+      tags:
+      - admin-calllog
+  /api/admin/call-logs/{id}:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 日志 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.CallLogDetailDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 调用日志详情
+      tags:
+      - admin-calllog
   /api/admin/models:
     get:
       parameters:
@@ -450,6 +1034,28 @@ paths:
         "204":
           description: No Content
       summary: 启用/停用模型
+      tags:
+      - admin-provider
+  /api/admin/models/{id}/test:
+    post:
+      parameters:
+      - description: 模型 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.TestModelResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 测试模型是否可用（发送一条极短请求）
       tags:
       - admin-provider
   /api/admin/providers:
@@ -582,6 +1188,32 @@ paths:
         "204":
           description: No Content
       summary: 启用/停用供应商
+      tags:
+      - admin-provider
+  /api/admin/providers/{id}/sync-models:
+    post:
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SyncModelsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 加载远端模型（注册上游存在而本地缺失的模型）
       tags:
       - admin-provider
   /api/admin/scenes:
@@ -791,6 +1423,45 @@ paths:
       summary: Scene 版本详情
       tags:
       - admin-scene
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID
+        in: path
+        name: vid
+        required: true
+        type: integer
+      - description: 版本配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SceneVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SceneVersionDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改 Scene 版本（原地修改，版本号不变）
+      tags:
+      - admin-scene
   /api/admin/scenes/{id}/versions/{vid}/activate:
     post:
       parameters:
@@ -880,6 +1551,127 @@ paths:
       summary: 版本对比
       tags:
       - admin-scene
+  /api/admin/settings:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SettingsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 查询系统设置（敏感项脱敏）
+      tags:
+      - admin-settings
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 被修改的参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.UpdateSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SettingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 批量修改系统设置，即时类参数立即生效，其余待重启
+      tags:
+      - admin-settings
+  /api/admin/usage/rank:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: scene/version/model/apiKey
+        in: query
+        name: by
+        required: true
+        type: string
+      - description: 开始日期 YYYY-MM-DD
+        in: query
+        name: from
+        type: string
+      - description: 结束日期 YYYY-MM-DD
+        in: query
+        name: to
+        type: string
+      - description: 条数，默认 10，最大 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.UsageRankDTO'
+            type: array
+      summary: 按维度的用量排行（按 token 降序）
+      tags:
+      - admin-usage
+  /api/admin/usage/trend:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 开始日期 YYYY-MM-DD，默认 6 天前
+        in: query
+        name: from
+        type: string
+      - description: 结束日期 YYYY-MM-DD，默认今天
+        in: query
+        name: to
+        type: string
+      - description: 按 Scene 过滤
+        in: query
+        name: sceneId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.UsagePointDTO'
+            type: array
+      summary: 每日用量趋势（无数据日期补 0）
+      tags:
+      - admin-usage
   /api/admin/workspaces:
     get:
       produces:
@@ -1006,4 +1798,128 @@ paths:
       summary: 存活检查
       tags:
       - system
+  /v1/chat/completions:
+    post:
+      consumes:
+      - application/json
+      description: model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非
+        JSON 文本时不渲染模板，消息原样传给上游；temperature 等参数被忽略；debug=true 时响应附带发给上游的请求参数（非流式为顶层
+        debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
+      parameters:
+      - description: OpenAI 格式请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ChatCompletionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: OpenAI 兼容入口
+      tags:
+      - openai
+  /v1/models:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ModelListResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 当前 API Key 可调用的 sceneCode 列表
+      tags:
+      - openai
+  /v1/models/{model}:
+    get:
+      parameters:
+      - description: sceneCode
+        in: path
+        name: model
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ModelListItem'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 按 sceneCode 检索模型（当前 API Key 须有权调用）
+      tags:
+      - openai
+  /v1/responses:
+    post:
+      consumes:
+      - application/json
+      description: 与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填
+        sceneCode；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON
+        文本时不渲染模板，input 与 instructions 原样传给上游；temperature 等参数被忽略；响应为 Responses 格式（非流式为
+        response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层
+        debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格
+      parameters:
+      - description: OpenAI Responses 格式请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ResponsesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: OpenAI Responses 兼容入口
+      tags:
+      - openai
+securityDefinitions:
+  BearerAuth:
+    description: 格式：Bearer <API Key>
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

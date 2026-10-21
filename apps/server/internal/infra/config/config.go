@@ -45,12 +45,16 @@ type Config struct {
 	LogQueueSize        int
 	MaxRequestBodyBytes int64
 	MigrationsDir       string
+	WebDistDir          string
+
+	// Settings 参数合并视图与覆盖文件持久化，供系统设置页面使用。
+	Settings *Store
 }
 
 // IsProdLike 生产或连接生产资源的环境。
 func (c *Config) IsProdLike() bool { return c.Env == EnvProd || c.Env == EnvLocalProd }
 
-// Load 加载配置。优先级：进程环境变量 > .env.<APP_ENV> > 默认值。
+// Load 加载配置。优先级：进程环境变量 > 覆盖文件 settings.<APP_ENV>.json > .env.<APP_ENV> > 默认值。
 func Load() (*Config, error) {
 	env := os.Getenv("APP_ENV")
 	if env == "" {
@@ -60,56 +64,63 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("APP_ENV=%q 非法，必须为 %s 之一", env, strings.Join(validEnvs, " / "))
 	}
 
-	// godotenv.Load 不会覆盖已存在的环境变量，从而实现“环境变量优先”
-	dir := getString("ENV_DIR", "env")
+	// 读取 .env 但不写入进程环境：由 Store 按优先级合并，从而区分每个参数的来源
+	dir := getString(osGet, "ENV_DIR", "env")
 	file := filepath.Join(dir, ".env."+env)
-	if err := godotenv.Load(file); err != nil {
+	dotenv, err := godotenv.Read(file)
+	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			return nil, fmt.Errorf("读取 %s 失败: %w", file, err)
 		}
 		slog.Warn("配置文件不存在，仅使用进程环境变量", "file", file)
 	}
+	store, err := newStore(env, dir, dotenv)
+	if err != nil {
+		return nil, err
+	}
+	get := store.Lookup
 
 	c := &Config{
 		Env:              env,
-		HTTPAddr:         getString("HTTP_ADDR", ":8080"),
-		DatabaseURL:      os.Getenv("DATABASE_URL"),
+		HTTPAddr:         getString(get, "HTTP_ADDR", ":8080"),
+		DatabaseURL:      get("DATABASE_URL"),
 		LogRetentionDays: 30,
-		SessionSecret:    os.Getenv("SESSION_SECRET"),
-		LogLevel:         getString("LOG_LEVEL", "info"),
+		SessionSecret:    get("SESSION_SECRET"),
+		LogLevel:         getString(get, "LOG_LEVEL", "info"),
+		Settings:         store,
 	}
 
 	var errs []error
-	var err error
-	if c.DBMaxConns, err = getInt32("DB_MAX_CONNS", 10); err != nil {
+	if c.DBMaxConns, err = getInt32(get, "DB_MAX_CONNS", 10); err != nil {
 		errs = append(errs, err)
 	}
-	if days, err := getInt32("LOG_RETENTION_DAYS", 30); err != nil {
+	if days, err := getInt32(get, "LOG_RETENTION_DAYS", 30); err != nil {
 		errs = append(errs, err)
 	} else {
 		c.LogRetentionDays = int(days)
 	}
-	if v, err := getInt32("SESSION_TTL_HOURS", 12); err != nil {
+	if v, err := getInt32(get, "SESSION_TTL_HOURS", 12); err != nil {
 		errs = append(errs, err)
 	} else {
 		c.SessionTTLHours = int(v)
 	}
-	if v, err := getInt32("LOG_QUEUE_SIZE", 10000); err != nil {
+	if v, err := getInt32(get, "LOG_QUEUE_SIZE", 10000); err != nil {
 		errs = append(errs, err)
 	} else {
 		c.LogQueueSize = int(v)
 	}
-	if v, err := getInt32("MAX_REQUEST_BODY_BYTES", 1<<20); err != nil {
+	if v, err := getInt32(get, "MAX_REQUEST_BODY_BYTES", 1<<20); err != nil {
 		errs = append(errs, err)
 	} else {
 		c.MaxRequestBodyBytes = int64(v)
 	}
-	c.MigrationsDir = getString("MIGRATIONS_DIR", "migrations")
+	c.MigrationsDir = getString(get, "MIGRATIONS_DIR", "migrations")
+	c.WebDistDir = get("WEB_DIST_DIR") // 可选：由本服务托管前端静态资源
 	// Swagger 默认：生产类环境关闭，其余开启，可由环境变量显式覆盖
-	if c.SwaggerEnabled, err = getBool("SWAGGER_ENABLED", !c.IsProdLike()); err != nil {
+	if c.SwaggerEnabled, err = getBool(get, "SWAGGER_ENABLED", !c.IsProdLike()); err != nil {
 		errs = append(errs, err)
 	}
-	if raw := os.Getenv("ADMIN_ACCOUNTS"); raw != "" {
+	if raw := get("ADMIN_ACCOUNTS"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &c.AdminAccounts); err != nil {
 			errs = append(errs, fmt.Errorf("ADMIN_ACCOUNTS 不是合法 JSON 数组: %w", err))
 		}
@@ -136,7 +147,7 @@ func Load() (*Config, error) {
 	if c.MaxRequestBodyBytes <= 0 {
 		errs = append(errs, errors.New("MAX_REQUEST_BODY_BYTES 必须大于 0"))
 	}
-	if env == EnvLocalProd && os.Getenv("CONFIRM_PROD") != "true" {
+	if env == EnvLocalProd && get("CONFIRM_PROD") != "true" {
 		errs = append(errs, errors.New("local-prod 连接生产资源，需显式设置 CONFIRM_PROD=true"))
 	}
 	if len(errs) > 0 {
@@ -172,15 +183,19 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-func getString(key, def string) string {
-	if v := os.Getenv(key); v != "" {
+type getter func(key string) string
+
+func osGet(key string) string { return os.Getenv(key) }
+
+func getString(get getter, key, def string) string {
+	if v := get(key); v != "" {
 		return v
 	}
 	return def
 }
 
-func getInt32(key string, def int32) (int32, error) {
-	v := os.Getenv(key)
+func getInt32(get getter, key string, def int32) (int32, error) {
+	v := get(key)
 	if v == "" {
 		return def, nil
 	}
@@ -191,8 +206,8 @@ func getInt32(key string, def int32) (int32, error) {
 	return int32(n), nil
 }
 
-func getBool(key string, def bool) (bool, error) {
-	v := os.Getenv(key)
+func getBool(get getter, key string, def bool) (bool, error) {
+	v := get(key)
 	if v == "" {
 		return def, nil
 	}

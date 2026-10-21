@@ -37,48 +37,48 @@
 
 ## 6. API Key（api-key）
 
-- [ ] 6.1 迁移 `000005`：`api_key`（RLS、Key 值唯一、白名单 JSONB、`last_used_at`）及受限的「按 Key 值反查」函数/角色；验证：迁移 up/down，反查函数仅返回最小字段
-- [ ] 6.2 usecase + repository + handler：创建（`gw_` 前缀）、列表脱敏、详情完整、启停、逻辑删除；验证：列表脱敏、详情完整、停用/删除后缓存失效
-- [ ] 6.3 API Key 缓存与鉴权用例（有效性、过期、白名单判断）；验证：单元测试覆盖 401（无效/过期/停用）与 403（白名单）
-- [ ] 6.4 `last_used_at` 通过后台批量更新（与日志 worker 共用，先提供接口）；验证：调用后短延迟内更新
+- [x] 6.1 迁移 `000005`：`api_key`（RLS、Key 值唯一、白名单 JSONB、`last_used_at`）及受限的「按 Key 值反查」函数/角色；验证：迁移 up/down，反查函数仅返回最小字段
+- [x] 6.2 usecase + repository + handler：创建（`gw_` 前缀）、列表脱敏、详情完整、启停、逻辑删除；验证：列表脱敏、详情完整、停用/删除后缓存失效
+- [x] 6.3 API Key 缓存与鉴权用例（有效性、过期、白名单判断）；验证：单元测试覆盖 401（无效/过期/停用）与 403（白名单）
+- [x] 6.4 `last_used_at` 通过后台批量更新（与日志 worker 共用，先提供接口）；验证：调用后短延迟内更新
 
 ## 7. 网关核心（gateway-invoke）
 
-- [ ] 7.1 定义 `port.Provider` 与 `UpstreamRequest/Response/Stream`；实现 `openai_compat` 非流式透传（共享 `http.Client`、供应商凭证替换、请求体上限）；验证：用 `httptest` 假上游断言路径、头、Authorization 被替换
-- [ ] 7.2 渲染 + `usecase/gateway.Execute` 非流式链路，实现 `POST /v1/scenes/{sceneCode}/invoke`，`traceId` 放响应头；验证：用假 Provider 覆盖成功、变量缺失 400、Scene 不存在 404、忽略调用方工作空间
-- [ ] 7.3 `openai_compat` 流式：行缓冲 SSE 旁路解析、`include_usage`、相邻 chunk 空闲超时、逐事件 Flush；验证：解析器单测覆盖半行/粘包/`[DONE]`/注释行，假上游端到端流式正确
-- [ ] 7.4 Handler 侧 `Sink` 实现与客户端断开感知；验证：中途断开时上游请求被取消且日志事件状态为「中断」
-- [ ] 7.5 重试与降级（仅首字节前）；验证：主模型失败自动切降级并标记 `fallback_used`；流已开始后失败不再降级
-- [ ] 7.6 估算 token（`usage_estimated`）；验证：上游无 usage 时有估算值且被标记
-- [ ] 7.7 `POST /v1/chat/completions`：变量提取（最后一条 user，非 JSON 对象 400）、忽略调用方参数与其他消息、OpenAI 风格错误体；验证：覆盖设计规范中全部场景
-- [ ] 7.8 `GET /v1/models`（按白名单过滤）；验证：白名单 `[a,b]` 仅返回 a、b
-- [ ] 7.9 `anthropic` 适配器：请求转换、非流式与流式事件转换、usage 提取、不支持字段 400；验证：转换单元测试（含流式事件序列）
-- [ ] 7.10 调用入口的 swag 注解与 `BearerAuth` 标注；验证：Swagger 页面展示鉴权方式
+- [x] 7.1 定义 `port.Provider` 与 `UpstreamRequest/Response/Stream`；实现 `openai_compat` 非流式透传（共享 `http.Client`、供应商凭证替换、请求体上限）；验证：用 `httptest` 假上游断言路径、头、Authorization 被替换
+- [x] 7.2 渲染 + `usecase/gateway.Execute` 非流式链路，实现 `POST /v1/scenes/{sceneCode}/invoke`，`traceId` 放响应头；验证：用假 Provider 覆盖成功、变量缺失 400、Scene 不存在 404、忽略调用方工作空间
+- [x] 7.3 `openai_compat` 流式：行缓冲 SSE 旁路解析、`include_usage`、相邻 chunk 空闲超时、逐事件 Flush；验证：解析器单测覆盖半行/粘包/`[DONE]`/注释行，假上游端到端流式正确
+- [x] 7.4 Handler 侧 `Sink` 实现与客户端断开感知；验证：中途断开时上游请求被取消且日志事件状态为「中断」
+- [x] 7.5 重试与降级（仅首字节前）；验证：主模型失败自动切降级并标记 `fallback_used`；流已开始后失败不再降级
+- [x] 7.6 估算 token（`usage_estimated`）；验证：上游无 usage 时有估算值且被标记
+- [x] 7.7 `POST /v1/chat/completions`：变量提取（最后一条 user，非 JSON 对象 400）、忽略调用方参数与其他消息、OpenAI 风格错误体；验证：覆盖设计规范中全部场景
+- [x] 7.8 `GET /v1/models`（按白名单过滤）；验证：白名单 `[a,b]` 仅返回 a、b
+- [x] 7.9 `anthropic` 适配器：请求转换、非流式与流式事件转换、usage 提取、不支持字段 400；验证：转换单元测试（含流式事件序列）
+- [x] 7.10 调用入口的 swag 注解与 `BearerAuth` 标注；验证：Swagger 页面展示鉴权方式
 
 ## 8. 调用日志与用量（call-log / usage-stats）
 
-- [ ] 8.1 迁移 `000006`：`call_log` 日分区父表（RLS、索引）与 `usage_daily_stat`（唯一维度键）；验证：迁移 up/down 成功
-- [ ] 8.2 `infra/worker`：有界 channel 非阻塞投递（满则丢弃并计数）、批量落库、同批用量内存合并后 `ON CONFLICT DO UPDATE` 累加、优雅停机刷出；验证：单元/集成测试覆盖累加、队列满、停机刷出
-- [ ] 8.3 网关接入日志守卫（`defer` 投递，覆盖成功/失败/中断，日志不含 Authorization 与完整 Key）；验证：三种结局均产生日志
-- [ ] 8.4 分区维护任务：启动及每日确保未来分区存在，删除早于 `LOG_RETENTION_DAYS` 的分区；验证：集成测试构造过期分区被删除、缺分区写入可自愈
-- [ ] 8.5 日志检索与详情接口（时间范围、Scene、版本、模型、状态、入口类型、traceId、bizId；默认最近 24h、最大跨度 30d）；验证：组合筛选与跨空间隔离
-- [ ] 8.6 用量趋势与排行接口（补零日期、按 Scene/版本/模型/Key 分组、token 降序）；验证：数据构造后断言补零与排序
-- [ ] 8.7 迁移 `000007`：评测预留表（`eval_dataset`、`eval_dataset_item`、`eval_task`、`eval_candidate`、`eval_run_result`），不生成业务接口；验证：迁移 up/down 成功
+- [x] 8.1 迁移 `000006`：`call_log` 日分区父表（RLS、索引）与 `usage_daily_stat`（唯一维度键）；验证：迁移 up/down 成功
+- [x] 8.2 `infra/worker`：有界 channel 非阻塞投递（满则丢弃并计数）、批量落库、同批用量内存合并后 `ON CONFLICT DO UPDATE` 累加、优雅停机刷出；验证：单元/集成测试覆盖累加、队列满、停机刷出
+- [x] 8.3 网关接入日志守卫（`defer` 投递，覆盖成功/失败/中断，日志不含 Authorization 与完整 Key）；验证：三种结局均产生日志
+- [x] 8.4 分区维护任务：启动及每日确保未来分区存在，删除早于 `LOG_RETENTION_DAYS` 的分区；验证：集成测试构造过期分区被删除、缺分区写入可自愈
+- [x] 8.5 日志检索与详情接口（时间范围、Scene、版本、模型、状态、入口类型、traceId、bizId；默认最近 24h、最大跨度 30d）；验证：组合筛选与跨空间隔离
+- [x] 8.6 用量趋势与排行接口（补零日期、按 Scene/版本/模型/Key 分组、token 降序）；验证：数据构造后断言补零与排序
+- [x] 8.7 迁移 `000007`：评测预留表（`eval_dataset`、`eval_dataset_item`、`eval_task`、`eval_candidate`、`eval_run_result`），不生成业务接口；验证：迁移 up/down 成功
 
 ## 9. 前端（apps/web）
 
-- [ ] 9.1 清理模板示例页面与导航，保留布局/主题/组件，配置 Vite 代理 `/api`、`/v1`；验证：`pnpm lint:web` 与 `pnpm build:web` 通过
-- [ ] 9.2 `make gen-client`：swag 转 OpenAPI 3 并生成 TypeScript 客户端；验证：生成产物可被类型检查通过
-- [ ] 9.3 登录页、鉴权守卫（基于 `/auth/me`）、登出；验证：未登录跳转登录页，登录后进入首页
-- [ ] 9.4 工作空间管理页与顶栏切换器（写入本地存储并注入 `X-Workspace-Id`）；验证：切换后列表请求携带对应头
-- [ ] 9.5 供应商与模型管理页；验证：增删改查与停用、凭证不回显
-- [ ] 9.6 Scene 列表与详情页：版本列表、新建版本（模板/变量/参数/模型/降级）、设为生效/回滚、版本对比；验证：流程可走通并正确展示差异
-- [ ] 9.7 API Key 页：创建后展示完整 Key、列表脱敏、启停、白名单与过期设置；验证：停用后列表状态同步
-- [ ] 9.8 调用日志页（组合检索、详情抽屉含变量与渲染后提示词）；验证：筛选与分页正常
-- [ ] 9.9 用量看板（趋势图、各维度排行）；验证：空数据与有数据均正确渲染
+- [x] 9.1 清理模板示例页面与导航，保留布局/主题/组件，配置 Vite 代理 `/api`、`/v1`；验证：`pnpm lint:web` 与 `pnpm build:web` 通过
+- [x] 9.2 `make gen-client`：swag 转 OpenAPI 3 并生成 TypeScript 客户端；验证：生成产物可被类型检查通过
+- [x] 9.3 登录页、鉴权守卫（基于 `/auth/me`）、登出；验证：未登录跳转登录页，登录后进入首页
+- [x] 9.4 工作空间管理页与顶栏切换器（写入本地存储并注入 `X-Workspace-Id`）；验证：切换后列表请求携带对应头
+- [x] 9.5 供应商与模型管理页；验证：增删改查与停用、凭证不回显
+- [x] 9.6 Scene 列表与详情页：版本列表、新建版本（模板/变量/参数/模型/降级）、设为生效/回滚、版本对比；验证：流程可走通并正确展示差异
+- [x] 9.7 API Key 页：创建后展示完整 Key、列表脱敏、启停、白名单与过期设置；验证：停用后列表状态同步
+- [x] 9.8 调用日志页（组合检索、详情抽屉含变量与渲染后提示词）；验证：筛选与分页正常
+- [x] 9.9 用量看板（趋势图、各维度排行）；验证：空数据与有数据均正确渲染
 
 ## 10. 收尾
 
 - [ ] 10.1 编写 `Dockerfile`（后端）与部署说明（挂载 `.env.<APP_ENV>`、环境变量覆盖、前端静态资源托管）；验证：`docker build` 成功
-- [ ] 10.2 更新根 `README`/`package.json` 脚本说明；验证：按文档从零启动本地 dev 环境
-- [ ] 10.3 端到端冒烟：创建工作空间 → 供应商/模型 → Scene 版本并生效 → 建 Key → 自有入口与 OpenAI 入口（流式/非流式）调用 → 日志与用量可查；验证：手工走查并记录结果
+- [x] 10.2 更新根 `README`/`package.json` 脚本说明；验证：按文档从零启动本地 dev 环境
+- [x] 10.3 端到端冒烟：创建工作空间 → 供应商/模型 → Scene 版本并生效 → 建 Key → 自有入口与 OpenAI 入口（流式/非流式）调用 → 日志与用量可查；验证：手工走查并记录结果

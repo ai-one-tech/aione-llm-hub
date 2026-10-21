@@ -1,0 +1,315 @@
+package http
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"aione-llm-hub/server/internal/domain"
+	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/usecase/gateway"
+)
+
+// ChatMessage OpenAI 消息。content 可为字符串、内容片段数组，或直接为 JSON 对象（网关扩展）。
+type ChatMessage struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+}
+
+// ChatCompletionRequest OpenAI 兼容入口请求体；除 model/messages/stream 外的字段均被忽略。
+type ChatCompletionRequest struct {
+	Model    string        `json:"model"`
+	Messages []ChatMessage `json:"messages"`
+	Stream   bool          `json:"stream"`
+	Debug    bool          `json:"debug"` // true 时响应附带发给上游的请求参数（不含凭证）
+}
+
+// ModelListResponse OpenAI 模型列表格式。
+type ModelListResponse struct {
+	Object string          `json:"object"`
+	Data   []ModelListItem `json:"data"`
+}
+
+type ModelListItem struct {
+	ID      string `json:"id"`
+	Object  string `json:"object"`
+	Created int64  `json:"created"`
+	OwnedBy string `json:"owned_by"`
+}
+
+// OpenAIErrorResponse OpenAI 风格错误体。
+type OpenAIErrorResponse struct {
+	Error OpenAIErrorBody `json:"error"`
+}
+
+type OpenAIErrorBody struct {
+	Message string  `json:"message"`
+	Type    string  `json:"type"`
+	Param   *string `json:"param"`
+	Code    string  `json:"code"`
+}
+
+type gatewayHandler struct {
+	svc          *gateway.Service
+	maxBodyBytes func() int64 // 每次请求读取，支持运行期调整
+}
+
+// ---- Sink：流式写出与 Flush 在适配层实现 ----
+
+type ginSink struct {
+	c       *gin.Context
+	started bool
+}
+
+func (s *ginSink) SetHeader(k, v string) { s.c.Header(k, v) }
+
+func (s *ginSink) WriteJSON(status int, body []byte) error {
+	s.started = true
+	s.c.Data(status, "application/json; charset=utf-8", body)
+	return nil
+}
+
+func (s *ginSink) BeginStream() error {
+	h := s.c.Writer.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("Connection", "keep-alive")
+	h.Set("X-Accel-Buffering", "no")
+	s.c.Status(http.StatusOK)
+	s.c.Writer.WriteHeaderNow()
+	s.started = true
+	return nil
+}
+
+func (s *ginSink) WriteEvent(ev []byte) error {
+	if _, err := s.c.Writer.Write(ev); err != nil {
+		return err
+	}
+	s.c.Writer.Flush() // 每个事件写出后立即刷新，避免被缓冲
+	return nil
+}
+
+// ---- 公共 ----
+
+func bearerToken(c *gin.Context) string {
+	h := c.GetHeader("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	return ""
+}
+
+var errBodyTooLarge = apperr.New(http.StatusRequestEntityTooLarge, "payload_too_large", "请求体过大")
+
+// readJSON 读取并解析请求体，超限返回 413。
+func (h *gatewayHandler) readJSON(c *gin.Context, v any) error {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, h.maxBodyBytes())
+	b, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			return errBodyTooLarge
+		}
+		return apperr.BadRequest("读取请求体失败")
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return apperr.BadRequest("请求体不是合法 JSON")
+	}
+	return nil
+}
+
+func openAIError(c *gin.Context, err error) {
+	ae := apperr.As(err)
+	typ, code := "invalid_request_error", ae.Code
+	switch ae.Status {
+	case 401:
+		code = "invalid_api_key"
+	case 403:
+		typ = "permission_error"
+	case 404:
+		code = "model_not_found"
+	case 429:
+		typ = "rate_limit_error"
+	default:
+		if ae.Status >= 500 {
+			typ = "server_error"
+		}
+	}
+	if ae.Status >= 500 {
+		logFail(c, ae)
+	}
+	c.AbortWithStatusJSON(ae.Status, OpenAIErrorResponse{Error: OpenAIErrorBody{Message: ae.Message, Type: typ, Code: code}})
+}
+
+// ---- OpenAI 兼容入口 ----
+
+// textOf 取消息 content 的文本；数组形式拼接其中的 text 片段。
+func textOf(content any) (string, bool) {
+	switch v := content.(type) {
+	case string:
+		return v, true
+	case []any:
+		var sb strings.Builder
+		for _, p := range v {
+			if m, ok := p.(map[string]any); ok {
+				if t, ok := m["text"].(string); ok {
+					sb.WriteString(t)
+				}
+			}
+		}
+		return sb.String(), true
+	}
+	return "", false
+}
+
+// promptMessages 把请求消息转为上游消息：仅保留文本内容；developer 视为 system；其余角色（如 tool）丢弃。
+func promptMessages(msgs []ChatMessage) []domain.PromptMessage {
+	out := make([]domain.PromptMessage, 0, len(msgs))
+	for _, m := range msgs {
+		role := m.Role
+		if role == "developer" {
+			role = "system"
+		}
+		if role != "system" && role != "user" && role != "assistant" {
+			continue
+		}
+		var text string
+		if obj, ok := m.Content.(map[string]any); ok {
+			b, _ := json.Marshal(obj)
+			text = string(b)
+		} else if t, ok := textOf(m.Content); ok {
+			text = t
+		} else {
+			continue
+		}
+		out = append(out, domain.PromptMessage{Role: role, Content: text})
+	}
+	return out
+}
+
+// resolveInput 由最后一条 user 消息决定调用方式（变量全部可选，便于测试型调用）：
+//   - 没有 user 消息、或内容为空：无变量，按 Scene 模板及变量默认值渲染；
+//   - content 是 JSON 对象（或文本内容解析为 JSON 对象）：作为变量渲染 Scene 模板，缺失的变量用默认值；
+//   - 其余文本：不渲染模板，所有消息原样作为上游消息（raw 非空）。
+func resolveInput(msgs []ChatMessage) (vars map[string]any, raw []domain.PromptMessage) {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role != "user" {
+			continue
+		}
+		if obj, ok := msgs[i].Content.(map[string]any); ok {
+			return obj, nil
+		}
+		text, ok := textOf(msgs[i].Content)
+		if !ok || strings.TrimSpace(text) == "" {
+			return nil, nil
+		}
+		var obj map[string]any
+		dec := json.NewDecoder(strings.NewReader(strings.TrimSpace(text)))
+		if err := dec.Decode(&obj); err == nil && obj != nil && !dec.More() {
+			return obj, nil
+		}
+		return nil, promptMessages(msgs)
+	}
+	return nil, nil
+}
+
+// chatCompletions OpenAI 兼容入口
+//
+//	@Summary		OpenAI 兼容入口
+//	@Description	model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息原样传给上游；temperature 等参数被忽略；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
+//	@Tags			openai
+//	@Security		BearerAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		ChatCompletionRequest	true	"OpenAI 格式请求"
+//	@Success		200		{object}	map[string]any
+//	@Failure		400		{object}	OpenAIErrorResponse
+//	@Failure		401		{object}	OpenAIErrorResponse
+//	@Router			/v1/chat/completions [post]
+func (h *gatewayHandler) chatCompletions(c *gin.Context) {
+	key, err := h.svc.Authenticate(c.Request.Context(), bearerToken(c))
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
+	var req ChatCompletionRequest
+	if err := h.readJSON(c, &req); err != nil {
+		openAIError(c, err)
+		return
+	}
+	if strings.TrimSpace(req.Model) == "" {
+		openAIError(c, apperr.BadRequest("model 必填，应填写 sceneCode"))
+		return
+	}
+	vars, raw := resolveInput(req.Messages)
+	sink := &ginSink{c: c}
+	err = h.svc.Execute(c.Request.Context(), gateway.Input{
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Debug: req.Debug,
+	}, sink)
+	if err != nil && !sink.started {
+		openAIError(c, err)
+	}
+}
+
+// models 模型发现
+//
+//	@Summary	当前 API Key 可调用的 sceneCode 列表
+//	@Tags		openai
+//	@Security	BearerAuth
+//	@Produce	json
+//	@Success	200	{object}	ModelListResponse
+//	@Failure	401	{object}	OpenAIErrorResponse
+//	@Router		/v1/models [get]
+func (h *gatewayHandler) models(c *gin.Context) {
+	key, err := h.svc.Authenticate(c.Request.Context(), bearerToken(c))
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
+	codes, err := h.svc.ListScenes(c.Request.Context(), key)
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
+	data := make([]ModelListItem, 0, len(codes))
+	for _, code := range codes {
+		data = append(data, ModelListItem{ID: code, Object: "model", OwnedBy: "aione"})
+	}
+	c.JSON(200, ModelListResponse{Object: "list", Data: data})
+}
+
+// model 按 ID 检索模型
+//
+//	@Summary	按 sceneCode 检索模型（当前 API Key 须有权调用）
+//	@Tags		openai
+//	@Security	BearerAuth
+//	@Produce	json
+//	@Param		model	path		string	true	"sceneCode"
+//	@Success	200		{object}	ModelListItem
+//	@Failure	401		{object}	OpenAIErrorResponse
+//	@Failure	404		{object}	OpenAIErrorResponse
+//	@Router		/v1/models/{model} [get]
+func (h *gatewayHandler) model(c *gin.Context) {
+	key, err := h.svc.Authenticate(c.Request.Context(), bearerToken(c))
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
+	codes, err := h.svc.ListScenes(c.Request.Context(), key)
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
+	id := c.Param("model")
+	for _, code := range codes {
+		if code == id {
+			c.JSON(200, ModelListItem{ID: code, Object: "model", OwnedBy: "aione"})
+			return
+		}
+	}
+	openAIError(c, apperr.NotFound("模型 "+id+" 不存在或无权调用"))
+}

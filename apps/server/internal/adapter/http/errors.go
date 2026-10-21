@@ -14,11 +14,15 @@ type ErrorResponse struct {
 	Message string `json:"message"`
 }
 
+func logFail(c *gin.Context, ae *apperr.Error) {
+	slog.Error("request failed", "path", c.Request.URL.Path, "err", ae)
+}
+
 // fail 将错误写为统一响应；5xx 记录底层原因但不返回给客户端。
 func fail(c *gin.Context, err error) {
 	ae := apperr.As(err)
 	if ae.Status >= 500 {
-		slog.Error("request failed", "path", c.Request.URL.Path, "err", ae)
+		logFail(c, ae)
 	}
 	c.AbortWithStatusJSON(ae.Status, ErrorResponse{Code: ae.Code, Message: ae.Message})
 }

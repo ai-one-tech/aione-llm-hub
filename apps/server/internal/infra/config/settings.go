@@ -1,0 +1,300 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"aione-llm-hub/server/internal/usecase/port"
+)
+
+const (
+	groupService  = "服务"
+	groupDatabase = "数据库"
+	groupLog      = "日志"
+	groupSecurity = "会话与安全"
+	groupDeploy   = "部署与账号"
+)
+
+// spec 参数注册表项：校验规则与默认值只在此定义一次。
+type spec struct {
+	port.SettingDef
+	Default  func(env string) string
+	Validate func(string) error
+}
+
+func constDefault(v string) func(string) string { return func(string) string { return v } }
+
+var specs = []spec{
+	{SettingDef: port.SettingDef{Key: "HTTP_ADDR", Group: groupService, Label: "HTTP 监听地址", Kind: "string", Mode: port.SettingRestart},
+		Default: constDefault(":8080"), Validate: validAddr},
+	{SettingDef: port.SettingDef{Key: "SWAGGER_ENABLED", Group: groupService, Label: "启用 Swagger 文档", Kind: "bool", Mode: port.SettingRestart},
+		Default: func(env string) string { return strconv.FormatBool(env != EnvProd && env != EnvLocalProd) }, Validate: validBool},
+	{SettingDef: port.SettingDef{Key: "DATABASE_URL", Group: groupDatabase, Label: "数据库连接串", Kind: "secret", Mode: port.SettingRestart, Sensitive: true},
+		Default: constDefault(""), Validate: validDatabaseURL},
+	{SettingDef: port.SettingDef{Key: "DB_MAX_CONNS", Group: groupDatabase, Label: "数据库最大连接数", Kind: "int", Mode: port.SettingRestart},
+		Default: constDefault("10"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "LOG_LEVEL", Group: groupLog, Label: "日志级别", Kind: "enum", Mode: port.SettingHot,
+		Options: []string{"debug", "info", "warn", "error"}},
+		Default: constDefault("info"), Validate: validLogLevel},
+	{SettingDef: port.SettingDef{Key: "LOG_RETENTION_DAYS", Group: groupLog, Label: "调用日志保留天数（下一轮分区维护起生效）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("30"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "LOG_QUEUE_SIZE", Group: groupLog, Label: "调用日志队列长度", Kind: "int", Mode: port.SettingRestart},
+		Default: constDefault("10000"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "SESSION_SECRET", Group: groupSecurity, Label: "会话签名密钥（重启后所有现有会话失效）", Kind: "secret", Mode: port.SettingRestart, Sensitive: true},
+		Default: constDefault(""), Validate: validSessionSecret},
+	{SettingDef: port.SettingDef{Key: "SESSION_TTL_HOURS", Group: groupSecurity, Label: "会话有效期（小时，仅影响新会话）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("12"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "MAX_REQUEST_BODY_BYTES", Group: groupSecurity, Label: "网关请求体上限（字节）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("1048576"), Validate: validPositiveInt},
+
+	{SettingDef: port.SettingDef{Key: "APP_ENV", Group: groupDeploy, Label: "运行环境", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("")},
+	{SettingDef: port.SettingDef{Key: "ENV_DIR", Group: groupDeploy, Label: "配置目录", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("env")},
+	{SettingDef: port.SettingDef{Key: "CONFIRM_PROD", Group: groupDeploy, Label: "生产确认标记", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("")},
+	{SettingDef: port.SettingDef{Key: "MIGRATIONS_DIR", Group: groupDeploy, Label: "迁移脚本目录", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("migrations")},
+	{SettingDef: port.SettingDef{Key: "WEB_DIST_DIR", Group: groupDeploy, Label: "前端静态资源目录", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("")},
+	{SettingDef: port.SettingDef{Key: "ADMIN_ACCOUNTS", Group: groupDeploy, Label: "管理员账号", Kind: "string", Mode: port.SettingReadOnly, Sensitive: true}, Default: constDefault("")},
+}
+
+func findSpec(key string) (spec, bool) {
+	for _, s := range specs {
+		if s.Key == key {
+			return s, true
+		}
+	}
+	return spec{}, false
+}
+
+func validPositiveInt(v string) error {
+	n, err := strconv.ParseInt(v, 10, 32)
+	if err != nil {
+		return errors.New("必须为整数")
+	}
+	if n <= 0 {
+		return errors.New("必须大于 0")
+	}
+	return nil
+}
+
+func validBool(v string) error {
+	if _, err := strconv.ParseBool(v); err != nil {
+		return errors.New("必须为 true 或 false")
+	}
+	return nil
+}
+
+func validLogLevel(v string) error {
+	switch v {
+	case "debug", "info", "warn", "error":
+		return nil
+	}
+	return errors.New("必须为 debug / info / warn / error 之一")
+}
+
+func validAddr(v string) error {
+	_, port, err := net.SplitHostPort(v)
+	if err != nil {
+		return errors.New("格式应为 host:port，例如 :8080")
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return errors.New("端口必须在 1-65535 之间")
+	}
+	return nil
+}
+
+func validDatabaseURL(v string) error {
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
+		return errors.New("必须为 postgres://user:password@host:port/db 格式")
+	}
+	if _, err := pgxpool.ParseConfig(v); err != nil {
+		return fmt.Errorf("连接串无法解析: %w", err)
+	}
+	return nil
+}
+
+func validSessionSecret(v string) error {
+	if len(v) < 16 {
+		return errors.New("长度不能少于 16 个字符")
+	}
+	return nil
+}
+
+// Store 实现 port.SettingsStore：合并 环境变量 > 覆盖文件 > .env > 默认值，并持久化覆盖文件。
+type Store struct {
+	mu      sync.RWMutex
+	env     string
+	path    string
+	procEnv map[string]string // 进程启动时已存在的环境变量（锁定）
+	file    map[string]string // 覆盖文件内容（仅可编辑键）
+	dotenv  map[string]string
+	startup map[string]string // 启动时的有效值
+}
+
+// overridePath 覆盖文件位置：<ENV_DIR>/settings.<APP_ENV>.json。
+func overridePath(dir, env string) string { return filepath.Join(dir, "settings."+env+".json") }
+
+func newStore(env, dir string, dotenv map[string]string) (*Store, error) {
+	s := &Store{env: env, path: overridePath(dir, env), procEnv: map[string]string{}, file: map[string]string{}, dotenv: dotenv}
+	if s.dotenv == nil {
+		s.dotenv = map[string]string{}
+	}
+	for _, sp := range specs {
+		if v, ok := os.LookupEnv(sp.Key); ok {
+			s.procEnv[sp.Key] = v
+		}
+	}
+	b, err := os.ReadFile(s.path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return nil, fmt.Errorf("读取 %s 失败: %w", s.path, err)
+	default:
+		raw := map[string]string{}
+		if err := json.Unmarshal(b, &raw); err != nil {
+			return nil, fmt.Errorf("%s 不是合法 JSON 对象: %w", s.path, err)
+		}
+		for k, v := range raw {
+			if sp, ok := findSpec(k); ok && sp.Mode != port.SettingReadOnly {
+				s.file[k] = v
+			}
+		}
+	}
+	s.startup = map[string]string{}
+	for _, sp := range specs {
+		s.startup[sp.Key], _ = s.value(sp)
+	}
+	return s, nil
+}
+
+// Lookup 返回键的原始取值（环境变量 > 覆盖文件 > .env），未设置返回空串。
+func (s *Store) Lookup(key string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lookup(key)
+}
+
+func (s *Store) lookup(key string) string {
+	if v, ok := s.procEnv[key]; ok {
+		return v
+	}
+	if v, ok := s.file[key]; ok {
+		return v
+	}
+	return s.dotenv[key]
+}
+
+func (s *Store) source(key string) string {
+	if _, ok := s.procEnv[key]; ok {
+		return port.SourceEnv
+	}
+	if _, ok := s.file[key]; ok {
+		return port.SourceFile
+	}
+	if _, ok := s.dotenv[key]; ok {
+		return port.SourceDotenv
+	}
+	return port.SourceDefault
+}
+
+// value 有效值与来源：取值为空时回落到默认值。
+func (s *Store) value(sp spec) (string, string) {
+	if v := s.lookup(sp.Key); v != "" {
+		return v, s.source(sp.Key)
+	}
+	return sp.Default(s.env), port.SourceDefault
+}
+
+func (s *Store) List() []port.SettingValue {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]port.SettingValue, 0, len(specs))
+	for _, sp := range specs {
+		v, src := s.value(sp)
+		_, locked := s.procEnv[sp.Key]
+		out = append(out, port.SettingValue{
+			SettingDef: sp.SettingDef, Value: v, Default: sp.Default(s.env),
+			Running: s.startup[sp.Key], Source: src, Locked: locked,
+		})
+	}
+	return out
+}
+
+func (s *Store) Validate(key, value string) error {
+	sp, ok := findSpec(key)
+	if !ok || sp.Validate == nil {
+		return fmt.Errorf("未知参数 %s", key)
+	}
+	return sp.Validate(value)
+}
+
+func (s *Store) Save(changes map[string]string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	merged := make(map[string]string, len(s.file)+len(changes))
+	for k, v := range s.file {
+		merged[k] = v
+	}
+	for k, v := range changes {
+		sp, ok := findSpec(k)
+		if !ok || sp.Mode == port.SettingReadOnly {
+			return fmt.Errorf("参数 %s 不可修改", k)
+		}
+		if _, locked := s.procEnv[k]; locked {
+			return fmt.Errorf("参数 %s 由环境变量控制", k)
+		}
+		merged[k] = v
+	}
+	if err := writeFileAtomic(s.path, merged); err != nil {
+		return err
+	}
+	s.file = merged
+	return nil
+}
+
+// writeFileAtomic 临时文件 + fsync + rename，权限 0600（含敏感值）。
+func writeFileAtomic(path string, m map[string]string) error {
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".settings-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	cleanup := func(e error) error { _ = f.Close(); _ = os.Remove(tmp); return e }
+	if err := f.Chmod(0o600); err != nil {
+		return cleanup(err)
+	}
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		return cleanup(err)
+	}
+	if err := f.Sync(); err != nil {
+		return cleanup(err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+var _ port.SettingsStore = (*Store)(nil)

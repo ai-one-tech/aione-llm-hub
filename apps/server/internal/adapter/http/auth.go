@@ -29,7 +29,7 @@ type MeResponse struct {
 type authHandler struct {
 	uc     *admin.AuthUsecase
 	signer *session.Signer
-	ttl    time.Duration
+	ttl    func() time.Duration // 每次登录读取，仅影响新签发的会话
 	secure bool
 }
 
@@ -58,7 +58,8 @@ func (h *authHandler) login(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	h.setCookie(c, h.signer.Issue(req.Username, h.ttl), int(h.ttl.Seconds()))
+	ttl := h.ttl()
+	h.setCookie(c, h.signer.Issue(req.Username, ttl), int(ttl.Seconds()))
 	c.JSON(200, MeResponse{Username: req.Username})
 }
 

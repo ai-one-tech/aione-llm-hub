@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"regexp"
 	"strings"
@@ -11,6 +12,23 @@ import (
 	"aione-llm-hub/server/internal/pkg/reqctx"
 	"aione-llm-hub/server/internal/usecase/port"
 )
+
+const (
+	autoCodeLen      = 10
+	autoCodeAttempts = 5
+)
+
+// genSceneCode 生成 10 位小写字母编码。
+func genSceneCode() (string, error) {
+	b := make([]byte, autoCodeLen)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = 'a' + b[i]%26
+	}
+	return string(b), nil
+}
 
 var sceneCodeRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{1,62}$`)
 
@@ -52,16 +70,30 @@ func (u *SceneUsecase) Get(ctx context.Context, id int64) (*domain.Scene, error)
 	return s, mapRepoErr(err, "Scene 不存在", "")
 }
 
+// Create code 留空时自动生成 10 位小写字母编码，冲突（唯一索引）则重试。
 func (u *SceneUsecase) Create(ctx context.Context, code, name, description string) (*domain.Scene, error) {
 	name = strings.TrimSpace(name)
-	if !sceneCodeRe.MatchString(code) {
-		return nil, apperr.BadRequest("sceneCode 需为 2~63 位字母、数字、下划线、点或连字符，且以字母或数字开头")
-	}
+	code = strings.TrimSpace(code)
 	if name == "" {
 		return nil, apperr.BadRequest("name 不能为空")
 	}
-	s, err := u.repo.Create(ctx, &domain.Scene{Code: code, Name: name, Description: description, CreatedBy: reqctx.Operator(ctx)})
-	return s, mapRepoErr(err, "", "sceneCode 已存在")
+	auto := code == ""
+	if !auto && !sceneCodeRe.MatchString(code) {
+		return nil, apperr.BadRequest("sceneCode 需为 2~63 位字母、数字、下划线、点或连字符，且以字母或数字开头")
+	}
+	for i := 0; ; i++ {
+		if auto {
+			var err error
+			if code, err = genSceneCode(); err != nil {
+				return nil, apperr.Internal(err)
+			}
+		}
+		s, err := u.repo.Create(ctx, &domain.Scene{Code: code, Name: name, Description: description, CreatedBy: reqctx.Operator(ctx)})
+		if auto && errors.Is(err, domain.ErrConflict) && i+1 < autoCodeAttempts {
+			continue
+		}
+		return s, mapRepoErr(err, "", "sceneCode 已存在")
+	}
 }
 
 func (u *SceneUsecase) Update(ctx context.Context, id int64, name, description string) (*domain.Scene, error) {
@@ -96,37 +128,61 @@ func (u *SceneUsecase) usableModel(ctx context.Context, id int64, label string) 
 	return nil
 }
 
-// CreateVersion 保存即生成新版本；内容不可变。
-func (u *SceneUsecase) CreateVersion(ctx context.Context, sceneID int64, in VersionInput) (*domain.SceneVersion, error) {
-	if _, err := u.repo.Get(ctx, sceneID); err != nil {
-		return nil, mapRepoErr(err, "Scene 不存在", "")
-	}
+// validateVersion 校验并规整版本输入（新建与修改共用）。
+func (u *SceneUsecase) validateVersion(ctx context.Context, in *VersionInput) error {
 	if err := domain.ValidateTemplate(in.Messages, in.Variables); err != nil {
-		return nil, apperr.BadRequest(err.Error())
+		return apperr.BadRequest(err.Error())
 	}
 	if in.TimeoutMS <= 0 {
 		in.TimeoutMS = 60000
 	}
 	if in.RetryTimes < 0 || in.RetryTimes > 5 {
-		return nil, apperr.BadRequest("retryTimes 取值范围 0~5")
+		return apperr.BadRequest("retryTimes 取值范围 0~5")
 	}
 	if err := u.usableModel(ctx, in.ModelID, "模型"); err != nil {
-		return nil, err
+		return err
 	}
 	if in.FallbackModelID != nil {
 		if *in.FallbackModelID == in.ModelID {
-			return nil, apperr.BadRequest("降级模型不能与主模型相同")
+			return apperr.BadRequest("降级模型不能与主模型相同")
 		}
 		if err := u.usableModel(ctx, *in.FallbackModelID, "降级模型"); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	v, err := u.repo.CreateVersion(ctx, sceneID, &domain.SceneVersion{
+	return nil
+}
+
+func (in VersionInput) toDomain(createdBy string) *domain.SceneVersion {
+	return &domain.SceneVersion{
 		Messages: in.Messages, Variables: in.Variables, Params: in.Params, ModelID: in.ModelID,
 		FallbackModelID: in.FallbackModelID, TimeoutMS: in.TimeoutMS, RetryTimes: in.RetryTimes,
-		Remark: in.Remark, CreatedBy: reqctx.Operator(ctx),
-	})
+		Remark: in.Remark, CreatedBy: createdBy,
+	}
+}
+
+// CreateVersion 保存即生成新版本。
+func (u *SceneUsecase) CreateVersion(ctx context.Context, sceneID int64, in VersionInput) (*domain.SceneVersion, error) {
+	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	if err := u.validateVersion(ctx, &in); err != nil {
+		return nil, err
+	}
+	v, err := u.repo.CreateVersion(ctx, sceneID, in.toDomain(reqctx.Operator(ctx)))
 	return v, mapRepoErr(err, "Scene 不存在", "")
+}
+
+// UpdateVersion 保存即新增：以 versionID 为基础提交新内容，生成一条新版本（版本号 = 最大值 +1），
+// 原版本保留为历史记录；不自动设为生效，需显式 Activate。
+func (u *SceneUsecase) UpdateVersion(ctx context.Context, sceneID, versionID int64, in VersionInput) (*domain.SceneVersion, error) {
+	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	if _, err := u.repo.GetVersion(ctx, sceneID, versionID); err != nil {
+		return nil, mapRepoErr(err, "版本不存在", "")
+	}
+	return u.CreateVersion(ctx, sceneID, in)
 }
 
 func (u *SceneUsecase) ListVersions(ctx context.Context, sceneID int64) ([]domain.SceneVersion, error) {

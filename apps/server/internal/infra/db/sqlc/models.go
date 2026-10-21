@@ -10,6 +10,122 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApiKey struct {
+	ID             int64
+	WorkspaceID    int64
+	Name           string
+	Key            string
+	Status         string
+	ExpireAt       pgtype.Timestamptz
+	SceneWhitelist []byte
+	LastUsedAt     pgtype.Timestamptz
+	CreatedBy      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      pgtype.Timestamptz
+}
+
+type CallLog struct {
+	ID               int64
+	WorkspaceID      int64
+	TraceID          string
+	ApiKeyID         int64
+	EntryType        string
+	BizID            string
+	SceneID          int64
+	SceneCode        string
+	SceneVersionID   int64
+	VersionNo        int32
+	ModelID          int64
+	TaskType         string
+	Input            []byte
+	Output           []byte
+	PromptTokens     int32
+	CompletionTokens int32
+	Status           string
+	ErrorMsg         string
+	FallbackUsed     bool
+	UsageEstimated   bool
+	Stream           bool
+	LatencyMs        int64
+	CreatedAt        time.Time
+}
+
+type EvalCandidate struct {
+	ID             int64
+	WorkspaceID    int64
+	TaskID         int64
+	Kind           string
+	SceneVersionID pgtype.Int8
+	Config         []byte
+	CreatedBy      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      pgtype.Timestamptz
+}
+
+type EvalDataset struct {
+	ID          int64
+	WorkspaceID int64
+	SceneID     int64
+	Name        string
+	Description string
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   pgtype.Timestamptz
+}
+
+type EvalDatasetItem struct {
+	ID             int64
+	WorkspaceID    int64
+	DatasetID      int64
+	Input          []byte
+	ExpectedOutput []byte
+	Tags           []string
+	InputHash      string
+	SourceLogID    pgtype.Int8
+	CreatedBy      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      pgtype.Timestamptz
+}
+
+type EvalRunResult struct {
+	ID               int64
+	WorkspaceID      int64
+	TaskID           int64
+	CandidateID      int64
+	ItemID           int64
+	Output           []byte
+	Score            pgtype.Numeric
+	ScoreDetail      []byte
+	PromptTokens     int32
+	CompletionTokens int32
+	LatencyMs        int64
+	Status           string
+	ErrorMsg         string
+	CreatedBy        string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type EvalTask struct {
+	ID          int64
+	WorkspaceID int64
+	DatasetID   int64
+	Name        string
+	Status      string
+	TotalCount  int32
+	DoneCount   int32
+	Config      []byte
+	ErrorMsg    string
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   pgtype.Timestamptz
+}
+
 type Model struct {
 	ID            int64
 	ProviderID    int64
@@ -72,6 +188,22 @@ type SceneVersion struct {
 	CreatedBy       string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type UsageDailyStat struct {
+	StatDate         pgtype.Date
+	WorkspaceID      int64
+	SceneID          int64
+	VersionID        int64
+	ModelID          int64
+	ApiKeyID         int64
+	UnitType         string
+	CallCount        int64
+	FailCount        int64
+	PromptTokens     int64
+	CompletionTokens int64
+	TotalTokens      int64
+	UpdatedAt        time.Time
 }
 
 type Workspace struct {

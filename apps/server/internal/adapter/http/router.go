@@ -10,6 +10,7 @@ import (
 
 	"aione-llm-hub/server/internal/pkg/session"
 	"aione-llm-hub/server/internal/usecase/admin"
+	"aione-llm-hub/server/internal/usecase/gateway"
 )
 
 // Deps 路由依赖，由组合根注入。
@@ -20,8 +21,15 @@ type Deps struct {
 	Auth           *admin.AuthUsecase
 	Provider       *admin.ProviderUsecase
 	Scene          *admin.SceneUsecase
+	ApiKey         *admin.ApiKeyUsecase
+	CallLog        *admin.CallLogUsecase
+	Usage          *admin.UsageUsecase
+	Gateway        *gateway.Service
+	Settings       *admin.SettingsUsecase
+	MaxBodyBytes   func() int64 // 运行期可调
+	WebDistDir     string       // 前端构建产物目录，为空则不托管
 	SessionSecret  string
-	SessionTTL     time.Duration
+	SessionTTL     func() time.Duration // 运行期可调
 }
 
 // NewRouter 构建 gin 引擎。
@@ -37,6 +45,13 @@ func NewRouter(d Deps) *gin.Engine {
 	if d.SwaggerEnabled {
 		r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	}
+
+	// 调用入口：API Key 鉴权，不使用管理端会话
+	gh := &gatewayHandler{svc: d.Gateway, maxBodyBytes: d.MaxBodyBytes}
+	r.POST("/v1/chat/completions", gh.chatCompletions)
+	r.POST("/v1/responses", gh.responses)
+	r.GET("/v1/models", gh.models)
+	r.GET("/v1/models/:model", gh.model)
 
 	ah := &authHandler{
 		uc: d.Auth, signer: session.NewSigner(d.SessionSecret), ttl: d.SessionTTL,
@@ -62,14 +77,35 @@ func NewRouter(d Deps) *gin.Engine {
 	api.PUT("/providers/:id", ph.updateProvider)
 	api.PUT("/providers/:id/status", ph.setProviderStatus)
 	api.DELETE("/providers/:id", ph.deleteProvider)
+	api.POST("/providers/:id/sync-models", ph.syncModels)
 	api.GET("/models", ph.listModels)
 	api.POST("/models", ph.createModel)
 	api.PUT("/models/:id", ph.updateModel)
 	api.PUT("/models/:id/status", ph.setModelStatus)
 	api.DELETE("/models/:id", ph.deleteModel)
+	api.POST("/models/:id/test", ph.testModel)
 
 	// 工作空间级资源：需要 X-Workspace-Id
 	wsAPI := api.Group("", wh.requireWorkspace())
+	kh := &apiKeyHandler{uc: d.ApiKey}
+	wsAPI.GET("/api-keys", kh.list)
+	wsAPI.POST("/api-keys", kh.create)
+	wsAPI.GET("/api-keys/:id", kh.get)
+	wsAPI.PUT("/api-keys/:id", kh.update)
+	wsAPI.PUT("/api-keys/:id/status", kh.setStatus)
+	wsAPI.DELETE("/api-keys/:id", kh.remove)
+
+	lh := &callLogHandler{uc: d.CallLog}
+	wsAPI.GET("/call-logs", lh.search)
+	wsAPI.GET("/call-logs/:id", lh.get)
+	uh := &usageHandler{uc: d.Usage}
+	wsAPI.GET("/usage/trend", uh.trend)
+	wsAPI.GET("/usage/rank", uh.rank)
+
+	sth := &settingsHandler{uc: d.Settings}
+	api.GET("/settings", sth.list)
+	api.PUT("/settings", sth.update)
+
 	sh := &sceneHandler{uc: d.Scene}
 	wsAPI.GET("/scenes", sh.list)
 	wsAPI.POST("/scenes", sh.create)
@@ -80,8 +116,11 @@ func NewRouter(d Deps) *gin.Engine {
 	wsAPI.POST("/scenes/:id/versions", sh.createVersion)
 	wsAPI.GET("/scenes/:id/versions/compare", sh.compare)
 	wsAPI.GET("/scenes/:id/versions/:vid", sh.getVersion)
+	wsAPI.PUT("/scenes/:id/versions/:vid", sh.updateVersion)
 	wsAPI.POST("/scenes/:id/versions/:vid/activate", sh.activate)
 	wsAPI.POST("/scenes/:id/versions/:vid/archive", sh.archive)
+
+	serveWeb(r, d.WebDistDir)
 
 	return r
 }

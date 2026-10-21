@@ -11,18 +11,21 @@
     "format:web": "pnpm --filter @aione/web format",
     "preview:web": "pnpm --filter @aione/web preview",
 
-    "dev:server": "make run-server APP_ENV=local-dev",
-    "dev:server:local-dev": "make run-server APP_ENV=local-dev",
-    "dev:server:local-uat": "make run-server APP_ENV=local-uat",
-    "dev:server:local-prod": "make run-server APP_ENV=local-prod",
+    "dev:server": "make dev-server APP_ENV=local-dev",
+    "dev:server:local-dev": "make dev-server APP_ENV=local-dev",
+    "dev:server:local-uat": "make dev-server APP_ENV=local-uat",
+    "dev:server:local-prod": "make dev-server APP_ENV=local-prod",
+    "start:server": "make run-server APP_ENV=local-dev",
     "build:server": "make build-server",
     "test:server": "make test-server",
     "vet:server": "make vet-server",
     "tidy:server": "make tidy",
 
     "gen:swag": "make swag",
+    "gen:client": "pnpm --filter @aione/web gen:api",
     "gen:sqlc": "make sqlc",
-    "gen": "pnpm gen:sqlc && pnpm gen:swag",
+    "gen": "pnpm gen:sqlc && pnpm gen:swag && pnpm gen:client",
+    "migrate-up": "make migrate-up",
 
     "build": "pnpm build:web && pnpm build:server"
   }

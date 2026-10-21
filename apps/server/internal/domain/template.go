@@ -8,7 +8,26 @@ import (
 	"strings"
 )
 
-var varRe = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
+// 变量名支持以英文点分隔的路径，如 user.name。
+var varRe = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*\}\}`)
+
+// lookupVar 先按完整名（含点）取值，取不到再按点路径逐层取嵌套对象。
+func lookupVar(vars map[string]any, name string) (any, bool) {
+	if v, ok := vars[name]; ok {
+		return v, true
+	}
+	var cur any = vars
+	for _, seg := range strings.Split(name, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if cur, ok = m[seg]; !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
 
 // MissingVariableError 必填变量缺失。
 type MissingVariableError struct{ Names []string }
@@ -81,10 +100,20 @@ func stringify(v any) string {
 // Render 以变量值渲染模板：未提供时使用默认值；必填且无值则返回 MissingVariableError。
 // 非字符串值（对象、数组、数字）序列化为 JSON 文本。
 func Render(msgs []PromptMessage, defs []VariableDef, vars map[string]any) ([]PromptMessage, error) {
+	return render(msgs, defs, vars, true)
+}
+
+// RenderLenient 同 Render，但不校验必填：未提供且无默认值的变量按空串替换，用于允许不传变量的测试型调用。
+func RenderLenient(msgs []PromptMessage, defs []VariableDef, vars map[string]any) []PromptMessage {
+	out, _ := render(msgs, defs, vars, false)
+	return out
+}
+
+func render(msgs []PromptMessage, defs []VariableDef, vars map[string]any, strict bool) ([]PromptMessage, error) {
 	values := make(map[string]string, len(defs))
 	var missing []string
 	for _, d := range defs {
-		if v, ok := vars[d.Name]; ok && v != nil {
+		if v, ok := lookupVar(vars, d.Name); ok && v != nil {
 			values[d.Name] = stringify(v)
 			continue
 		}
@@ -92,7 +121,7 @@ func Render(msgs []PromptMessage, defs []VariableDef, vars map[string]any) ([]Pr
 			values[d.Name] = *d.Default
 			continue
 		}
-		if d.Required {
+		if strict && d.Required {
 			missing = append(missing, d.Name)
 			continue
 		}

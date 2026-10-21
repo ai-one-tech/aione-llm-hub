@@ -282,6 +282,64 @@ func (h *providerHandler) createModel(c *gin.Context) {
 	c.JSON(201, toModelDTO(m))
 }
 
+// SyncModelsResponse 远端模型同步结果。
+type SyncModelsResponse struct {
+	Added    int `json:"added"`
+	Existing int `json:"existing"`
+}
+
+// syncModels 加载远端模型
+//
+//	@Summary	加载远端模型（注册上游存在而本地缺失的模型）
+//	@Tags		admin-provider
+//	@Produce	json
+//	@Param		id	path		int	true	"供应商 ID"
+//	@Success	200	{object}	SyncModelsResponse
+//	@Failure	400	{object}	ErrorResponse
+//	@Failure	502	{object}	ErrorResponse
+//	@Router		/api/admin/providers/{id}/sync-models [post]
+func (h *providerHandler) syncModels(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	res, err := h.uc.SyncRemoteModels(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(200, SyncModelsResponse{Added: res.Added, Existing: res.Existing})
+}
+
+// TestModelResponse 模型连通性测试结果。
+type TestModelResponse struct {
+	OK        bool   `json:"ok"`
+	LatencyMs int64  `json:"latencyMs"`
+	Message   string `json:"message,omitempty"`
+}
+
+// testModel 测试模型连通性
+//
+//	@Summary	测试模型是否可用（发送一条极短请求）
+//	@Tags		admin-provider
+//	@Produce	json
+//	@Param		id	path		int	true	"模型 ID"
+//	@Success	200	{object}	TestModelResponse
+//	@Failure	404	{object}	ErrorResponse
+//	@Router		/api/admin/models/{id}/test [post]
+func (h *providerHandler) testModel(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	res, err := h.uc.TestModel(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(200, TestModelResponse{OK: res.OK, LatencyMs: res.LatencyMs, Message: res.Message})
+}
+
 // updateModel 修改模型
 //
 //	@Summary	修改模型

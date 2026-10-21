@@ -37,7 +37,7 @@ type Scene struct {
 	UpdatedAt       time.Time
 }
 
-// SceneVersion Scene 的不可变配置快照。
+// SceneVersion Scene 的不可变配置快照；修改即新增一条版本。
 type SceneVersion struct {
 	ID              int64
 	WorkspaceID     int64

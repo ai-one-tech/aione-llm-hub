@@ -13,8 +13,8 @@ type fakeSceneRepo struct {
 	version *domain.SceneVersion
 }
 
-func (f *fakeSceneRepo) List(context.Context) ([]domain.Scene, error)       { return nil, nil }
-func (f *fakeSceneRepo) Get(context.Context, int64) (*domain.Scene, error)  { return f.scene, nil }
+func (f *fakeSceneRepo) List(context.Context) ([]domain.Scene, error)      { return nil, nil }
+func (f *fakeSceneRepo) Get(context.Context, int64) (*domain.Scene, error) { return f.scene, nil }
 func (f *fakeSceneRepo) Create(context.Context, *domain.Scene) (*domain.Scene, error) {
 	return nil, nil
 }
@@ -31,7 +31,7 @@ func (f *fakeSceneRepo) ListVersions(context.Context, int64) ([]domain.SceneVers
 func (f *fakeSceneRepo) GetVersion(context.Context, int64, int64) (*domain.SceneVersion, error) {
 	return f.version, nil
 }
-func (f *fakeSceneRepo) ArchiveVersion(context.Context, int64, int64) error { return nil }
+func (f *fakeSceneRepo) ArchiveVersion(context.Context, int64, int64) error   { return nil }
 func (f *fakeSceneRepo) Activate(context.Context, int64, int64, string) error { return nil }
 func (f *fakeSceneRepo) LoadRuntime(context.Context, int64, string) (*domain.SceneRuntime, error) {
 	return nil, nil

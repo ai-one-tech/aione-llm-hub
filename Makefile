@@ -4,7 +4,7 @@ GO_BIN := $(shell bash -lc 'dirname "$$(command -v go)"' 2>/dev/null | tail -1)
 GOBIN  := $(shell bash -lc 'go env GOPATH' 2>/dev/null | tail -1)/bin
 export PATH := $(GO_BIN):$(GOBIN):$(PATH)
 
-.PHONY: migrate-up migrate-down migrate-new migrate-version install dev-web build-web swag sqlc tidy build-server run-server test-server vet-server
+.PHONY: gen-client migrate-up migrate-down migrate-new migrate-version install dev-web build-web swag sqlc tidy build-server run-server dev-server test-server vet-server
 
 install:
 	pnpm install
@@ -31,6 +31,10 @@ build-server:
 run-server:
 	cd $(SERVER) && APP_ENV=$(APP_ENV) go run ./cmd/hub
 
+# 热重载：go 文件变化后自动重新编译并重启；用法：make dev-server APP_ENV=local-dev
+dev-server:
+	cd $(SERVER) && APP_ENV=$(APP_ENV) go run github.com/air-verse/air@latest -c .air.toml
+
 test-server:
 	cd $(SERVER) && go test ./...
 
@@ -50,3 +54,7 @@ migrate-new:
 
 migrate-version:
 	cd $(SERVER) && APP_ENV=$(APP_ENV) go run ./cmd/migrate version
+
+# 由 swagger.json 生成前端 TypeScript 类型（需先 make swag）
+gen-client:
+	pnpm --filter @aione/web gen:api

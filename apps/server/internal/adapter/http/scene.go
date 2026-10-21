@@ -28,7 +28,7 @@ type SceneDTO struct {
 
 // SceneRequest 创建/修改 Scene（修改时 sceneCode 不可变）。
 type SceneRequest struct {
-	SceneCode   string `json:"sceneCode"`
+	SceneCode   string `json:"sceneCode"` // 创建时可选，留空由后端生成 10 位小写字母
 	Name        string `json:"name" binding:"required"`
 	Description string `json:"description"`
 }
@@ -155,7 +155,7 @@ func (h *sceneHandler) get(c *gin.Context) {
 func (h *sceneHandler) create(c *gin.Context) {
 	var req SceneRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, apperr.BadRequest("sceneCode 与 name 必填"))
+		fail(c, apperr.BadRequest("name 必填"))
 		return
 	}
 	s, err := h.uc.Create(c.Request.Context(), req.SceneCode, req.Name, req.Description)
@@ -272,6 +272,44 @@ func (h *sceneHandler) createVersion(c *gin.Context) {
 		return
 	}
 	c.JSON(201, toVersionDTO(v))
+}
+
+// updateVersion 修改版本
+//
+//	@Summary	修改 Scene 版本（保存即新增一条版本，版本号 = 最大值 +1）
+//	@Tags		admin-scene
+//	@Accept		json
+//	@Produce	json
+//	@Param		X-Workspace-Id	header		int					true	"当前工作空间"
+//	@Param		id				path		int					true	"Scene ID"
+//	@Param		vid				path		int					true	"版本 ID"
+//	@Param		body			body		SceneVersionRequest	true	"版本配置"
+//	@Success	200				{object}	SceneVersionDTO
+//	@Failure	409				{object}	ErrorResponse
+//	@Router		/api/admin/scenes/{id}/versions/{vid} [put]
+func (h *sceneHandler) updateVersion(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	vid, ok := versionParam(c)
+	if !ok {
+		return
+	}
+	var req SceneVersionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("promptTemplate 与 modelId 必填"))
+		return
+	}
+	v, err := h.uc.UpdateVersion(c.Request.Context(), id, vid, admin.VersionInput{
+		Messages: req.PromptTemplate, Variables: req.VariableDefs, Params: req.Params, ModelID: req.ModelID,
+		FallbackModelID: req.FallbackModelID, TimeoutMS: req.TimeoutMs, RetryTimes: req.RetryTimes, Remark: req.Remark,
+	})
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(200, toVersionDTO(v))
 }
 
 // getVersion 版本详情
