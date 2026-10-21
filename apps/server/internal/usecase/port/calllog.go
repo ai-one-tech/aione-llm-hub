@@ -18,6 +18,7 @@ type CallLogFilter struct {
 	SceneCode   string
 	VersionID   *int64
 	ModelID     *int64
+	ApiKeyID    *int64
 	Status      string
 	EntryType   string
 	TraceID     string

@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { callLogApi } from '@/api/client'
 import { fmtTime } from '@/lib/format'
@@ -5,18 +7,52 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/status-badge'
+import { CopyButton, MessageCard, Panel } from './shared'
+import { SceneConfigSheet } from './scene-config'
 
-function Block({ title, children }: { title: string; children: React.ReactNode }) {
+// 原始内容若是 JSON 则格式化；流式响应（SSE 文本）等非 JSON 原样展示
+function pretty(raw?: string) {
+  if (!raw) return ''
+  try { return JSON.stringify(JSON.parse(raw), null, 2) } catch { return raw }
+}
+
+// 请求头 / 响应头：每行 `Key: Value`，按键名排序
+function headerText(h?: Record<string, string>) {
+  return Object.entries(h ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}: ${v}`).join('\n')
+}
+
+// clientRequest 为 {path, headers, body} 的 JSON 串，拆开分区展示；解析失败时整体作为 body
+function splitClientRequest(raw?: string) {
+  if (!raw) return { path: '', headers: '', body: '' }
+  try {
+    const o = JSON.parse(raw) as { path?: string; headers?: Record<string, string>; body?: unknown }
+    const body = typeof o.body === 'string' ? pretty(o.body) : o.body == null ? '' : JSON.stringify(o.body, null, 2)
+    return { path: o.path ?? '', headers: headerText(o.headers), body }
+  } catch {
+    return { path: '', headers: '', body: raw }
+  }
+}
+
+function Step({ no, title, badges, last, children }: { no: number; title: string; badges?: React.ReactNode; last?: boolean; children: React.ReactNode }) {
   return (
-    <section className='space-y-1.5'>
-      <h4 className='text-sm font-medium'>{title}</h4>
-      {children}
-    </section>
+    <li className='relative flex gap-4'>
+      <div className='flex flex-col items-center'>
+        <span className='flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground'>{no}</span>
+        {!last && <span className='mt-1 w-px flex-1 bg-border' />}
+      </div>
+      <div className='min-w-0 flex-1 space-y-3 pb-8'>
+        <div className='flex flex-wrap items-center gap-2'>
+          <h4 className='text-sm font-medium'>{title}</h4>
+          {badges}
+        </div>
+        {children}
+      </div>
+    </li>
   )
 }
 
-const Pre = ({ children }: { children: React.ReactNode }) => (
-  <pre className='max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs break-words whitespace-pre-wrap'>{children}</pre>
+const Meta = ({ k, children }: { k: string; children: React.ReactNode }) => (
+  <div className='text-sm'><span className='text-muted-foreground'>{k}：</span>{children}</div>
 )
 
 export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; modelName: (id: number) => string; onClose: () => void }) {
@@ -25,36 +61,97 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
     queryFn: () => callLogApi.get(id!),
     enabled: id != null,
   })
+  const [sceneOpen, setSceneOpen] = useState(false)
+  const vars = data?.inputVars ?? {}
+  const hasVars = Object.keys(vars).length > 0
+  const msgs = data?.renderedMessages ?? []
+  const clientReq = splitClientRequest(data?.clientRequest)
+  const debugHint = '本次未开启 debug，未记录'
+
   return (
     <Sheet open={id != null} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className='w-full sm:max-w-2xl'>
+      <SheetContent className='w-full sm:max-w-[800px]'>
         <SheetHeader>
-          <SheetTitle>调用详情</SheetTitle>
-          <SheetDescription className='font-mono'>{data?.traceId}</SheetDescription>
+          <SheetTitle className='flex items-center gap-2'>调用详情{data && <StatusBadge status={data.status} />}</SheetTitle>
+          <SheetDescription className='flex items-center gap-2 font-mono'>{data?.traceId}{data?.traceId && <CopyButton text={data.traceId} />}</SheetDescription>
         </SheetHeader>
         <ScrollArea className='h-[calc(100vh-7rem)] px-4'>
           {isLoading && <p className='text-muted-foreground'>加载中…</p>}
           {data && (
             <div className='space-y-5 pb-8'>
-              <div className='grid grid-cols-2 gap-x-4 gap-y-2 text-sm'>
-                <div>状态：<StatusBadge status={data.status} /></div>
-                <div>时间：{fmtTime(data.createdAt)}</div>
-                <div>场景编码：<span className='font-mono'>{data.sceneCode}</span> v{data.versionNo}</div>
-                <div>模型：{modelName(data.modelId)}{data.fallbackUsed && <Badge variant='outline' className='ms-1'>降级</Badge>}</div>
-                <div>入口：{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream ? '（流式）' : ''}</div>
-                <div>耗时：{data.latencyMs} ms</div>
-                <div>token：{data.promptTokens} 入 / {data.completionTokens} 出{data.usageEstimated ? '（估算）' : ''}</div>
-                <div>bizId：{data.bizId || '-'}</div>
+              <div className='grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border sm:grid-cols-4'>
+                {[
+                  ['开始时间', fmtTime(data.createdAt)],
+                  ['结束时间', fmtTime(new Date(new Date(data.createdAt).getTime() + data.latencyMs).toISOString())],
+                  ['场景', <button type='button' className='group flex items-center gap-1 text-start hover:text-primary' onClick={() => setSceneOpen(true)}><span className='font-mono'>{data.sceneCode}@v{data.versionNo}</span><ChevronRight className='size-4 text-muted-foreground group-hover:text-primary' /></button>],
+                  ['API 路径', <span className='font-mono text-xs'>{data.apiPath || '-'}</span>],
+                  ['入口', <>{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream && <Badge variant='outline' className='ms-1.5'>流式</Badge>}</>],
+                  ['耗时', <span className='tabular-nums'>{data.latencyMs} ms</span>],
+                  ['token（入 / 出）', <span className='tabular-nums'>{data.promptTokens} / {data.completionTokens}{data.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈ 估算</span>}</span>],
+                  ['API Key', <><div>{data.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div><div className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked || '-'}</div></>],
+                ].map(([k, v], i) => (
+                  <div key={i} className='bg-background px-3 py-2.5'>
+                    <div className='text-xs text-muted-foreground'>{k}</div>
+                    <div className='mt-0.5 text-sm font-medium break-all'>{v}</div>
+                  </div>
+                ))}
               </div>
-              {data.errorMsg && <Block title='错误信息'><Pre>{data.errorMsg}</Pre></Block>}
-              <Block title='输入变量'><Pre>{JSON.stringify(data.inputVars ?? {}, null, 2)}</Pre></Block>
-              <Block title='渲染后的提示词'>
-                <Pre>{(data.renderedMessages ?? []).map((m) => `[${m.role}]\n${m.content}`).join('\n\n') || '-'}</Pre>
-              </Block>
-              <Block title='模型响应'><Pre>{data.response || '-'}</Pre></Block>
+
+              {data.errorMsg && (
+                <div className='rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive'>
+                  <div className='mb-1 font-medium'>错误信息</div>
+                  <div className='break-words whitespace-pre-wrap'>{data.errorMsg}</div>
+                </div>
+              )}
+
+              <ol>
+                <Step no={1} title='客户端请求' badges={<Badge variant='outline'>{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream ? ' · 流式' : ''}</Badge>}>
+                  <div className='grid grid-cols-2 gap-x-4 gap-y-1'>
+                    <Meta k='sceneCode'><span className='font-mono'>{data.sceneCode}</span></Meta>
+                    <Meta k='API 路径'><span className='font-mono'>{data.apiPath || '-'}</span></Meta>
+                    <Meta k='API Key'>{data.apiKeyName || '-'} <span className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked}</span></Meta>
+                    <Meta k='bizId'>{data.bizId || '-'}</Meta>
+                  </div>
+                  <Panel label='请求地址（Path）' text={clientReq.path} empty={`${debugHint}请求地址`} />
+                  <Panel label='请求头（Header）' text={clientReq.headers} empty={`${debugHint}请求头`} />
+                  <Panel label='请求体（Body）' text={clientReq.body} empty={`${debugHint}请求体`} />
+                  {hasVars
+                    ? <Panel label='输入变量' text={JSON.stringify(vars, null, 2)} />
+                    : <Panel label='输入变量' empty='未使用模板变量（未传变量，或消息原样透传给上游）' />}
+                </Step>
+
+                <Step no={2} title='LLM Hub 处理' badges={<Badge variant='outline'>场景 v{data.versionNo}</Badge>}>
+                  <div className='space-y-1.5'>
+                    <div className='text-xs text-muted-foreground'>渲染后的提示词（{msgs.length} 条消息）</div>
+                    {msgs.length === 0 && <div className='rounded-md bg-muted/50 p-3 text-xs text-muted-foreground'>-</div>}
+                    {msgs.map((m, i) => <MessageCard key={i} role={m.role} content={m.content} />)}
+                  </div>
+                </Step>
+
+                <Step no={3} title='调用上游' badges={<>
+                  <Badge variant='outline'>{modelName(data.modelId)}</Badge>
+                  {data.fallbackUsed && <Badge variant='outline'>已降级</Badge>}
+                </>}>
+                  <Panel label='请求地址（Path）' text={data.rawRequestPath} empty={`${debugHint}请求地址`} />
+                  <Panel label='请求头（Header）' text={headerText(data.rawRequestHeaders)} empty={`${debugHint}请求头`} />
+                  <Panel label='请求体（Body）' text={pretty(data.rawRequest)} empty={`${debugHint}请求体`} />
+                  <Panel label='响应状态码' text={data.rawResponseStatus ? String(data.rawResponseStatus) : ''} empty={`${debugHint}响应状态码`} />
+                  <Panel label='响应头（Header）' text={headerText(data.rawResponseHeaders)} empty={`${debugHint}响应头`} />
+                  <Panel label='响应体（Body）' text={pretty(data.rawResponse)} empty={`${debugHint}响应体`} />
+                </Step>
+
+                <Step no={4} title='返回客户端' last badges={<StatusBadge status={data.status} />}>
+                  <div className='grid grid-cols-2 gap-x-4 gap-y-1'>
+                    <Meta k='耗时'>{data.latencyMs} ms</Meta>
+                    <Meta k='token'>{data.promptTokens} 入 / {data.completionTokens} 出{data.usageEstimated ? '（估算）' : ''}</Meta>
+                  </div>
+                  <Panel label='模型响应' text={data.response} />
+                </Step>
+              </ol>
             </div>
           )}
         </ScrollArea>
+        {data && <SceneConfigSheet open={sceneOpen} onClose={() => setSceneOpen(false)} sceneId={data.sceneId} versionId={data.sceneVersionId} sceneCode={data.sceneCode} modelName={modelName} />}
       </SheetContent>
     </Sheet>
   )

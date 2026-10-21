@@ -34,6 +34,7 @@ export type SceneVersion = Omit<
   variableDefs: VariableDef[]
   promptTemplate: PromptMessage[]
 }
+export type SceneActivation = Omit<Req<S['http.SceneActivationDTO']>, 'fromVersionId'> & { fromVersionId: number | null }
 type VersionDiff = Req<S['admin.VersionDiff']>
 export type VersionCompare = { a: SceneVersion; b: SceneVersion; diffs: VersionDiff[] }
 export type CallLogItem = Req<S['http.CallLogItemDTO']>
@@ -51,6 +52,8 @@ export type SceneVersionInput = {
   timeoutMs: number
   retryTimes: number
   remark?: string
+  /** 乐观锁：编辑时所见的最新版本 ID（0 = 尚无版本），不一致时后端返回 409 */
+  expectedLatestVersionId?: number
 }
 
 export type CallLogQuery = {
@@ -61,6 +64,7 @@ export type CallLogQuery = {
   modelId?: number
   status?: string
   entryType?: string
+  apiKeyId?: number
   traceId?: string
   bizId?: string
   page?: number

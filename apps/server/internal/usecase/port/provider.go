@@ -29,7 +29,20 @@ type UpstreamResponse struct {
 	Body    []byte
 	Usage   *Usage
 	Content string
+	Meta    ResponseMeta
 }
+
+// ResponseMeta 上游响应的状态码与响应头（多值以 ", " 连接，已剔除 Set-Cookie）。
+type ResponseMeta struct {
+	Status int
+	Header map[string]string
+}
+
+// StreamMeta 流式响应可选实现：返回上游响应的状态码与响应头。
+type StreamMeta interface{ Meta() ResponseMeta }
+
+// RequestURLer Provider 可选实现：返回调用上游时实际请求的完整 URL。
+type RequestURLer interface{ RequestURL(baseURL string) string }
 
 // UpstreamStream 流式响应。Recv 返回一个完整的 SSE 事件（含结尾空行），结束时返回 io.EOF。
 type UpstreamStream interface {
@@ -71,6 +84,7 @@ type CallRecorder interface {
 // UpstreamError 上游调用失败。Status 为 0 表示网络层错误。
 type UpstreamError struct {
 	Status int
+	Header map[string]string
 	Body   []byte
 	Err    error
 }

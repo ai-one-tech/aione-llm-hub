@@ -52,6 +52,10 @@ func openAIHeaders(cred string) map[string]string {
 	return h
 }
 
+func openAIURL(base string) string { return trimBase(base) + "/chat/completions" }
+
+func (OpenAICompat) RequestURL(base string) string { return openAIURL(base) }
+
 func (OpenAICompat) Headers(cred string) map[string]string {
 	h := openAIHeaders(cred)
 	h["Content-Type"] = "application/json"
@@ -59,11 +63,11 @@ func (OpenAICompat) Headers(cred string) map[string]string {
 }
 
 func (OpenAICompat) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.UpstreamResponse, error) {
-	b, err := postJSON(ctx, trimBase(req.BaseURL)+"/chat/completions", openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
+	b, meta, err := postJSON(ctx, openAIURL(req.BaseURL), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
 	if err != nil {
 		return nil, err
 	}
-	out := &port.UpstreamResponse{Body: b}
+	out := &port.UpstreamResponse{Body: b, Meta: meta}
 	var c oaiChunk
 	if json.Unmarshal(b, &c) == nil {
 		out.Usage = c.Usage.toPort()
@@ -81,7 +85,7 @@ type openAIStream struct {
 }
 
 func (OpenAICompat) InvokeStream(ctx context.Context, req *port.UpstreamRequest) (port.UpstreamStream, error) {
-	core, err := openStream(ctx, trimBase(req.BaseURL)+"/chat/completions", openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
+	core, err := openStream(ctx, openAIURL(req.BaseURL), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -115,8 +119,9 @@ func (s *openAIStream) observe(ev []byte) {
 	}
 }
 
-func (s *openAIStream) Usage() *port.Usage { return s.usage }
-func (s *openAIStream) Content() string    { return s.content.String() }
-func (s *openAIStream) Close() error       { s.core.close(); return nil }
+func (s *openAIStream) Meta() port.ResponseMeta { return s.core.meta }
+func (s *openAIStream) Usage() *port.Usage      { return s.usage }
+func (s *openAIStream) Content() string         { return s.content.String() }
+func (s *openAIStream) Close() error            { s.core.close(); return nil }
 
 var _ io.Closer = (*openAIStream)(nil)

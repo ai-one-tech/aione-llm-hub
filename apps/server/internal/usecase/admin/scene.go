@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -52,6 +53,9 @@ type VersionInput struct {
 	TimeoutMS       int32
 	RetryTimes      int32
 	Remark          string
+	// ExpectLatestVersionID 乐观锁：提交时编辑者看到的最新版本 ID（0 表示尚无版本），
+	// 与当前最新版本不一致则拒绝，避免并发编辑互相覆盖；为空则不校验。
+	ExpectLatestVersionID *int64
 }
 
 func (u *SceneUsecase) invalidate(ctx context.Context, code string) {
@@ -161,7 +165,12 @@ func (in VersionInput) toDomain(createdBy string) *domain.SceneVersion {
 	}
 }
 
-// CreateVersion 保存即生成新版本。
+// errNoChange 内容与已有版本完全一致时不再生成新版本。
+func errNoChange(versionNo int32) error {
+	return apperr.BadRequest(fmt.Sprintf("配置与 v%d 完全一致，未生成新版本", versionNo))
+}
+
+// CreateVersion 保存即生成新版本；内容与当前最新版本完全一致时拒绝（避免无意义版本）。
 func (u *SceneUsecase) CreateVersion(ctx context.Context, sceneID int64, in VersionInput) (*domain.SceneVersion, error) {
 	if _, err := u.repo.Get(ctx, sceneID); err != nil {
 		return nil, mapRepoErr(err, "Scene 不存在", "")
@@ -169,8 +178,16 @@ func (u *SceneUsecase) CreateVersion(ctx context.Context, sceneID int64, in Vers
 	if err := u.validateVersion(ctx, &in); err != nil {
 		return nil, err
 	}
-	v, err := u.repo.CreateVersion(ctx, sceneID, in.toDomain(reqctx.Operator(ctx)))
-	return v, mapRepoErr(err, "Scene 不存在", "")
+	nv := in.toDomain(reqctx.Operator(ctx))
+	existing, err := u.repo.ListVersions(ctx, sceneID) // 按版本号倒序，首项即最新
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if len(existing) > 0 && SameContent(&existing[0], nv) {
+		return nil, errNoChange(existing[0].VersionNo)
+	}
+	v, err := u.repo.CreateVersion(ctx, sceneID, nv, in.ExpectLatestVersionID)
+	return v, mapRepoErr(err, "Scene 不存在", "已有新版本，请刷新后基于最新版本重新编辑")
 }
 
 // UpdateVersion 保存即新增：以 versionID 为基础提交新内容，生成一条新版本（版本号 = 最大值 +1），
@@ -179,8 +196,15 @@ func (u *SceneUsecase) UpdateVersion(ctx context.Context, sceneID, versionID int
 	if _, err := u.repo.Get(ctx, sceneID); err != nil {
 		return nil, mapRepoErr(err, "Scene 不存在", "")
 	}
-	if _, err := u.repo.GetVersion(ctx, sceneID, versionID); err != nil {
+	base, err := u.repo.GetVersion(ctx, sceneID, versionID)
+	if err != nil {
 		return nil, mapRepoErr(err, "版本不存在", "")
+	}
+	if err := u.validateVersion(ctx, &in); err != nil {
+		return nil, err
+	}
+	if SameContent(base, in.toDomain("")) {
+		return nil, errNoChange(base.VersionNo)
 	}
 	return u.CreateVersion(ctx, sceneID, in)
 }
@@ -193,12 +217,35 @@ func (u *SceneUsecase) ListVersions(ctx context.Context, sceneID int64) ([]domai
 	return items, mapRepoErr(err, "", "")
 }
 
+// VersionChanges 为按版本号倒序的版本列表计算"相对上一版本"的变更字段；
+// 返回 map 的 key 为版本 ID，首个版本无记录。
+func VersionChanges(items []domain.SceneVersion) map[int64][]string {
+	out := make(map[int64][]string, len(items))
+	for i := range items {
+		if i+1 < len(items) {
+			out[items[i].ID] = ChangedFields(&items[i+1], &items[i])
+		}
+	}
+	return out
+}
+
+// ListActivations 生效切换历史（最新在前）。
+func (u *SceneUsecase) ListActivations(ctx context.Context, sceneID int64) ([]domain.SceneActivation, error) {
+	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	items, err := u.repo.ListActivations(ctx, sceneID)
+	return items, mapRepoErr(err, "", "")
+}
+
 func (u *SceneUsecase) GetVersion(ctx context.Context, sceneID, versionID int64) (*domain.SceneVersion, error) {
 	v, err := u.repo.GetVersion(ctx, sceneID, versionID)
 	return v, mapRepoErr(err, "版本不存在", "")
 }
 
-// Activate 设为生效（含回滚）：版本必须未归档；记录操作人与时间；立即使缓存失效。
+// Activate 激活指定版本（新版本上线或切回历史版本均为此操作）：版本必须未归档；
+// 切换事件（from → to、操作人、时间）由仓储在同一事务内追加；立即使缓存失效。
+// 目标已是生效版本时为空操作。
 func (u *SceneUsecase) Activate(ctx context.Context, sceneID, versionID int64) error {
 	s, err := u.repo.Get(ctx, sceneID)
 	if err != nil {
@@ -210,6 +257,9 @@ func (u *SceneUsecase) Activate(ctx context.Context, sceneID, versionID int64) e
 	}
 	if v.Status == domain.VersionArchived {
 		return apperr.Conflict("已归档版本不能设为生效")
+	}
+	if s.ActiveVersionID != nil && *s.ActiveVersionID == versionID {
+		return nil
 	}
 	if err := u.repo.Activate(ctx, sceneID, versionID, reqctx.Operator(ctx)); err != nil {
 		return mapRepoErr(err, "Scene 不存在", "")

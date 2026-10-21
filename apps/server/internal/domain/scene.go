@@ -56,6 +56,16 @@ type SceneVersion struct {
 	CreatedAt       time.Time
 }
 
+// SceneActivation 一次生效版本切换事件（激活 / 回退到历史版本均记录一条，只增不改）。
+type SceneActivation struct {
+	ID            int64
+	SceneID       int64
+	FromVersionID *int64 // 首次激活时为空
+	ToVersionID   int64
+	Operator      string
+	CreatedAt     time.Time
+}
+
 // ResolvedModel 模型及其所属供应商（网关调用所需）。
 type ResolvedModel struct {
 	Model    Model

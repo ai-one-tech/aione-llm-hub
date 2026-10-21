@@ -119,6 +119,7 @@ func NewRouter(d Deps) *gin.Engine {
 	wsAPI.PUT("/scenes/:id/versions/:vid", sh.updateVersion)
 	wsAPI.POST("/scenes/:id/versions/:vid/activate", sh.activate)
 	wsAPI.POST("/scenes/:id/versions/:vid/archive", sh.archive)
+	wsAPI.GET("/scenes/:id/activations", sh.listActivations)
 
 	serveWeb(r, d.WebDistDir)
 

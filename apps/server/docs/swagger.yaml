@@ -92,7 +92,15 @@ definitions:
     properties:
       apiKeyId:
         type: integer
+      apiKeyMasked:
+        type: string
+      apiKeyName:
+        type: string
+      apiPath:
+        type: string
       bizId:
+        type: string
+      clientRequest:
         type: string
       completionTokens:
         type: integer
@@ -114,6 +122,22 @@ definitions:
       modelId:
         type: integer
       promptTokens:
+        type: integer
+      rawRequest:
+        type: string
+      rawRequestHeaders:
+        additionalProperties:
+          type: string
+        type: object
+      rawRequestPath:
+        type: string
+      rawResponse:
+        type: string
+      rawResponseHeaders:
+        additionalProperties:
+          type: string
+        type: object
+      rawResponseStatus:
         type: integer
       renderedMessages:
         items:
@@ -140,6 +164,12 @@ definitions:
     type: object
   http.CallLogItemDTO:
     properties:
+      apiKeyId:
+        type: integer
+      apiKeyMasked:
+        type: string
+      apiKeyName:
+        type: string
       bizId:
         type: string
       completionTokens:
@@ -387,6 +417,19 @@ definitions:
       stream:
         type: boolean
     type: object
+  http.SceneActivationDTO:
+    properties:
+      createdAt:
+        type: string
+      fromVersionId:
+        type: integer
+      id:
+        type: integer
+      operator:
+        type: string
+      toVersionId:
+        type: integer
+    type: object
   http.SceneDTO:
     properties:
       activatedAt:
@@ -426,6 +469,11 @@ definitions:
     type: object
   http.SceneVersionDTO:
     properties:
+      changedFields:
+        description: ChangedFields 相对上一版本变化的字段（仅版本列表返回；首个版本为空）
+        items:
+          type: string
+        type: array
       createdAt:
         type: string
       createdBy:
@@ -462,6 +510,10 @@ definitions:
     type: object
   http.SceneVersionRequest:
     properties:
+      expectedLatestVersionId:
+        description: ExpectedLatestVersionID 乐观锁：编辑时所见的最新版本 ID（0 表示尚无版本）；与当前不一致返回
+          409
+        type: integer
       fallbackModelId:
         type: integer
       modelId:
@@ -880,6 +932,10 @@ paths:
         in: query
         name: entryType
         type: string
+      - description: API Key ID
+        in: query
+        name: apiKeyId
+        type: integer
       - description: traceId
         in: query
         name: traceId
@@ -892,7 +948,7 @@ paths:
         in: query
         name: page
         type: integer
-      - description: 每页条数，默认 20，最大 200
+      - description: 每页条数，默认 20，最大 500
         in: query
         name: pageSize
         type: integer
@@ -1345,6 +1401,31 @@ paths:
       summary: 修改 Scene
       tags:
       - admin-scene
+  /api/admin/scenes/{id}/activations:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.SceneActivationDTO'
+            type: array
+      summary: Scene 生效版本切换历史
+      tags:
+      - admin-scene
   /api/admin/scenes/{id}/versions:
     get:
       parameters:
@@ -1399,6 +1480,10 @@ paths:
             $ref: '#/definitions/http.SceneVersionDTO'
         "400":
           description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/http.ErrorResponse'
       summary: 新建 Scene 版本
@@ -1496,7 +1581,7 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/http.ErrorResponse'
-      summary: 设为生效版本（回滚即切换到历史版本）
+      summary: 激活此版本（上线新版本或切回历史版本，均记录一条切换事件）
       tags:
       - admin-scene
   /api/admin/scenes/{id}/versions/{vid}/archive:

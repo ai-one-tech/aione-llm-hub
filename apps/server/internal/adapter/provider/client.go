@@ -51,13 +51,24 @@ func newReq(ctx context.Context, url string, headers map[string]string, body any
 	return req, nil
 }
 
-func errFromResponse(resp *http.Response) *port.UpstreamError {
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrBody))
-	return &port.UpstreamError{Status: resp.StatusCode, Body: b}
+func metaOf(resp *http.Response) port.ResponseMeta {
+	h := make(map[string]string, len(resp.Header))
+	for k, v := range resp.Header {
+		if http.CanonicalHeaderKey(k) == "Set-Cookie" {
+			continue
+		}
+		h[k] = strings.Join(v, ", ")
+	}
+	return port.ResponseMeta{Status: resp.StatusCode, Header: h}
 }
 
-// postJSON 非流式：整体超时 timeout，返回响应体。
-func postJSON(parent context.Context, url string, headers map[string]string, body any, timeout time.Duration) ([]byte, error) {
+func errFromResponse(resp *http.Response) *port.UpstreamError {
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrBody))
+	return &port.UpstreamError{Status: resp.StatusCode, Header: metaOf(resp).Header, Body: b}
+}
+
+// postJSON 非流式：整体超时 timeout，返回响应体与响应元信息。
+func postJSON(parent context.Context, url string, headers map[string]string, body any, timeout time.Duration) ([]byte, port.ResponseMeta, error) {
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
@@ -65,21 +76,21 @@ func postJSON(parent context.Context, url string, headers map[string]string, bod
 	defer cancel()
 	req, err := newReq(ctx, url, headers, body)
 	if err != nil {
-		return nil, &port.UpstreamError{Err: err}
+		return nil, port.ResponseMeta{}, &port.UpstreamError{Err: err}
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, &port.UpstreamError{Err: err}
+		return nil, port.ResponseMeta{}, &port.UpstreamError{Err: err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return nil, errFromResponse(resp)
+		return nil, port.ResponseMeta{}, errFromResponse(resp)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxRespBody))
 	if err != nil {
-		return nil, &port.UpstreamError{Err: err}
+		return nil, port.ResponseMeta{}, &port.UpstreamError{Err: err}
 	}
-	return b, nil
+	return b, metaOf(resp), nil
 }
 
 // ---- 流式核心：空闲超时 + SSE 事件切分 ----
@@ -91,6 +102,7 @@ type streamCore struct {
 	cancel   context.CancelFunc
 	idle     time.Duration
 	timedOut atomic.Bool
+	meta     port.ResponseMeta
 }
 
 // openStream 发起流式请求；等待响应头的时间同样受空闲超时约束。
@@ -118,6 +130,7 @@ func openStream(parent context.Context, url string, headers map[string]string, b
 		return nil, ue
 	}
 	sc.body = resp.Body
+	sc.meta = metaOf(resp)
 	sc.er = &eventReader{r: bufio.NewReader(resp.Body)}
 	return sc, nil
 }

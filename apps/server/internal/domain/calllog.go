@@ -5,6 +5,9 @@ import "time"
 // CallLogItem 日志列表项（不含输入输出大字段）。
 type CallLogItem struct {
 	ID               int64
+	ApiKeyID         int64
+	ApiKeyName       string // Key 备注
+	ApiKeyValue      string // 完整 Key，仅供 adapter 脱敏后输出
 	TraceID          string
 	CreatedAt        time.Time
 	EntryType        string
@@ -26,11 +29,19 @@ type CallLogItem struct {
 // CallLogDetail 日志详情。
 type CallLogDetail struct {
 	CallLogItem
-	ApiKeyID         int64
+	APIPath          string
 	InputVars        map[string]any
 	RenderedMessages []PromptMessage
 	Response         string
+	ClientRequest    string
+	RawRequest       string
+	RawResponse      string
 	ErrorMsg         string
+
+	RawRequestPath     string
+	RawRequestHeaders  map[string]string
+	RawResponseStatus  int
+	RawResponseHeaders map[string]string
 }
 
 // UsagePoint 趋势中的一天。

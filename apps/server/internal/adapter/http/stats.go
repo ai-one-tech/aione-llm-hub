@@ -15,6 +15,9 @@ import (
 // CallLogItemDTO 日志列表项。
 type CallLogItemDTO struct {
 	ID               int64     `json:"id"`
+	ApiKeyID         int64     `json:"apiKeyId"`
+	ApiKeyName       string    `json:"apiKeyName"`
+	ApiKeyMasked     string    `json:"apiKeyMasked"`
 	TraceID          string    `json:"traceId"`
 	CreatedAt        time.Time `json:"createdAt"`
 	EntryType        string    `json:"entryType"`
@@ -44,20 +47,34 @@ type CallLogPageDTO struct {
 // CallLogDetailDTO 日志详情：含输入变量、渲染后提示词与响应。
 type CallLogDetailDTO struct {
 	CallLogItemDTO
-	ApiKeyID         int64                  `json:"apiKeyId"`
-	InputVars        map[string]any         `json:"inputVars"`
-	RenderedMessages []domain.PromptMessage `json:"renderedMessages"`
-	Response         string                 `json:"response"`
-	ErrorMsg         string                 `json:"errorMsg"`
+	APIPath            string                 `json:"apiPath"`
+	InputVars          map[string]any         `json:"inputVars"`
+	RenderedMessages   []domain.PromptMessage `json:"renderedMessages"`
+	Response           string                 `json:"response"`
+	ClientRequest      string                 `json:"clientRequest"`
+	RawRequest         string                 `json:"rawRequest"`
+	RawResponse        string                 `json:"rawResponse"`
+	RawRequestPath     string                 `json:"rawRequestPath"`
+	RawRequestHeaders  map[string]string      `json:"rawRequestHeaders"`
+	RawResponseStatus  int                    `json:"rawResponseStatus"`
+	RawResponseHeaders map[string]string      `json:"rawResponseHeaders"`
+	ErrorMsg           string                 `json:"errorMsg"`
 }
 
 func toLogItemDTO(i *domain.CallLogItem) CallLogItemDTO {
 	return CallLogItemDTO{
-		ID: i.ID, TraceID: i.TraceID, CreatedAt: i.CreatedAt, EntryType: i.EntryType, BizID: i.BizID,
+		ID: i.ID, ApiKeyID: i.ApiKeyID, ApiKeyName: i.ApiKeyName, ApiKeyMasked: maskApiKey(i.ApiKeyValue), TraceID: i.TraceID, CreatedAt: i.CreatedAt, EntryType: i.EntryType, BizID: i.BizID,
 		SceneID: i.SceneID, SceneCode: i.SceneCode, SceneVersionID: i.SceneVersionID, VersionNo: i.VersionNo,
 		ModelID: i.ModelID, Status: i.Status, PromptTokens: i.PromptTokens, CompletionTokens: i.CompletionTokens,
 		LatencyMs: i.LatencyMS, FallbackUsed: i.FallbackUsed, UsageEstimated: i.UsageEstimated, Stream: i.Stream,
 	}
+}
+
+func maskApiKey(k string) string {
+	if k == "" {
+		return ""
+	}
+	return maskKey(k)
 }
 
 type callLogHandler struct{ uc *admin.CallLogUsecase }
@@ -105,10 +122,11 @@ func optInt(c *gin.Context, name string) int {
 //	@Param			modelId			query		int		false	"模型 ID"
 //	@Param			status			query		string	false	"success/failed/interrupted"
 //	@Param			entryType		query		string	false	"invoke/openai"
+//	@Param			apiKeyId		query		int		false	"API Key ID"
 //	@Param			traceId			query		string	false	"traceId"
 //	@Param			bizId			query		string	false	"业务 ID"
 //	@Param			page			query		int		false	"页码，默认 1"
-//	@Param			pageSize		query		int		false	"每页条数，默认 20，最大 200"
+//	@Param			pageSize		query		int		false	"每页条数，默认 20，最大 500"
 //	@Success		200				{object}	CallLogPageDTO
 //	@Router			/api/admin/call-logs [get]
 func (h *callLogHandler) search(c *gin.Context) {
@@ -132,8 +150,13 @@ func (h *callLogHandler) search(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	apiKeyID, err := optInt64(c, "apiKeyId")
+	if err != nil {
+		fail(c, err)
+		return
+	}
 	f := port.CallLogFilter{
-		From: from, To: to, SceneCode: c.Query("sceneCode"), VersionID: versionID, ModelID: modelID,
+		From: from, To: to, ApiKeyID: apiKeyID, SceneCode: c.Query("sceneCode"), VersionID: versionID, ModelID: modelID,
 		Status: c.Query("status"), EntryType: c.Query("entryType"), TraceID: c.Query("traceId"), BizID: c.Query("bizId"),
 		Page: optInt(c, "page"), PageSize: optInt(c, "pageSize"),
 	}
@@ -147,8 +170,8 @@ func (h *callLogHandler) search(c *gin.Context) {
 	}
 	if f.PageSize < 1 {
 		f.PageSize = 20
-	} else if f.PageSize > 200 {
-		f.PageSize = 200
+	} else if f.PageSize > 500 {
+		f.PageSize = 500
 	}
 	out := make([]CallLogItemDTO, 0, len(items))
 	for i := range items {
@@ -178,8 +201,9 @@ func (h *callLogHandler) get(c *gin.Context) {
 		return
 	}
 	c.JSON(200, CallLogDetailDTO{
-		CallLogItemDTO: toLogItemDTO(&d.CallLogItem), ApiKeyID: d.ApiKeyID, InputVars: d.InputVars,
-		RenderedMessages: d.RenderedMessages, Response: d.Response, ErrorMsg: d.ErrorMsg,
+		CallLogItemDTO: toLogItemDTO(&d.CallLogItem), APIPath: d.APIPath, InputVars: d.InputVars,
+		RenderedMessages: d.RenderedMessages, Response: d.Response, ClientRequest: d.ClientRequest, RawRequest: d.RawRequest, RawResponse: d.RawResponse,
+		RawRequestPath: d.RawRequestPath, RawRequestHeaders: d.RawRequestHeaders, RawResponseStatus: d.RawResponseStatus, RawResponseHeaders: d.RawResponseHeaders, ErrorMsg: d.ErrorMsg,
 	})
 }
 

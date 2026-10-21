@@ -30,6 +30,8 @@ func anthHeaders(cred string) map[string]string {
 	return map[string]string{"x-api-key": cred, "anthropic-version": anthropicVersion}
 }
 
+func (Anthropic) RequestURL(base string) string { return anthURL(base) }
+
 func (Anthropic) Headers(cred string) map[string]string {
 	h := anthHeaders(cred)
 	h["Content-Type"] = "application/json"
@@ -125,7 +127,7 @@ func (Anthropic) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.U
 	if err != nil {
 		return nil, err
 	}
-	b, err := postJSON(ctx, anthURL(req.BaseURL), anthHeaders(req.Credential), body, req.IdleTimeout)
+	b, meta, err := postJSON(ctx, anthURL(req.BaseURL), anthHeaders(req.Credential), body, req.IdleTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +158,7 @@ func (Anthropic) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.U
 		}},
 		"usage": usageJSON(r.Usage),
 	})
-	return &port.UpstreamResponse{Body: out, Usage: r.Usage.toPort(), Content: text.String()}, nil
+	return &port.UpstreamResponse{Body: out, Usage: r.Usage.toPort(), Content: text.String(), Meta: meta}, nil
 }
 
 // anthState 流式转换状态。
@@ -298,5 +300,6 @@ func (s *anthropicStream) Usage() *port.Usage {
 	}
 	return s.st.usage.toPort()
 }
-func (s *anthropicStream) Content() string { return s.content.String() }
-func (s *anthropicStream) Close() error    { s.core.close(); return nil }
+func (s *anthropicStream) Meta() port.ResponseMeta { return s.core.meta }
+func (s *anthropicStream) Content() string         { return s.content.String() }
+func (s *anthropicStream) Close() error            { s.core.close(); return nil }

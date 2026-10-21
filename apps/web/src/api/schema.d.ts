@@ -360,13 +360,15 @@ export interface paths {
                     status?: string;
                     /** @description invoke/openai */
                     entryType?: string;
+                    /** @description API Key ID */
+                    apiKeyId?: number;
                     /** @description traceId */
                     traceId?: string;
                     /** @description 业务 ID */
                     bizId?: string;
                     /** @description 页码，默认 1 */
                     page?: number;
-                    /** @description 每页条数，默认 20，最大 200 */
+                    /** @description 每页条数，默认 20，最大 500 */
                     pageSize?: number;
                 };
                 header: {
@@ -1120,6 +1122,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/scenes/{id}/activations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scene 生效版本切换历史 */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description Scene ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.SceneActivationDTO"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/scenes/{id}/versions": {
         parameters: {
             query?: never;
@@ -1182,6 +1226,15 @@ export interface paths {
                 };
                 /** @description Bad Request */
                 400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1334,7 +1387,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 设为生效版本（回滚即切换到历史版本） */
+        /** 激活此版本（上线新版本或切回历史版本，均记录一条切换事件） */
         post: {
             parameters: {
                 query?: never;
@@ -2146,7 +2199,11 @@ export interface components {
         };
         "http.CallLogDetailDTO": {
             apiKeyId?: number;
+            apiKeyMasked?: string;
+            apiKeyName?: string;
+            apiPath?: string;
             bizId?: string;
+            clientRequest?: string;
             completionTokens?: number;
             createdAt?: string;
             entryType?: string;
@@ -2159,6 +2216,16 @@ export interface components {
             latencyMs?: number;
             modelId?: number;
             promptTokens?: number;
+            rawRequest?: string;
+            rawRequestHeaders?: {
+                [key: string]: string;
+            };
+            rawRequestPath?: string;
+            rawResponse?: string;
+            rawResponseHeaders?: {
+                [key: string]: string;
+            };
+            rawResponseStatus?: number;
             renderedMessages?: components["schemas"]["domain.PromptMessage"][];
             response?: string;
             sceneCode?: string;
@@ -2171,6 +2238,9 @@ export interface components {
             versionNo?: number;
         };
         "http.CallLogItemDTO": {
+            apiKeyId?: number;
+            apiKeyMasked?: string;
+            apiKeyName?: string;
             bizId?: string;
             completionTokens?: number;
             createdAt?: string;
@@ -2298,6 +2368,13 @@ export interface components {
             model?: string;
             stream?: boolean;
         };
+        "http.SceneActivationDTO": {
+            createdAt?: string;
+            fromVersionId?: number;
+            id?: number;
+            operator?: string;
+            toVersionId?: number;
+        };
         "http.SceneDTO": {
             activatedAt?: string;
             activatedBy?: string;
@@ -2318,6 +2395,8 @@ export interface components {
             sceneCode?: string;
         };
         "http.SceneVersionDTO": {
+            /** @description ChangedFields 相对上一版本变化的字段（仅版本列表返回；首个版本为空） */
+            changedFields?: string[];
             createdAt?: string;
             createdBy?: string;
             fallbackModelId?: number;
@@ -2336,6 +2415,8 @@ export interface components {
             versionNo?: number;
         };
         "http.SceneVersionRequest": {
+            /** @description ExpectedLatestVersionID 乐观锁：编辑时所见的最新版本 ID（0 表示尚无版本）；与当前不一致返回 409 */
+            expectedLatestVersionId?: number;
             fallbackModelId?: number;
             modelId: number;
             params?: {

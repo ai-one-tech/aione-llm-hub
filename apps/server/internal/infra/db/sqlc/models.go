@@ -171,6 +171,16 @@ type Scene struct {
 	DeletedAt       pgtype.Timestamptz
 }
 
+type SceneActivation struct {
+	ID            int64
+	WorkspaceID   int64
+	SceneID       int64
+	FromVersionID pgtype.Int8
+	ToVersionID   int64
+	Operator      string
+	CreatedAt     time.Time
+}
+
 type SceneVersion struct {
 	ID              int64
 	WorkspaceID     int64

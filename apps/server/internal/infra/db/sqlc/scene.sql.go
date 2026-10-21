@@ -155,6 +155,17 @@ func (q *Queries) DeleteScene(ctx context.Context, arg DeleteSceneParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const getLatestSceneVersionID = `-- name: GetLatestSceneVersionID :one
+SELECT id FROM scene_version WHERE scene_id = $1 ORDER BY version_no DESC LIMIT 1
+`
+
+func (q *Queries) GetLatestSceneVersionID(ctx context.Context, sceneID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, getLatestSceneVersionID, sceneID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getModelAny = `-- name: GetModelAny :one
 SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at FROM model WHERE id = $1
 `
@@ -330,6 +341,30 @@ func (q *Queries) GetSceneVersionByID(ctx context.Context, arg GetSceneVersionBy
 	return i, err
 }
 
+const insertSceneActivation = `-- name: InsertSceneActivation :exec
+INSERT INTO scene_activation (workspace_id, scene_id, from_version_id, to_version_id, operator)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertSceneActivationParams struct {
+	WorkspaceID   int64
+	SceneID       int64
+	FromVersionID pgtype.Int8
+	ToVersionID   int64
+	Operator      string
+}
+
+func (q *Queries) InsertSceneActivation(ctx context.Context, arg InsertSceneActivationParams) error {
+	_, err := q.db.Exec(ctx, insertSceneActivation,
+		arg.WorkspaceID,
+		arg.SceneID,
+		arg.FromVersionID,
+		arg.ToVersionID,
+		arg.Operator,
+	)
+	return err
+}
+
 const isModelReferenced = `-- name: IsModelReferenced :one
 SELECT EXISTS (SELECT 1 FROM scene_version WHERE model_id = $1 OR fallback_model_id = $1)
 `
@@ -360,6 +395,43 @@ func (q *Queries) ListActiveSceneCodes(ctx context.Context, workspaceID int64) (
 			return nil, err
 		}
 		items = append(items, scene_code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSceneActivations = `-- name: ListSceneActivations :many
+SELECT id, workspace_id, scene_id, from_version_id, to_version_id, operator, created_at FROM scene_activation WHERE workspace_id = $1 AND scene_id = $2 ORDER BY id DESC LIMIT 200
+`
+
+type ListSceneActivationsParams struct {
+	WorkspaceID int64
+	SceneID     int64
+}
+
+func (q *Queries) ListSceneActivations(ctx context.Context, arg ListSceneActivationsParams) ([]SceneActivation, error) {
+	rows, err := q.db.Query(ctx, listSceneActivations, arg.WorkspaceID, arg.SceneID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SceneActivation
+	for rows.Next() {
+		var i SceneActivation
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.SceneID,
+			&i.FromVersionID,
+			&i.ToVersionID,
+			&i.Operator,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -466,6 +538,22 @@ func (q *Queries) LockScene(ctx context.Context, arg LockSceneParams) (int64, er
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockSceneActive = `-- name: LockSceneActive :one
+SELECT active_version_id FROM scene WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE
+`
+
+type LockSceneActiveParams struct {
+	WorkspaceID int64
+	ID          int64
+}
+
+func (q *Queries) LockSceneActive(ctx context.Context, arg LockSceneActiveParams) (pgtype.Int8, error) {
+	row := q.db.QueryRow(ctx, lockSceneActive, arg.WorkspaceID, arg.ID)
+	var active_version_id pgtype.Int8
+	err := row.Scan(&active_version_id)
+	return active_version_id, err
 }
 
 const nextVersionNo = `-- name: NextVersionNo :one

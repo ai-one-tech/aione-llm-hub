@@ -115,28 +115,28 @@ export function Providers() {
       description='平台级配置，所有工作空间共用；被 Scene 版本引用的模型只能停用，不能删除。'
       actions={<Button onClick={() => setProviderTarget('new')}><Plus />新建供应商</Button>}
     >
-      <div className='grid gap-4 lg:grid-cols-[320px_1fr]'>
-        <Card>
-          <CardHeader><CardTitle className='text-base'>供应商</CardTitle></CardHeader>
-          <CardContent className='space-y-2'>
-            {providers.data?.length === 0 && <p className='text-sm text-muted-foreground'>暂无供应商</p>}
+      <div className='grid items-start gap-4 lg:grid-cols-[400px_1fr]'>
+        <Card className='h-fit gap-2 self-start py-3'>
+          <CardHeader className='px-3'><CardTitle className='text-sm'>供应商</CardTitle></CardHeader>
+          <CardContent className='space-y-1 px-2'>
+            {providers.data?.length === 0 && <p className='px-1 text-sm text-muted-foreground'>暂无供应商</p>}
             {providers.data?.map((p) => (
               <button
                 key={p.id}
                 type='button'
                 onClick={() => setSelectedId(p.id)}
                 className={cn(
-                  'w-full rounded-md border p-3 text-start transition-colors hover:bg-accent',
+                  'w-full rounded-md border border-transparent px-2.5 py-1.5 text-start transition-colors hover:bg-accent',
                   selected?.id === p.id && 'border-primary bg-accent'
                 )}
               >
                 <div className='flex items-center justify-between gap-2'>
-                  <span className='truncate font-medium'>{p.name}</span>
+                  <span className='truncate text-sm font-medium'>{p.name}</span>
                   <StatusBadge status={p.status} />
                 </div>
-                <div className='mt-1 flex items-center gap-2 text-xs text-muted-foreground'>
-                  <Badge variant='outline'>{TYPE_TEXT[p.type] ?? p.type}</Badge>
-                  <span className='truncate'>{p.baseUrl}</span>
+                <div className='mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground'>
+                  <span className='shrink-0'>{TYPE_TEXT[p.type] ?? p.type}</span>
+                  <span className='truncate'>· {p.baseUrl}</span>
                 </div>
               </button>
             ))}

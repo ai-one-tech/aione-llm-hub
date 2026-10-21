@@ -74,7 +74,7 @@ export function Scenes() {
   return (
     <PageShell
       title='Scene 场景'
-      description='业务只认 sceneCode；提示词、模型与参数以不可变版本管理，可随时切换生效版本或回滚。'
+      description='业务只认 sceneCode；提示词、模型与参数以不可变版本管理，可随时激活任一历史版本，每次切换都会留下记录。'
       actions={<Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />新建 Scene</Button>}
     >
       <WorkspaceGate>

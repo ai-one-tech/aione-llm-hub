@@ -63,3 +63,16 @@ SELECT * FROM provider WHERE id = $1;
 SELECT scene_code FROM scene
 WHERE workspace_id = $1 AND deleted_at IS NULL AND active_version_id IS NOT NULL AND status = 'active'
 ORDER BY scene_code;
+
+-- name: LockSceneActive :one
+SELECT active_version_id FROM scene WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE;
+
+-- name: GetLatestSceneVersionID :one
+SELECT id FROM scene_version WHERE scene_id = $1 ORDER BY version_no DESC LIMIT 1;
+
+-- name: InsertSceneActivation :exec
+INSERT INTO scene_activation (workspace_id, scene_id, from_version_id, to_version_id, operator)
+VALUES ($1, $2, $3, $4, $5);
+
+-- name: ListSceneActivations :many
+SELECT * FROM scene_activation WHERE workspace_id = $1 AND scene_id = $2 ORDER BY id DESC LIMIT 200;

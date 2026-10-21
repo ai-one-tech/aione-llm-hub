@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -153,7 +154,7 @@ func (r *sceneRepository) Delete(ctx context.Context, id int64) error {
 	}))
 }
 
-func (r *sceneRepository) CreateVersion(ctx context.Context, sceneID int64, v *domain.SceneVersion) (*domain.SceneVersion, error) {
+func (r *sceneRepository) CreateVersion(ctx context.Context, sceneID int64, v *domain.SceneVersion, expectLatestID *int64) (*domain.SceneVersion, error) {
 	ws, err := wsOf(ctx)
 	if err != nil {
 		return nil, err
@@ -174,6 +175,18 @@ func (r *sceneRepository) CreateVersion(ctx context.Context, sceneID int64, v *d
 		// 行锁串行化同一 Scene 的版本号分配
 		if _, err := q.LockScene(ctx, sqlc.LockSceneParams{WorkspaceID: ws, ID: sceneID}); err != nil {
 			return err
+		}
+		if expectLatestID != nil {
+			latest, err := q.GetLatestSceneVersionID(ctx, sceneID)
+			if errors.Is(err, pgx.ErrNoRows) {
+				latest, err = 0, nil
+			}
+			if err != nil {
+				return err
+			}
+			if latest != *expectLatestID {
+				return domain.ErrConflict
+			}
 		}
 		no, err := q.NextVersionNo(ctx, sceneID)
 		if err != nil {
@@ -261,15 +274,47 @@ func (r *sceneRepository) Activate(ctx context.Context, sceneID, versionID int64
 		return err
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		// 行锁内读取当前生效版本，保证 from → to 的事件链不会因并发切换而错位
+		from, err := q.LockSceneActive(ctx, sqlc.LockSceneActiveParams{WorkspaceID: ws, ID: sceneID})
+		if err != nil {
+			return err
+		}
+		if from.Valid && from.Int64 == versionID {
+			return nil
+		}
 		n, err := q.ActivateSceneVersion(ctx, sqlc.ActivateSceneVersionParams{
 			WorkspaceID: ws, ID: sceneID, ActiveVersionID: pgtype.Int8{Int64: versionID, Valid: true},
 			ActivatedBy: pgtype.Text{String: operator, Valid: true},
 		})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return q.InsertSceneActivation(ctx, sqlc.InsertSceneActivationParams{
+			WorkspaceID: ws, SceneID: sceneID, FromVersionID: from, ToVersionID: versionID, Operator: operator,
+		})
 	}))
+}
+
+func (r *sceneRepository) ListActivations(ctx context.Context, sceneID int64) ([]domain.SceneActivation, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.SceneActivation
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		rows, err := q.ListSceneActivations(ctx, sqlc.ListSceneActivationsParams{WorkspaceID: ws, SceneID: sceneID})
+		for _, row := range rows {
+			out = append(out, domain.SceneActivation{
+				ID: row.ID, SceneID: row.SceneID, FromVersionID: int8Ptr(row.FromVersionID),
+				ToVersionID: row.ToVersionID, Operator: row.Operator, CreatedAt: row.CreatedAt,
+			})
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *sceneRepository) ListCodes(ctx context.Context, workspaceID int64) ([]string, error) {

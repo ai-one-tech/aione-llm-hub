@@ -370,6 +370,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "integer",
+                        "description": "API Key ID",
+                        "name": "apiKeyId",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "traceId",
                         "name": "traceId",
@@ -389,7 +395,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "integer",
-                        "description": "每页条数，默认 20，最大 200",
+                        "description": "每页条数，默认 20，最大 500",
                         "name": "pageSize",
                         "in": "query"
                     }
@@ -1077,6 +1083,44 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/admin/scenes/{id}/activations": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-scene"
+                ],
+                "summary": "Scene 生效版本切换历史",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Scene ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/http.SceneActivationDTO"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/scenes/{id}/versions": {
             "get": {
                 "produces": [
@@ -1159,6 +1203,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/http.ErrorResponse"
                         }
@@ -1320,7 +1370,7 @@ const docTemplate = `{
                 "tags": [
                     "admin-scene"
                 ],
-                "summary": "设为生效版本（回滚即切换到历史版本）",
+                "summary": "激活此版本（上线新版本或切回历史版本，均记录一条切换事件）",
                 "parameters": [
                     {
                         "type": "integer",
@@ -2099,7 +2149,19 @@ const docTemplate = `{
                 "apiKeyId": {
                     "type": "integer"
                 },
+                "apiKeyMasked": {
+                    "type": "string"
+                },
+                "apiKeyName": {
+                    "type": "string"
+                },
+                "apiPath": {
+                    "type": "string"
+                },
                 "bizId": {
+                    "type": "string"
+                },
+                "clientRequest": {
                     "type": "string"
                 },
                 "completionTokens": {
@@ -2131,6 +2193,30 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "promptTokens": {
+                    "type": "integer"
+                },
+                "rawRequest": {
+                    "type": "string"
+                },
+                "rawRequestHeaders": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "rawRequestPath": {
+                    "type": "string"
+                },
+                "rawResponse": {
+                    "type": "string"
+                },
+                "rawResponseHeaders": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "rawResponseStatus": {
                     "type": "integer"
                 },
                 "renderedMessages": {
@@ -2171,6 +2257,15 @@ const docTemplate = `{
         "http.CallLogItemDTO": {
             "type": "object",
             "properties": {
+                "apiKeyId": {
+                    "type": "integer"
+                },
+                "apiKeyMasked": {
+                    "type": "string"
+                },
+                "apiKeyName": {
+                    "type": "string"
+                },
                 "bizId": {
                     "type": "string"
                 },
@@ -2545,6 +2640,26 @@ const docTemplate = `{
                 }
             }
         },
+        "http.SceneActivationDTO": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "fromVersionId": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "operator": {
+                    "type": "string"
+                },
+                "toVersionId": {
+                    "type": "integer"
+                }
+            }
+        },
         "http.SceneDTO": {
             "type": "object",
             "properties": {
@@ -2604,6 +2719,13 @@ const docTemplate = `{
         "http.SceneVersionDTO": {
             "type": "object",
             "properties": {
+                "changedFields": {
+                    "description": "ChangedFields 相对上一版本变化的字段（仅版本列表返回；首个版本为空）",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -2662,6 +2784,10 @@ const docTemplate = `{
                 "promptTemplate"
             ],
             "properties": {
+                "expectedLatestVersionId": {
+                    "description": "ExpectedLatestVersionID 乐观锁：编辑时所见的最新版本 ID（0 表示尚无版本）；与当前不一致返回 409",
+                    "type": "integer"
+                },
                 "fallbackModelId": {
                     "type": "integer"
                 },

@@ -8,6 +8,7 @@ import type {
   Model,
   Provider,
   Scene,
+  SceneActivation,
   SceneVersion,
   SceneVersionInput,
   SettingsResponse,
@@ -78,6 +79,7 @@ export const sceneApi = {
   versions: (id: number) => get<SceneVersion[]>(`${A}/scenes/${id}/versions`),
   createVersion: (id: number, b: SceneVersionInput) => post<SceneVersion>(`${A}/scenes/${id}/versions`, b),
   updateVersion: (id: number, vid: number, b: SceneVersionInput) => put<SceneVersion>(`${A}/scenes/${id}/versions/${vid}`, b),
+  activations: (id: number) => get<SceneActivation[]>(`${A}/scenes/${id}/activations`),
   activate: (id: number, vid: number) => post<void>(`${A}/scenes/${id}/versions/${vid}/activate`),
   archive: (id: number, vid: number) => post<void>(`${A}/scenes/${id}/versions/${vid}/archive`),
   compare: (id: number, a: number, b: number) =>

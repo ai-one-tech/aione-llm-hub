@@ -11,6 +11,8 @@ import (
 type fakeSceneRepo struct {
 	scene   *domain.Scene
 	version *domain.SceneVersion
+	list    []domain.SceneVersion
+	created *domain.SceneVersion
 }
 
 func (f *fakeSceneRepo) List(context.Context) ([]domain.Scene, error)      { return nil, nil }
@@ -22,11 +24,15 @@ func (f *fakeSceneRepo) Update(context.Context, int64, string, string) (*domain.
 	return nil, nil
 }
 func (f *fakeSceneRepo) Delete(context.Context, int64) error { return nil }
-func (f *fakeSceneRepo) CreateVersion(context.Context, int64, *domain.SceneVersion) (*domain.SceneVersion, error) {
+func (f *fakeSceneRepo) CreateVersion(_ context.Context, _ int64, v *domain.SceneVersion, _ *int64) (*domain.SceneVersion, error) {
+	f.created = v
+	return v, nil
+}
+func (f *fakeSceneRepo) ListActivations(context.Context, int64) ([]domain.SceneActivation, error) {
 	return nil, nil
 }
 func (f *fakeSceneRepo) ListVersions(context.Context, int64) ([]domain.SceneVersion, error) {
-	return nil, nil
+	return f.list, nil
 }
 func (f *fakeSceneRepo) GetVersion(context.Context, int64, int64) (*domain.SceneVersion, error) {
 	return f.version, nil
@@ -66,5 +72,64 @@ func TestDiffVersions(t *testing.T) {
 		if d.Field == "modelId" && !d.Different || d.Field == "timeoutMs" && d.Different {
 			t.Fatalf("差异判断错误: %+v", d)
 		}
+	}
+}
+
+func sampleVersion() domain.SceneVersion {
+	return domain.SceneVersion{
+		ID: 9, VersionNo: 3, ModelID: 1, TimeoutMS: 60000,
+		Messages:  []domain.PromptMessage{{Role: "user", Content: "{{input}}"}},
+		Variables: []domain.VariableDef{{Name: "input", Required: true}},
+	}
+}
+
+func sampleInput() VersionInput {
+	v := sampleVersion()
+	return VersionInput{Messages: v.Messages, Variables: v.Variables, ModelID: v.ModelID, TimeoutMS: v.TimeoutMS}
+}
+
+func TestCreateVersionNoChangeRejected(t *testing.T) {
+	latest := sampleVersion()
+	repo := &fakeSceneRepo{scene: &domain.Scene{}, list: []domain.SceneVersion{latest}}
+	u := NewSceneUsecase(repo, noopInv{})
+	in := sampleInput()
+	in.Remark = "仅备注不同也不算变更"
+	_, err := u.CreateVersion(context.Background(), 1, in)
+	if ae := apperr.As(err); err == nil || ae.Status != 400 {
+		t.Fatalf("内容无变化应 400: %v", err)
+	}
+	if repo.created != nil {
+		t.Fatal("无变化时不应写入新版本")
+	}
+}
+
+func TestCreateVersionChangedWritten(t *testing.T) {
+	latest := sampleVersion()
+	repo := &fakeSceneRepo{scene: &domain.Scene{}, list: []domain.SceneVersion{latest}}
+	u := NewSceneUsecase(repo, noopInv{})
+	in := sampleInput()
+	in.RetryTimes = 2
+	if _, err := u.CreateVersion(context.Background(), 1, in); err != nil {
+		t.Fatalf("有变化应成功: %v", err)
+	}
+	if repo.created == nil || repo.created.RetryTimes != 2 {
+		t.Fatal("新版本未写入")
+	}
+}
+
+func TestChangedFields(t *testing.T) {
+	a := sampleVersion()
+	b := sampleVersion()
+	b.ModelID = 2
+	b.Params = map[string]any{"temperature": 0.5}
+	got := ChangedFields(&a, &b)
+	if len(got) != 2 || got[0] != "调用参数" || got[1] != "主模型" {
+		t.Fatalf("变更字段不符: %v", got)
+	}
+	// nil 与空切片视为相同
+	c := sampleVersion()
+	c.Variables = append([]domain.VariableDef{}, c.Variables...)
+	if !SameContent(&a, &c) {
+		t.Fatal("等价内容应判为相同")
 	}
 }

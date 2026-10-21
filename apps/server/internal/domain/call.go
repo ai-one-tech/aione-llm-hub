@@ -15,6 +15,7 @@ const (
 type CallEvent struct {
 	TraceID          string
 	EntryType        string
+	APIPath          string
 	BizID            string
 	WorkspaceID      int64
 	ApiKeyID         int64
@@ -26,6 +27,15 @@ type CallEvent struct {
 	InputVars        map[string]any
 	RenderedMessages []PromptMessage
 	Response         string
+	ClientRequest    string // 客户端原始请求（头+体，凭证脱敏），仅 debug
+	RawRequest       string // 发给上游的请求体（JSON，不含凭证）
+	RawResponse      string // 上游原始响应：非流式为响应体，流式为拼接的 SSE 事件
+
+	RawRequestPath     string            // 发往上游的请求地址（完整 URL）
+	RawRequestHeaders  map[string]string // 发往上游的请求头，凭证已脱敏
+	RawResponseStatus  int               // 上游响应状态码
+	RawResponseHeaders map[string]string // 上游响应头
+
 	PromptTokens     int
 	CompletionTokens int
 	Status           string

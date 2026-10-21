@@ -25,7 +25,7 @@ const DEFAULT_PARAMS = {
 const VAR_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*\}\}/g
 
 /** 参数名 → 固定描述（前端映射，不入库）。 */
-const PARAM_DESC: Record<string, string> = {
+export const PARAM_DESC: Record<string, string> = {
   temperature: '采样温度，0~2；越高越发散，越低越稳定',
   top_p: '核采样概率，0~1；与 temperature 二选一调整即可',
   max_tokens: '单次回复最大生成 token 数',
@@ -55,7 +55,7 @@ function extractVars(msgs: PromptMessage[]): string[] {
   return [...set].sort()
 }
 
-/** create=全新；derive=基于某版本新建；view=只读查看；edit=原地修改（版本号不变）。 */
+/** create=全新；derive=基于某版本新建；view=只读查看；edit=基于某版本修改并保存为新版本（内容无变化时后端拒绝）。 */
 export type VersionDialogState =
   | { mode: 'create' }
   | { mode: 'derive' | 'view' | 'edit'; base: SceneVersion }
@@ -71,9 +71,10 @@ const titleOf = (s: VersionDialogState) => {
 
 /** 外壳：关闭时不挂载表单，每次打开都得到全新的初始状态。 */
 export function VersionDialog({
-  sceneId, state, onClose, onSaved,
+  sceneId, latestVersionId, state, onClose, onSaved,
 }: {
   sceneId: number
+  latestVersionId?: number
   state: VersionDialogState | null
   onClose: () => void
   onSaved: () => void
@@ -84,16 +85,17 @@ export function VersionDialog({
         <DialogHeader>
           <DialogTitle>{state ? titleOf(state) : ''}</DialogTitle>
         </DialogHeader>
-        {state && <VersionForm sceneId={sceneId} state={state} onClose={onClose} onSaved={onSaved} />}
+        {state && <VersionForm sceneId={sceneId} latestVersionId={latestVersionId} state={state} onClose={onClose} onSaved={onSaved} />}
       </DialogContent>
     </Dialog>
   )
 }
 
 function VersionForm({
-  sceneId, state, onClose, onSaved,
+  sceneId, latestVersionId, state, onClose, onSaved,
 }: {
   sceneId: number
+  latestVersionId?: number
   state: VersionDialogState
   onClose: () => void
   onSaved: () => void
@@ -155,6 +157,7 @@ function VersionForm({
         timeoutMs: Number(timeoutMs) || 60000,
         retryTimes: Number(retryTimes) || 0,
         remark,
+        expectedLatestVersionId: latestVersionId,
       }
       return editing && base ? sceneApi.updateVersion(sceneId, base.id, body) : sceneApi.createVersion(sceneId, body)
     },

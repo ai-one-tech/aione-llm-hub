@@ -23,6 +23,7 @@ WHERE workspace_id = $1
   AND ($8::text IS NULL OR entry_type = $8::text)
   AND ($9::text IS NULL OR trace_id = $9::text)
   AND ($10::text IS NULL OR biz_id = $10::text)
+  AND ($11::bigint IS NULL OR api_key_id = $11::bigint)
 `
 
 type CountCallLogsParams struct {
@@ -36,6 +37,7 @@ type CountCallLogsParams struct {
 	EntryType   pgtype.Text
 	TraceID     pgtype.Text
 	BizID       pgtype.Text
+	ApiKeyID    pgtype.Int8
 }
 
 func (q *Queries) CountCallLogs(ctx context.Context, arg CountCallLogsParams) (int64, error) {
@@ -50,10 +52,33 @@ func (q *Queries) CountCallLogs(ctx context.Context, arg CountCallLogsParams) (i
 		arg.EntryType,
 		arg.TraceID,
 		arg.BizID,
+		arg.ApiKeyID,
 	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const getApiKeyBrief = `-- name: GetApiKeyBrief :one
+SELECT name, key FROM api_key WHERE workspace_id = $1 AND id = $2
+`
+
+type GetApiKeyBriefParams struct {
+	WorkspaceID int64
+	ID          int64
+}
+
+type GetApiKeyBriefRow struct {
+	Name string
+	Key  string
+}
+
+// 日志展示用：含已删除的 Key
+func (q *Queries) GetApiKeyBrief(ctx context.Context, arg GetApiKeyBriefParams) (GetApiKeyBriefRow, error) {
+	row := q.db.QueryRow(ctx, getApiKeyBrief, arg.WorkspaceID, arg.ID)
+	var i GetApiKeyBriefRow
+	err := row.Scan(&i.Name, &i.Key)
+	return i, err
 }
 
 const getCallLog = `-- name: GetCallLog :one
@@ -97,20 +122,23 @@ func (q *Queries) GetCallLog(ctx context.Context, arg GetCallLogParams) (CallLog
 }
 
 const searchCallLogs = `-- name: SearchCallLogs :many
-SELECT id, trace_id, created_at, entry_type, biz_id, scene_id, scene_code, scene_version_id, version_no,
-       model_id, status, prompt_tokens, completion_tokens, latency_ms, fallback_used, usage_estimated, stream
-FROM call_log
-WHERE workspace_id = $1
-  AND created_at >= $2::timestamptz AND created_at < $3::timestamptz
-  AND ($4::text IS NULL OR scene_code = $4::text)
-  AND ($5::bigint IS NULL OR scene_version_id = $5::bigint)
-  AND ($6::bigint IS NULL OR model_id = $6::bigint)
-  AND ($7::text IS NULL OR status = $7::text)
-  AND ($8::text IS NULL OR entry_type = $8::text)
-  AND ($9::text IS NULL OR trace_id = $9::text)
-  AND ($10::text IS NULL OR biz_id = $10::text)
-ORDER BY created_at DESC, id DESC
-LIMIT $12 OFFSET $11
+SELECT c.id, c.trace_id, c.created_at, c.entry_type, c.biz_id, c.scene_id, c.scene_code, c.scene_version_id, c.version_no,
+       c.model_id, c.status, c.prompt_tokens, c.completion_tokens, c.latency_ms, c.fallback_used, c.usage_estimated, c.stream,
+       c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
+FROM call_log c
+LEFT JOIN api_key k ON k.id = c.api_key_id AND k.workspace_id = c.workspace_id
+WHERE c.workspace_id = $1
+  AND c.created_at >= $2::timestamptz AND c.created_at < $3::timestamptz
+  AND ($4::text IS NULL OR c.scene_code = $4::text)
+  AND ($5::bigint IS NULL OR c.scene_version_id = $5::bigint)
+  AND ($6::bigint IS NULL OR c.model_id = $6::bigint)
+  AND ($7::text IS NULL OR c.status = $7::text)
+  AND ($8::text IS NULL OR c.entry_type = $8::text)
+  AND ($9::text IS NULL OR c.trace_id = $9::text)
+  AND ($10::text IS NULL OR c.biz_id = $10::text)
+  AND ($11::bigint IS NULL OR c.api_key_id = $11::bigint)
+ORDER BY c.created_at DESC, c.id DESC
+LIMIT $13 OFFSET $12
 `
 
 type SearchCallLogsParams struct {
@@ -124,6 +152,7 @@ type SearchCallLogsParams struct {
 	EntryType   pgtype.Text
 	TraceID     pgtype.Text
 	BizID       pgtype.Text
+	ApiKeyID    pgtype.Int8
 	Off         int32
 	Lim         int32
 }
@@ -146,6 +175,9 @@ type SearchCallLogsRow struct {
 	FallbackUsed     bool
 	UsageEstimated   bool
 	Stream           bool
+	ApiKeyID         int64
+	ApiKeyName       string
+	ApiKey           string
 }
 
 func (q *Queries) SearchCallLogs(ctx context.Context, arg SearchCallLogsParams) ([]SearchCallLogsRow, error) {
@@ -160,6 +192,7 @@ func (q *Queries) SearchCallLogs(ctx context.Context, arg SearchCallLogsParams) 
 		arg.EntryType,
 		arg.TraceID,
 		arg.BizID,
+		arg.ApiKeyID,
 		arg.Off,
 		arg.Lim,
 	)
@@ -188,6 +221,9 @@ func (q *Queries) SearchCallLogs(ctx context.Context, arg SearchCallLogsParams) 
 			&i.FallbackUsed,
 			&i.UsageEstimated,
 			&i.Stream,
+			&i.ApiKeyID,
+			&i.ApiKeyName,
+			&i.ApiKey,
 		); err != nil {
 			return nil, err
 		}

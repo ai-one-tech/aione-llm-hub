@@ -133,10 +133,27 @@ func (h *gatewayHandler) readJSON(c *gin.Context, v any) error {
 		}
 		return apperr.BadRequest("读取请求体失败")
 	}
+	c.Set(ctxRawBody, b)
 	if err := json.Unmarshal(b, v); err != nil {
 		return apperr.BadRequest("请求体不是合法 JSON")
 	}
 	return nil
+}
+
+const ctxRawBody = "rawBody"
+
+// clientRequest debug 调用时取客户端原始请求头与请求体（凭证头由 usecase 脱敏）；非 debug 返回空。
+func clientRequest(c *gin.Context, debug bool) (map[string]string, string) {
+	if !debug {
+		return nil, ""
+	}
+	headers := make(map[string]string, len(c.Request.Header))
+	for k, v := range c.Request.Header {
+		headers[k] = strings.Join(v, ", ")
+	}
+	b, _ := c.Get(ctxRawBody)
+	body, _ := b.([]byte)
+	return headers, string(body)
 }
 
 func openAIError(c *gin.Context, err error) {
@@ -269,8 +286,9 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 	}
 	vars, raw := resolveInput(req.Messages)
 	sink := &ginSink{c: c}
+	ch, cb := clientRequest(c, req.Debug)
 	err = h.svc.Execute(c.Request.Context(), gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, BizID: bizID, Debug: req.Debug,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, ClientHeaders: ch, ClientBody: cb,
 	}, sink)
 	if err != nil && !sink.started {
 		openAIError(c, err)

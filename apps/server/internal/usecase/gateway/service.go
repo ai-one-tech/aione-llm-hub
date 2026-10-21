@@ -30,11 +30,14 @@ type Input struct {
 	SceneCode string
 	Variables map[string]any
 	// Messages 非空时原样作为上游消息，不渲染 Scene 模板（调用方传入的非 JSON 文本消息）。
-	Messages  []domain.PromptMessage
-	Stream    bool
-	BizID     string
-	EntryType string
-	Debug     bool // 为 true 时在响应中附带发给上游的请求参数（不含凭证）
+	Messages      []domain.PromptMessage
+	Stream        bool
+	BizID         string
+	EntryType     string
+	APIPath       string            // 客户端调用的 API 路径
+	ClientHeaders map[string]string // debug 时客户端原始请求头
+	ClientBody    string            // debug 时客户端原始请求体
+	Debug         bool              // 为 true 时在响应中附带发给上游的请求参数（不含凭证）
 }
 
 type sceneLister interface {
@@ -122,10 +125,13 @@ type attemptResult struct {
 func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) {
 	start := s.now()
 	ev := &domain.CallEvent{
-		TraceID: "tr_" + mustHex(12), EntryType: in.EntryType, BizID: in.BizID, WorkspaceID: in.Key.WorkspaceID,
+		TraceID: "tr_" + mustHex(12), EntryType: in.EntryType, APIPath: in.APIPath, BizID: in.BizID, WorkspaceID: in.Key.WorkspaceID,
 		ApiKeyID: in.Key.ID, SceneCode: in.SceneCode, InputVars: in.Variables, Stream: in.Stream, CreatedAt: start,
 	}
 	sink.SetHeader("X-Trace-Id", ev.TraceID)
+	if in.Debug {
+		ev.ClientRequest = clientRequestJSON(in)
+	}
 
 	if err := s.auth.CheckScene(in.Key, in.SceneCode); err != nil {
 		return err
@@ -216,10 +222,28 @@ func upstreamFailure(err error) error {
 func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.UpstreamRequest, stream, debug bool,
 	rendered []domain.PromptMessage, ev *domain.CallEvent, sink Sink) (attemptResult, error) {
 
+	// 仅 debug 调用记录原始请求/响应，且只保留最后一次尝试
+	if debug {
+		rb, _ := json.Marshal(req.Body)
+		ev.RawRequest, ev.RawResponse = string(rb), ""
+		ev.RawResponseStatus, ev.RawResponseHeaders = 0, nil
+		if u, ok := prov.(port.RequestURLer); ok {
+			ev.RawRequestPath = u.RequestURL(req.BaseURL)
+		}
+		ev.RawRequestHeaders = maskedHeaders(prov.Headers(req.Credential))
+	}
+
 	if !stream {
 		resp, err := prov.Invoke(ctx, req)
 		if err != nil {
+			if debug {
+				recordUpstreamBody(ev, err)
+			}
 			return attemptResult{}, err
+		}
+		if debug {
+			ev.RawResponse = capRaw(string(resp.Body))
+			ev.RawResponseStatus, ev.RawResponseHeaders = resp.Meta.Status, resp.Meta.Header
 		}
 		body := withTraceID(resp.Body, ev.TraceID)
 		if debug {
@@ -234,9 +258,27 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 
 	st, err := prov.InvokeStream(ctx, req)
 	if err != nil {
+		if debug {
+			recordUpstreamBody(ev, err)
+		}
 		return attemptResult{}, err
 	}
 	defer st.Close()
+	if sm, ok := st.(port.StreamMeta); ok && debug {
+		m := sm.Meta()
+		ev.RawResponseStatus, ev.RawResponseHeaders = m.Status, m.Header
+	}
+	var raw strings.Builder
+	addRaw := func(e []byte) {
+		if debug && raw.Len() < maxRawLog {
+			raw.Write(e)
+		}
+	}
+	defer func() {
+		if debug {
+			ev.RawResponse = capRaw(raw.String())
+		}
+	}()
 	// 首个事件到达前仍可重试/降级
 	first, err := st.Recv()
 	if err != nil {
@@ -245,6 +287,7 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 		}
 		return attemptResult{}, err
 	}
+	addRaw(first)
 	if err := sink.BeginStream(); err != nil {
 		return attemptResult{started: true}, err
 	}
@@ -271,6 +314,7 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 			}
 			return res, err
 		}
+		addRaw(e)
 		if err := sink.WriteEvent(e); err != nil {
 			finish(ev, rendered, st.Content(), st.Usage())
 			return res, err
@@ -280,15 +324,39 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 	return res, nil
 }
 
+// clientRequestJSON 客户端原始请求（method 之外的头与体）；凭证头脱敏。
+func clientRequestJSON(in Input) string {
+	headers := make(map[string]string, len(in.ClientHeaders))
+	for k, v := range in.ClientHeaders {
+		if isCredentialHeader(k) {
+			v = maskSecret(v)
+		}
+		headers[k] = v
+	}
+	var body any = in.ClientBody
+	if json.Valid([]byte(in.ClientBody)) { // 合法 JSON 时内嵌为对象，避免转义后难读
+		body = json.RawMessage(in.ClientBody)
+	}
+	b, _ := json.Marshal(map[string]any{"path": in.APIPath, "headers": headers, "body": body})
+	return capRaw(string(b))
+}
+
 // debugInfo 发给上游的请求参数；凭证相关请求头已脱敏。
 func debugInfo(prov port.Provider, req *port.UpstreamRequest) map[string]any {
-	headers := prov.Headers(req.Credential)
-	for k, v := range headers {
-		if isCredentialHeader(k) {
-			headers[k] = maskSecret(v)
-		}
-	}
+	headers := maskedHeaders(prov.Headers(req.Credential))
 	return map[string]any{"upstream": map[string]any{"base_url": req.BaseURL, "headers": headers, "body": req.Body}}
+}
+
+// maskedHeaders 返回请求头副本，凭证相关头已脱敏。
+func maskedHeaders(in map[string]string) map[string]string {
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		if isCredentialHeader(k) {
+			v = maskSecret(v)
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // isCredentialHeader 承载上游凭证的请求头：OpenAI 兼容用 Authorization，Anthropic 用 x-api-key。
@@ -363,6 +431,27 @@ func withTraceIDEvent(ev []byte, traceID string) []byte {
 }
 
 // finish 填充响应内容与 token；上游未返回 usage 时估算并标记。
+// maxRawLog 单条日志中原始响应的最大字节数，超出截断。
+const maxRawLog = 1 << 20
+
+func capRaw(s string) string {
+	if len(s) > maxRawLog {
+		return s[:maxRawLog] + "\n…（已截断）"
+	}
+	return s
+}
+
+// recordUpstreamBody 上游返回错误响应体时，一并记为原始响应，便于排查。
+func recordUpstreamBody(ev *domain.CallEvent, err error) {
+	var ue *port.UpstreamError
+	if errors.As(err, &ue) {
+		ev.RawResponseStatus, ev.RawResponseHeaders = ue.Status, ue.Header
+		if len(ue.Body) > 0 {
+			ev.RawResponse = capRaw(string(ue.Body))
+		}
+	}
+}
+
 func finish(ev *domain.CallEvent, rendered []domain.PromptMessage, content string, u *port.Usage) {
 	ev.Response = content
 	if u != nil {

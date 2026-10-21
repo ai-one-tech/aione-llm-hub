@@ -49,6 +49,17 @@ type SceneVersionDTO struct {
 	Remark          string                 `json:"remark"`
 	CreatedBy       string                 `json:"createdBy"`
 	CreatedAt       time.Time              `json:"createdAt"`
+	// ChangedFields 相对上一版本变化的字段（仅版本列表返回；首个版本为空）
+	ChangedFields []string `json:"changedFields"`
+}
+
+// SceneActivationDTO 生效版本切换事件。
+type SceneActivationDTO struct {
+	ID            int64     `json:"id"`
+	FromVersionID *int64    `json:"fromVersionId"`
+	ToVersionID   int64     `json:"toVersionId"`
+	Operator      string    `json:"operator"`
+	CreatedAt     time.Time `json:"createdAt"`
 }
 
 // SceneVersionRequest 新建版本。
@@ -61,6 +72,8 @@ type SceneVersionRequest struct {
 	TimeoutMs       int32                  `json:"timeoutMs"`
 	RetryTimes      int32                  `json:"retryTimes"`
 	Remark          string                 `json:"remark"`
+	// ExpectedLatestVersionID 乐观锁：编辑时所见的最新版本 ID（0 表示尚无版本）；与当前不一致返回 409
+	ExpectedLatestVersionID *int64 `json:"expectedLatestVersionId"`
 }
 
 // VersionCompareResponse 版本对比结果。
@@ -234,9 +247,40 @@ func (h *sceneHandler) listVersions(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	changes := admin.VersionChanges(items)
 	out := make([]SceneVersionDTO, 0, len(items))
 	for i := range items {
-		out = append(out, toVersionDTO(&items[i]))
+		dto := toVersionDTO(&items[i])
+		dto.ChangedFields = changes[items[i].ID]
+		out = append(out, dto)
+	}
+	c.JSON(200, out)
+}
+
+// listActivations 生效切换历史
+//
+//	@Summary	Scene 生效版本切换历史
+//	@Tags		admin-scene
+//	@Produce	json
+//	@Param		X-Workspace-Id	header	int	true	"当前工作空间"
+//	@Param		id				path	int	true	"Scene ID"
+//	@Success	200				{array}	SceneActivationDTO
+//	@Router		/api/admin/scenes/{id}/activations [get]
+func (h *sceneHandler) listActivations(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	items, err := h.uc.ListActivations(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	out := make([]SceneActivationDTO, 0, len(items))
+	for _, a := range items {
+		out = append(out, SceneActivationDTO{
+			ID: a.ID, FromVersionID: a.FromVersionID, ToVersionID: a.ToVersionID, Operator: a.Operator, CreatedAt: a.CreatedAt,
+		})
 	}
 	c.JSON(200, out)
 }
@@ -252,6 +296,7 @@ func (h *sceneHandler) listVersions(c *gin.Context) {
 //	@Param		body			body		SceneVersionRequest	true	"版本配置"
 //	@Success	201				{object}	SceneVersionDTO
 //	@Failure	400				{object}	ErrorResponse
+//	@Failure	409				{object}	ErrorResponse
 //	@Router		/api/admin/scenes/{id}/versions [post]
 func (h *sceneHandler) createVersion(c *gin.Context) {
 	id, ok := pathID(c)
@@ -266,6 +311,7 @@ func (h *sceneHandler) createVersion(c *gin.Context) {
 	v, err := h.uc.CreateVersion(c.Request.Context(), id, admin.VersionInput{
 		Messages: req.PromptTemplate, Variables: req.VariableDefs, Params: req.Params, ModelID: req.ModelID,
 		FallbackModelID: req.FallbackModelID, TimeoutMS: req.TimeoutMs, RetryTimes: req.RetryTimes, Remark: req.Remark,
+		ExpectLatestVersionID: req.ExpectedLatestVersionID,
 	})
 	if err != nil {
 		fail(c, err)
@@ -304,6 +350,7 @@ func (h *sceneHandler) updateVersion(c *gin.Context) {
 	v, err := h.uc.UpdateVersion(c.Request.Context(), id, vid, admin.VersionInput{
 		Messages: req.PromptTemplate, Variables: req.VariableDefs, Params: req.Params, ModelID: req.ModelID,
 		FallbackModelID: req.FallbackModelID, TimeoutMS: req.TimeoutMs, RetryTimes: req.RetryTimes, Remark: req.Remark,
+		ExpectLatestVersionID: req.ExpectedLatestVersionID,
 	})
 	if err != nil {
 		fail(c, err)
@@ -339,9 +386,9 @@ func (h *sceneHandler) getVersion(c *gin.Context) {
 	c.JSON(200, toVersionDTO(v))
 }
 
-// activate 设为生效（含回滚）
+// activate 激活版本
 //
-//	@Summary	设为生效版本（回滚即切换到历史版本）
+//	@Summary	激活此版本（上线新版本或切回历史版本，均记录一条切换事件）
 //	@Tags		admin-scene
 //	@Param		X-Workspace-Id	header	int	true	"当前工作空间"
 //	@Param		id				path	int	true	"Scene ID"

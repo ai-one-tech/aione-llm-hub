@@ -56,8 +56,8 @@ func (r *callLogRepository) WriteBatch(ctx context.Context, events []*domain.Cal
 	agg := map[usageKey]*usageVal{}
 	logs := &pgx.Batch{}
 	for _, e := range events {
-		input, _ := json.Marshal(map[string]any{"variables": e.InputVars, "renderedMessages": e.RenderedMessages})
-		output, _ := json.Marshal(map[string]any{"content": e.Response})
+		input, _ := json.Marshal(map[string]any{"variables": e.InputVars, "renderedMessages": e.RenderedMessages, "clientRequest": e.ClientRequest, "rawRequest": e.RawRequest, "rawRequestPath": e.RawRequestPath, "rawRequestHeaders": e.RawRequestHeaders, "apiPath": e.APIPath})
+		output, _ := json.Marshal(map[string]any{"content": e.Response, "rawResponse": e.RawResponse, "rawResponseStatus": e.RawResponseStatus, "rawResponseHeaders": e.RawResponseHeaders})
 		logs.Queue(insertCallLogSQL, e.WorkspaceID, e.TraceID, e.ApiKeyID, e.EntryType, e.BizID, e.SceneID, e.SceneCode,
 			e.SceneVersionID, e.VersionNo, e.ModelID, input, output, e.PromptTokens, e.CompletionTokens, e.Status, e.ErrorMsg,
 			e.FallbackUsed, e.UsageEstimated, e.Stream, e.LatencyMS, e.CreatedAt)
@@ -132,7 +132,7 @@ func (r *callLogRepository) Search(ctx context.Context, f port.CallLogFilter) ([
 	err := withWorkspace(ctx, r.pool, f.WorkspaceID, func(q *sqlc.Queries) error {
 		cnt, err := q.CountCallLogs(ctx, sqlc.CountCallLogsParams{
 			WorkspaceID: f.WorkspaceID, FromTs: f.From, ToTs: f.To, SceneCode: textArg(f.SceneCode), VersionID: int8Arg(f.VersionID),
-			ModelID: int8Arg(f.ModelID), Status: textArg(f.Status), EntryType: textArg(f.EntryType), TraceID: textArg(f.TraceID), BizID: textArg(f.BizID),
+			ModelID: int8Arg(f.ModelID), Status: textArg(f.Status), EntryType: textArg(f.EntryType), TraceID: textArg(f.TraceID), BizID: textArg(f.BizID), ApiKeyID: int8Arg(f.ApiKeyID),
 		})
 		if err != nil {
 			return err
@@ -140,7 +140,7 @@ func (r *callLogRepository) Search(ctx context.Context, f port.CallLogFilter) ([
 		total = cnt
 		rows, err := q.SearchCallLogs(ctx, sqlc.SearchCallLogsParams{
 			WorkspaceID: f.WorkspaceID, FromTs: f.From, ToTs: f.To, SceneCode: textArg(f.SceneCode), VersionID: int8Arg(f.VersionID),
-			ModelID: int8Arg(f.ModelID), Status: textArg(f.Status), EntryType: textArg(f.EntryType), TraceID: textArg(f.TraceID), BizID: textArg(f.BizID),
+			ModelID: int8Arg(f.ModelID), Status: textArg(f.Status), EntryType: textArg(f.EntryType), TraceID: textArg(f.TraceID), BizID: textArg(f.BizID), ApiKeyID: int8Arg(f.ApiKeyID),
 			Lim: int32(f.PageSize), Off: int32((f.Page - 1) * f.PageSize),
 		})
 		if err != nil {
@@ -152,6 +152,7 @@ func (r *callLogRepository) Search(ctx context.Context, f port.CallLogFilter) ([
 				SceneID: row.SceneID, SceneCode: row.SceneCode, SceneVersionID: row.SceneVersionID, VersionNo: row.VersionNo,
 				ModelID: row.ModelID, Status: row.Status, PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens,
 				LatencyMS: row.LatencyMs, FallbackUsed: row.FallbackUsed, UsageEstimated: row.UsageEstimated, Stream: row.Stream,
+				ApiKeyID: row.ApiKeyID, ApiKeyName: row.ApiKeyName, ApiKeyValue: row.ApiKey,
 			})
 		}
 		return nil
@@ -173,19 +174,35 @@ func (r *callLogRepository) Get(ctx context.Context, workspaceID, id int64) (*do
 				ModelID: row.ModelID, Status: row.Status, PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens,
 				LatencyMS: row.LatencyMs, FallbackUsed: row.FallbackUsed, UsageEstimated: row.UsageEstimated, Stream: row.Stream,
 			},
-			ApiKeyID: row.ApiKeyID, ErrorMsg: row.ErrorMsg,
+			ErrorMsg: row.ErrorMsg,
+		}
+		out.ApiKeyID = row.ApiKeyID
+		if kb, kerr := q.GetApiKeyBrief(ctx, sqlc.GetApiKeyBriefParams{WorkspaceID: workspaceID, ID: row.ApiKeyID}); kerr == nil {
+			out.ApiKeyName, out.ApiKeyValue = kb.Name, kb.Key
 		}
 		var in struct {
 			Variables        map[string]any         `json:"variables"`
 			RenderedMessages []domain.PromptMessage `json:"renderedMessages"`
+			ClientRequest    string                 `json:"clientRequest"`
+			RawRequest       string                 `json:"rawRequest"`
+			RawRequestPath   string                 `json:"rawRequestPath"`
+			RawRequestHdrs   map[string]string      `json:"rawRequestHeaders"`
+			APIPath          string                 `json:"apiPath"`
 		}
 		_ = json.Unmarshal(row.Input, &in)
-		out.InputVars, out.RenderedMessages = in.Variables, in.RenderedMessages
+		out.InputVars, out.RenderedMessages, out.RawRequest = in.Variables, in.RenderedMessages, in.RawRequest
+		out.ClientRequest = in.ClientRequest
+		out.RawRequestPath, out.RawRequestHeaders = in.RawRequestPath, in.RawRequestHdrs
+		out.APIPath = in.APIPath
 		var o struct {
-			Content string `json:"content"`
+			Content     string            `json:"content"`
+			RawResponse string            `json:"rawResponse"`
+			Status      int               `json:"rawResponseStatus"`
+			Headers     map[string]string `json:"rawResponseHeaders"`
 		}
 		_ = json.Unmarshal(row.Output, &o)
-		out.Response = o.Content
+		out.Response, out.RawResponse = o.Content, o.RawResponse
+		out.RawResponseStatus, out.RawResponseHeaders = o.Status, o.Headers
 		return nil
 	})
 	if err != nil {
