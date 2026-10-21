@@ -112,6 +112,7 @@ type chatUsage struct {
 // chatPayload 上游统一输出的 chat completion / chunk 的并集。
 type chatPayload struct {
 	ID      string `json:"id"`
+	TraceID string `json:"trace_id"`
 	Model   string `json:"model"`
 	Created int64  `json:"created"`
 	Choices []struct {
@@ -193,6 +194,7 @@ type responsesSink struct {
 	done      bool // 已发出终结事件
 	seq       int
 	respID    string
+	traceID   string
 	msgID     string
 	created   int64
 	text      strings.Builder
@@ -235,6 +237,9 @@ func (s *responsesSink) WriteJSON(status int, body []byte) error {
 	st, incomplete := finishStatus(reason)
 	item := messageItem(newID("msg_"), st, text, true)
 	resp := responseObject(newID("resp_"), model, created, st, incomplete, []any{item}, responsesUsage(p.Usage))
+	if p.TraceID != "" {
+		resp["trace_id"] = p.TraceID
+	}
 	if len(p.Debug) > 0 {
 		resp["debug"] = p.Debug
 	}
@@ -270,13 +275,18 @@ func (s *responsesSink) emit(name string, payload map[string]any) error {
 }
 
 func (s *responsesSink) current(status string, incomplete any, output []any, usage any) map[string]any {
-	return responseObject(s.respID, s.model, s.created, status, incomplete, output, usage)
+	resp := responseObject(s.respID, s.model, s.created, status, incomplete, output, usage)
+	if s.traceID != "" {
+		resp["trace_id"] = s.traceID
+	}
+	return resp
 }
 
 // begin 收到首个有效 chunk 时发出前导事件。
 func (s *responsesSink) begin(p *chatPayload) error {
 	s.begun = true
 	s.respID, s.msgID = newID("resp_"), newID("msg_")
+	s.traceID = p.TraceID
 	s.created = p.Created
 	if s.created == 0 {
 		s.created = time.Now().Unix()

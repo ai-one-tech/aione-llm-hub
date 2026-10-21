@@ -51,6 +51,7 @@ type OpenAIErrorBody struct {
 	Type    string  `json:"type"`
 	Param   *string `json:"param"`
 	Code    string  `json:"code"`
+	TraceID string  `json:"trace_id,omitempty"` // 调用日志的 traceId；请求未进入调用链路时为空
 }
 
 type gatewayHandler struct {
@@ -142,7 +143,7 @@ func openAIError(c *gin.Context, err error) {
 	if ae.Status >= 500 {
 		logFail(c, ae)
 	}
-	c.AbortWithStatusJSON(ae.Status, OpenAIErrorResponse{Error: OpenAIErrorBody{Message: ae.Message, Type: typ, Code: code}})
+	c.AbortWithStatusJSON(ae.Status, OpenAIErrorResponse{Error: OpenAIErrorBody{Message: ae.Message, Type: typ, Code: code, TraceID: c.Writer.Header().Get("X-Trace-Id")}})
 }
 
 // ---- OpenAI 兼容入口 ----

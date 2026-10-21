@@ -221,7 +221,7 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 		if err != nil {
 			return attemptResult{}, err
 		}
-		body := resp.Body
+		body := withTraceID(resp.Body, ev.TraceID)
 		if debug {
 			body = withDebug(body, prov, req)
 		}
@@ -255,7 +255,7 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 			return res, err
 		}
 	}
-	if err := sink.WriteEvent(first); err != nil {
+	if err := sink.WriteEvent(withTraceIDEvent(first, ev.TraceID)); err != nil { // traceId 仅附在首个事件上
 		return res, err
 	}
 	for {
@@ -325,6 +325,41 @@ func withDebug(body []byte, prov port.Provider, req *port.UpstreamRequest) []byt
 		return body
 	}
 	return out
+}
+
+// withTraceID 在上游响应 JSON 顶层追加 trace_id 字段；响应不是 JSON 对象时原样返回。
+func withTraceID(body []byte, traceID string) []byte {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(body, &m); err != nil || m == nil {
+		return body
+	}
+	t, err := json.Marshal(traceID)
+	if err != nil {
+		return body
+	}
+	m["trace_id"] = t
+	out, err := json.Marshal(m)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+// withTraceIDEvent 在 SSE 事件的 data JSON 顶层追加 trace_id；data 不是 JSON 对象（如 [DONE]）时原样返回。
+func withTraceIDEvent(ev []byte, traceID string) []byte {
+	lines := strings.Split(string(ev), "\n")
+	for i, line := range lines {
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		payload := strings.TrimSpace(line[len("data:"):])
+		if !strings.HasPrefix(payload, "{") {
+			return ev
+		}
+		lines[i] = "data: " + string(withTraceID([]byte(payload), traceID))
+		return []byte(strings.Join(lines, "\n"))
+	}
+	return ev
 }
 
 // finish 填充响应内容与 token；上游未返回 usage 时估算并标记。
