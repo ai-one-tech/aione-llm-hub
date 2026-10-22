@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 const (
 	VersionActive   = "active"
@@ -70,6 +73,25 @@ type SceneActivation struct {
 type ResolvedModel struct {
 	Model    Model
 	Provider Provider
+}
+
+// SceneDisplayDesc 对外展示的场景说明：名称与描述合并为「名称 - 描述」；描述为空时只返回名称。
+func SceneDisplayDesc(name, description string) string {
+	name, description = strings.TrimSpace(name), strings.TrimSpace(description)
+	switch {
+	case description == "":
+		return name
+	case name == "":
+		return description
+	}
+	return name + " - " + description
+}
+
+// SceneInfo 对外展示的场景信息：描述与当前生效版本的变量定义。
+type SceneInfo struct {
+	Code        string
+	Description string
+	Variables   []VariableDef
 }
 
 // SceneRuntime 网关运行时视图：生效版本及解析后的模型。

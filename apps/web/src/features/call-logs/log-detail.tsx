@@ -87,7 +87,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   ['结束时间', fmtTime(new Date(new Date(data.createdAt).getTime() + data.latencyMs).toISOString())],
                   ['场景', <button type='button' className='group flex items-center gap-1 text-start hover:text-primary' onClick={() => setSceneOpen(true)}><span className='font-mono'>{data.sceneCode}@v{data.versionNo}</span><ChevronRight className='size-4 text-muted-foreground group-hover:text-primary' /></button>],
                   ['API 路径', <span className='font-mono text-xs'>{data.apiPath || '-'}</span>],
-                  ['入口', <>{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream && <Badge variant='outline' className='ms-1.5'>流式</Badge>}</>],
+                  ['入口', <>{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream && <Badge variant='outline' className='ms-1.5'>流式</Badge>}{data.source === 'playground' && <Badge variant='secondary' className='ms-1.5'>测试</Badge>}</>],
                   ['耗时', <span className='tabular-nums'>{data.latencyMs} ms</span>],
                   ['token（入 / 出）', <span className='tabular-nums'>{data.promptTokens} / {data.completionTokens}{data.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈ 估算</span>}</span>],
                   ['API Key', <><div>{data.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div><div className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked || '-'}</div></>],

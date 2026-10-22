@@ -56,6 +56,11 @@ func (u *CallLogUsecase) Search(ctx context.Context, f port.CallLogFilter) ([]do
 	default:
 		return nil, 0, apperr.BadRequest("entryType 仅支持 invoke / openai")
 	}
+	switch f.Source {
+	case "", domain.SourceAPI, domain.SourcePlayground:
+	default:
+		return nil, 0, apperr.BadRequest("source 仅支持 api / playground")
+	}
 	if f.Page < 1 {
 		f.Page = 1
 	}

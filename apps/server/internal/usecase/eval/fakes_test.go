@@ -50,7 +50,7 @@ func (f *fakeScenes) ListActivations(context.Context, int64) ([]domain.SceneActi
 func (f *fakeScenes) LoadRuntime(context.Context, int64, string) (*domain.SceneRuntime, error) {
 	return nil, nil
 }
-func (f *fakeScenes) ListCodes(context.Context, int64) ([]string, error) { return nil, nil }
+func (f *fakeScenes) ListInfos(context.Context, int64) ([]domain.SceneInfo, error) { return nil, nil }
 func (f *fakeScenes) ModelUsable(_ context.Context, id int64) (bool, error) {
 	return !f.unusable[id], nil
 }

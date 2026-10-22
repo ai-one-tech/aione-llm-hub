@@ -353,6 +353,9 @@ func (u *DatasetUsecase) AddFromLogIDs(ctx context.Context, datasetID int64, ids
 		return nil, apperr.NotFound("日志不存在或已被清理")
 	}
 	for _, in := range inputs {
+		if in.Source == domain.SourcePlayground {
+			return nil, apperr.BadRequest("测试调用不可加入评测集")
+		}
 		if in.SceneID != d.SceneID {
 			return nil, apperr.BadRequest("日志所属 Scene 与评测集绑定的 Scene 不一致")
 		}

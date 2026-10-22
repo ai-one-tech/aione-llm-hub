@@ -1635,6 +1635,222 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/playground/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的场景测试会话（仅当前操作人） */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 页码，默认 1 */
+                    page?: number;
+                    /** @description 每页条数，默认 30，最大 100 */
+                    pageSize?: number;
+                };
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.PlaygroundSessionPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** 新建场景测试会话 */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 会话 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.PlaygroundSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.PlaygroundSessionDTO"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playground/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 会话详情（含消息）；非本人会话返回 404 */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 会话 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.PlaygroundSessionDetailDTO"];
+                    };
+                };
+            };
+        };
+        /** 重命名会话 */
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 会话 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description 标题 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.PlaygroundRenameRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.PlaygroundSessionDTO"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** 删除会话（连同消息不再可见） */
+        delete: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 会话 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/playground/sessions/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 追加消息并同步会话的 Key/场景/模式/选项 */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 会话 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description 消息 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.PlaygroundAppendRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.PlaygroundSessionDetailDTO"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/providers": {
         parameters: {
             query?: never;
@@ -2944,7 +3160,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 当前 API Key 可调用的 sceneCode 列表 */
+        /** 当前 API Key 可调用的 sceneCode 列表（每项附带场景描述 description 与生效版本的变量定义 variables） */
         get: {
             parameters: {
                 query?: never;
@@ -2989,7 +3205,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 按 sceneCode 检索模型（当前 API Key 须有权调用） */
+        /** 按 sceneCode 检索模型（当前 API Key 须有权调用）；额外返回场景描述与生效版本的变量定义 variables */
         get: {
             parameters: {
                 query?: never;
@@ -3008,7 +3224,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["http.ModelListItem"];
+                        "application/json": components["schemas"]["http.ModelInfo"];
                     };
                 };
                 /** @description Unauthorized */
@@ -3233,6 +3449,7 @@ export interface components {
             sceneCode?: string;
             sceneId?: number;
             sceneVersionId?: number;
+            source?: string;
             status?: string;
             stream?: boolean;
             traceId?: string;
@@ -3255,6 +3472,7 @@ export interface components {
             sceneCode?: string;
             sceneId?: number;
             sceneVersionId?: number;
+            source?: string;
             status?: string;
             stream?: boolean;
             traceId?: string;
@@ -3529,14 +3747,16 @@ export interface components {
             taskType?: string;
             updatedAt?: string;
         };
-        "http.ModelListItem": {
+        "http.ModelInfo": {
             created?: number;
+            description?: string;
             id?: string;
             object?: string;
             owned_by?: string;
+            variables?: components["schemas"]["http.ModelVariable"][];
         };
         "http.ModelListResponse": {
-            data?: components["schemas"]["http.ModelListItem"][];
+            data?: components["schemas"]["http.ModelInfo"][];
             object?: string;
         };
         "http.ModelRequest": {
@@ -3545,6 +3765,12 @@ export interface components {
             modelId?: string;
             name: string;
             providerId?: number;
+        };
+        "http.ModelVariable": {
+            default?: string;
+            description?: string;
+            name?: string;
+            required?: boolean;
         };
         "http.OpenAIErrorBody": {
             code?: string;
@@ -3556,6 +3782,88 @@ export interface components {
         };
         "http.OpenAIErrorResponse": {
             error?: components["schemas"]["http.OpenAIErrorBody"];
+        };
+        "http.PlaygroundAppendRequest": {
+            apiKeyId?: number;
+            inputMode?: string;
+            messages: components["schemas"]["http.PlaygroundMessageInput"][];
+            options?: {
+                [key: string]: unknown;
+            };
+            sceneCode?: string;
+        };
+        "http.PlaygroundMessageDTO": {
+            bizId?: string;
+            completionTokens?: number;
+            content?: string;
+            createdAt?: string;
+            debug?: Record<string, never>;
+            errorMsg?: string;
+            firstTokenMs?: number;
+            id?: number;
+            latencyMs?: number;
+            promptTokens?: number;
+            rawResponse?: string;
+            role?: string;
+            status?: string;
+            traceId?: string;
+        };
+        "http.PlaygroundMessageInput": {
+            bizId?: string;
+            completionTokens?: number;
+            content?: string;
+            debug?: Record<string, never>;
+            errorMsg?: string;
+            firstTokenMs?: number;
+            latencyMs?: number;
+            promptTokens?: number;
+            rawResponse?: string;
+            role: string;
+            status?: string;
+            traceId?: string;
+        };
+        "http.PlaygroundRenameRequest": {
+            title: string;
+        };
+        "http.PlaygroundSessionDTO": {
+            apiKeyId?: number;
+            createdAt?: string;
+            id?: number;
+            inputMode?: string;
+            options?: {
+                [key: string]: unknown;
+            };
+            sceneCode?: string;
+            title?: string;
+            updatedAt?: string;
+        };
+        "http.PlaygroundSessionDetailDTO": {
+            apiKeyId?: number;
+            createdAt?: string;
+            id?: number;
+            inputMode?: string;
+            messages?: components["schemas"]["http.PlaygroundMessageDTO"][];
+            options?: {
+                [key: string]: unknown;
+            };
+            sceneCode?: string;
+            title?: string;
+            updatedAt?: string;
+        };
+        "http.PlaygroundSessionPage": {
+            items?: components["schemas"]["http.PlaygroundSessionDTO"][];
+            page?: number;
+            pageSize?: number;
+            total?: number;
+        };
+        "http.PlaygroundSessionRequest": {
+            apiKeyId?: number;
+            inputMode?: string;
+            options?: {
+                [key: string]: unknown;
+            };
+            sceneCode?: string;
+            title: string;
         };
         "http.ProviderDTO": {
             baseUrl?: string;

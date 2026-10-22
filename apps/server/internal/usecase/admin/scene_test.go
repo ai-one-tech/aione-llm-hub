@@ -42,8 +42,10 @@ func (f *fakeSceneRepo) Activate(context.Context, int64, int64, string) error { 
 func (f *fakeSceneRepo) LoadRuntime(context.Context, int64, string) (*domain.SceneRuntime, error) {
 	return nil, nil
 }
-func (f *fakeSceneRepo) ListCodes(context.Context, int64) ([]string, error) { return nil, nil }
-func (f *fakeSceneRepo) ModelUsable(context.Context, int64) (bool, error)   { return true, nil }
+func (f *fakeSceneRepo) ListInfos(context.Context, int64) ([]domain.SceneInfo, error) {
+	return nil, nil
+}
+func (f *fakeSceneRepo) ModelUsable(context.Context, int64) (bool, error) { return true, nil }
 
 type noopInv struct{}
 

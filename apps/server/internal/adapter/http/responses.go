@@ -97,7 +97,7 @@ func (h *gatewayHandler) responses(c *gin.Context) {
 	sink := newResponsesSink(&ginSink{c: c}, req.Model)
 	ch, cb := clientRequest(c, req.Debug)
 	err = h.svc.Execute(c.Request.Context(), gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, ClientHeaders: ch, ClientBody: cb,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, ClientHeaders: ch, ClientBody: cb,
 	}, sink)
 	if err != nil {
 		if !sink.inner.started {

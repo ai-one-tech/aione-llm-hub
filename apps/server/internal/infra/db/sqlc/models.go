@@ -49,6 +49,7 @@ type CallLog struct {
 	Stream           bool
 	LatencyMs        int64
 	CreatedAt        time.Time
+	Source           string
 }
 
 type EvalCandidate struct {
@@ -156,6 +157,39 @@ type Model struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeletedAt     pgtype.Timestamptz
+}
+
+type PlaygroundMessage struct {
+	ID               int64
+	SessionID        int64
+	WorkspaceID      int64
+	Role             string
+	Content          string
+	Status           string
+	ErrorMsg         string
+	TraceID          string
+	BizID            string
+	LatencyMs        int64
+	FirstTokenMs     int64
+	PromptTokens     int32
+	CompletionTokens int32
+	Debug            []byte
+	CreatedAt        time.Time
+	RawResponse      string
+}
+
+type PlaygroundSession struct {
+	ID          int64
+	WorkspaceID int64
+	CreatedBy   string
+	Title       string
+	ApiKeyID    int64
+	SceneCode   string
+	InputMode   string
+	Options     []byte
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   pgtype.Timestamptz
 }
 
 type Provider struct {

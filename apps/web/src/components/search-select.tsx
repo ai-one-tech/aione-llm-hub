@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
-export type SearchOption = { value: string; label: string; hint?: string; keywords?: string }
+/** hint：靠右的等宽辅助信息；desc：靠右的说明文字（普通字体） */
+export type SearchOption = { value: string; label: string; hint?: string; desc?: string; keywords?: string }
 
 type Props = {
   value: string
@@ -38,9 +39,10 @@ export function SearchSelect({ value, onChange, options, allLabel, placeholder =
                 <Check className={cn('size-4', value ? 'opacity-0' : 'opacity-100')} />{allLabel}
               </CommandItem>
               {options.map((o) => (
-                <CommandItem key={o.value} value={`${o.label} ${o.hint ?? ''} ${o.keywords ?? ''}`} onSelect={() => pick(o.value)}>
+                <CommandItem key={o.value} value={`${o.label} ${o.desc ?? ''} ${o.hint ?? ''} ${o.keywords ?? ''}`} onSelect={() => pick(o.value)}>
                   <Check className={cn('size-4', value === o.value ? 'opacity-100' : 'opacity-0')} />
                   <span className='truncate'>{o.label}</span>
+                  {o.desc && <span className='ms-auto min-w-0 truncate ps-4 text-xs text-muted-foreground'>{o.desc}</span>}
                   {o.hint && <span className='ms-auto ps-2 font-mono text-xs text-muted-foreground'>{o.hint}</span>}
                 </CommandItem>
               ))}

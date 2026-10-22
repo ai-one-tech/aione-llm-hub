@@ -317,11 +317,18 @@ func (r *sceneRepository) ListActivations(ctx context.Context, sceneID int64) ([
 	return out, mapErr(err)
 }
 
-func (r *sceneRepository) ListCodes(ctx context.Context, workspaceID int64) ([]string, error) {
-	var out []string
+func (r *sceneRepository) ListInfos(ctx context.Context, workspaceID int64) ([]domain.SceneInfo, error) {
+	var out []domain.SceneInfo
 	err := withWorkspace(ctx, r.pool, workspaceID, func(q *sqlc.Queries) error {
-		var err error
-		out, err = q.ListActiveSceneCodes(ctx, workspaceID)
+		rows, err := q.ListActiveSceneInfos(ctx, workspaceID)
+		for _, row := range rows {
+			vars := []domain.VariableDef{}
+			_ = json.Unmarshal(row.VariableDefs, &vars)
+			if vars == nil {
+				vars = []domain.VariableDef{}
+			}
+			out = append(out, domain.SceneInfo{Code: row.SceneCode, Description: domain.SceneDisplayDesc(row.Name, row.Description), Variables: vars})
+		}
 		return err
 	})
 	return out, mapErr(err)

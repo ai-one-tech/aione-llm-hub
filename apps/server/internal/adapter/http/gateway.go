@@ -32,8 +32,34 @@ type ChatCompletionRequest struct {
 
 // ModelListResponse OpenAI 模型列表格式。
 type ModelListResponse struct {
-	Object string          `json:"object"`
-	Data   []ModelListItem `json:"data"`
+	Object string      `json:"object"`
+	Data   []ModelInfo `json:"data"`
+}
+
+func toModelInfo(info *domain.SceneInfo) ModelInfo {
+	vars := make([]ModelVariable, 0, len(info.Variables))
+	for _, v := range info.Variables {
+		vars = append(vars, ModelVariable{Name: v.Name, Required: v.Required, Default: v.Default, Description: v.Description})
+	}
+	return ModelInfo{
+		ModelListItem: ModelListItem{ID: info.Code, Object: "model", OwnedBy: "aione"},
+		Description:   info.Description, Variables: vars,
+	}
+}
+
+// ModelInfo 模型检索响应：OpenAI 标准字段之外，附带场景描述与生效版本的变量定义。
+type ModelInfo struct {
+	ModelListItem
+	Description string          `json:"description"`
+	Variables   []ModelVariable `json:"variables"`
+}
+
+// ModelVariable 场景变量定义。
+type ModelVariable struct {
+	Name        string  `json:"name"`
+	Required    bool    `json:"required"`
+	Default     *string `json:"default,omitempty"`
+	Description string  `json:"description"`
 }
 
 type ModelListItem struct {
@@ -104,6 +130,15 @@ func bearerToken(c *gin.Context) string {
 		return strings.TrimSpace(h[7:])
 	}
 	return ""
+}
+
+// callSourceOf 调用来源：请求头 X-Call-Source 精确等于 playground 时为测试调用，其余为 api。
+// 该头可被任何调用方携带，仅用于样本筛选，不是安全边界。
+func callSourceOf(c *gin.Context) string {
+	if strings.TrimSpace(c.GetHeader("X-Call-Source")) == domain.SourcePlayground {
+		return domain.SourcePlayground
+	}
+	return domain.SourceAPI
 }
 
 const maxBizIDLen = 128
@@ -288,7 +323,7 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 	sink := &ginSink{c: c}
 	ch, cb := clientRequest(c, req.Debug)
 	err = h.svc.Execute(c.Request.Context(), gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, ClientHeaders: ch, ClientBody: cb,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, ClientHeaders: ch, ClientBody: cb,
 	}, sink)
 	if err != nil && !sink.started {
 		openAIError(c, err)
@@ -297,7 +332,7 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 
 // models 模型发现
 //
-//	@Summary	当前 API Key 可调用的 sceneCode 列表
+//	@Summary	当前 API Key 可调用的 sceneCode 列表（每项附带场景描述 description 与生效版本的变量定义 variables）
 //	@Tags		openai
 //	@Security	BearerAuth
 //	@Produce	json
@@ -310,26 +345,26 @@ func (h *gatewayHandler) models(c *gin.Context) {
 		openAIError(c, err)
 		return
 	}
-	codes, err := h.svc.ListScenes(c.Request.Context(), key)
+	infos, err := h.svc.ListScenes(c.Request.Context(), key)
 	if err != nil {
 		openAIError(c, err)
 		return
 	}
-	data := make([]ModelListItem, 0, len(codes))
-	for _, code := range codes {
-		data = append(data, ModelListItem{ID: code, Object: "model", OwnedBy: "aione"})
+	data := make([]ModelInfo, 0, len(infos))
+	for i := range infos {
+		data = append(data, toModelInfo(&infos[i]))
 	}
 	c.JSON(200, ModelListResponse{Object: "list", Data: data})
 }
 
 // model 按 ID 检索模型
 //
-//	@Summary	按 sceneCode 检索模型（当前 API Key 须有权调用）
+//	@Summary	按 sceneCode 检索模型（当前 API Key 须有权调用）；额外返回场景描述与生效版本的变量定义 variables
 //	@Tags		openai
 //	@Security	BearerAuth
 //	@Produce	json
 //	@Param		model	path		string	true	"sceneCode"
-//	@Success	200		{object}	ModelListItem
+//	@Success	200		{object}	ModelInfo
 //	@Failure	401		{object}	OpenAIErrorResponse
 //	@Failure	404		{object}	OpenAIErrorResponse
 //	@Router		/v1/models/{model} [get]
@@ -339,17 +374,11 @@ func (h *gatewayHandler) model(c *gin.Context) {
 		openAIError(c, err)
 		return
 	}
-	codes, err := h.svc.ListScenes(c.Request.Context(), key)
+	id := c.Param("model")
+	info, err := h.svc.DescribeScene(c.Request.Context(), key, id)
 	if err != nil {
 		openAIError(c, err)
 		return
 	}
-	id := c.Param("model")
-	for _, code := range codes {
-		if code == id {
-			c.JSON(200, ModelListItem{ID: code, Object: "model", OwnedBy: "aione"})
-			return
-		}
-	}
-	openAIError(c, apperr.NotFound("模型 "+id+" 不存在或无权调用"))
+	c.JSON(200, toModelInfo(info))
 }

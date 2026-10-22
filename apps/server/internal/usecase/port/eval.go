@@ -96,6 +96,7 @@ type EvalLogFilter struct {
 type LogInput struct {
 	ID        int64
 	SceneID   int64
+	Source    string // 日志来源；playground 不得进入评测集
 	Variables map[string]any
 }
 

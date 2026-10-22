@@ -402,6 +402,47 @@ func (q *Queries) ListActiveSceneCodes(ctx context.Context, workspaceID int64) (
 	return items, nil
 }
 
+const listActiveSceneInfos = `-- name: ListActiveSceneInfos :many
+SELECT s.scene_code, s.name, s.description, v.variable_defs
+FROM scene s
+JOIN scene_version v ON v.id = s.active_version_id AND v.scene_id = s.id
+WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.active_version_id IS NOT NULL AND s.status = 'active'
+ORDER BY s.scene_code
+`
+
+type ListActiveSceneInfosRow struct {
+	SceneCode    string
+	Name         string
+	Description  string
+	VariableDefs []byte
+}
+
+// /v1/models 列表：生效场景及其生效版本的变量定义
+func (q *Queries) ListActiveSceneInfos(ctx context.Context, workspaceID int64) ([]ListActiveSceneInfosRow, error) {
+	rows, err := q.db.Query(ctx, listActiveSceneInfos, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActiveSceneInfosRow
+	for rows.Next() {
+		var i ListActiveSceneInfosRow
+		if err := rows.Scan(
+			&i.SceneCode,
+			&i.Name,
+			&i.Description,
+			&i.VariableDefs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSceneActivations = `-- name: ListSceneActivations :many
 SELECT id, workspace_id, scene_id, from_version_id, to_version_id, operator, created_at FROM scene_activation WHERE workspace_id = $1 AND scene_id = $2 ORDER BY id DESC LIMIT 200
 `

@@ -894,7 +894,7 @@ func (r *evalLogSource) InputsByIDs(ctx context.Context, workspaceID int64, ids 
 			return err
 		}
 		for _, x := range rows {
-			out = append(out, port.LogInput{ID: x.ID, SceneID: x.SceneID, Variables: decodeVars(x.Variables)})
+			out = append(out, port.LogInput{ID: x.ID, SceneID: x.SceneID, Source: x.Source, Variables: decodeVars(x.Variables)})
 		}
 		return nil
 	})

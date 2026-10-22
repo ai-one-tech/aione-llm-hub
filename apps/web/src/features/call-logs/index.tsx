@@ -20,23 +20,27 @@ import { LogDetailSheet } from './log-detail'
 const ALL = '__all__'
 const PAGE_SIZE_OPTIONS = [50, 100, 200, 300, 500]
 
-type Filters = { sceneCode: string; status: string; apiKeyId: string; traceId: string; bizId: string; from: string; to: string }
-const EMPTY: Filters = { sceneCode: '', status: ALL, apiKeyId: '', traceId: '', bizId: '', from: '', to: '' }
+type Filters = { sceneCode: string; status: string; source: string; apiKeyId: string; traceId: string; bizId: string; from: string; to: string }
+const EMPTY: Filters = { sceneCode: '', status: ALL, source: ALL, apiKeyId: '', traceId: '', bizId: '', from: '', to: '' }
 
 // datetime-local（本地时区）→ RFC3339
 const iso = (s: string) => (s ? new Date(s).toISOString() : undefined)
 
-export function CallLogs() {
+export function CallLogs({ traceId }: { traceId?: string }) {
   const ws = useWorkspaceId()
-  const [draft, setDraft] = useState<Filters>(EMPTY)
-  const [applied, setApplied] = useState<Filters>(EMPTY)
+  // 从其他页面（如场景测试）带 traceId 进入时直接按其查询；路由以 key 保证 traceId 变化时重新初始化
+  const initial: Filters = { ...EMPTY, traceId: traceId ?? '' }
+  const [draft, setDraft] = useState<Filters>(initial)
+  const [applied, setApplied] = useState<Filters>(initial)
   const [page, setPage] = useState(1)
+
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0])
   const [detailId, setDetailId] = useState<number | null>(null)
 
   const query: CallLogQuery = {
     sceneCode: applied.sceneCode || undefined,
     status: applied.status === ALL ? undefined : applied.status,
+    source: applied.source === ALL ? undefined : applied.source,
     apiKeyId: applied.apiKeyId ? Number(applied.apiKeyId) : undefined,
     traceId: applied.traceId || undefined,
     bizId: applied.bizId || undefined,
@@ -86,6 +90,16 @@ export function CallLogs() {
                 <SelectItem value='success'>成功</SelectItem>
                 <SelectItem value='failed'>失败</SelectItem>
                 <SelectItem value='interrupted'>中断</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label='来源'>
+            <Select value={draft.source} onValueChange={(v) => set({ source: v })}>
+              <SelectTrigger className='w-full'><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>全部</SelectItem>
+                <SelectItem value='api'>业务调用</SelectItem>
+                <SelectItem value='playground'>场景测试</SelectItem>
               </SelectContent>
             </Select>
           </Field>
@@ -139,7 +153,7 @@ export function CallLogs() {
                   </TableCell>
                   <TableCell className='whitespace-nowrap'>
                     <div>{modelName(l.modelId)}{l.fallbackUsed && <Badge variant='outline' className='ms-1'>降级</Badge>}</div>
-                    <div className='text-xs text-muted-foreground'>{l.entryType === 'openai' ? 'OpenAI' : '自有'}{l.stream && ' · 流式'}</div>
+                    <div className='text-xs text-muted-foreground'>{l.entryType === 'openai' ? 'OpenAI' : '自有'}{l.stream && ' · 流式'}{l.source === 'playground' && <Badge variant='secondary' className='ms-1'>测试</Badge>}</div>
                   </TableCell>
                   <TableCell><StatusBadge status={l.status} /></TableCell>
                   <TableCell className='text-end tabular-nums'>

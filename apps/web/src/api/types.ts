@@ -56,6 +56,33 @@ export type SceneVersionInput = {
   expectedLatestVersionId?: number
 }
 
+// ---------- 场景测试 ----------
+
+export type PlaygroundInputMode = 'form' | 'json' | 'text'
+export type PlaygroundOptions = { protocol?: 'chat_completions' | 'responses'; stream?: boolean; debug?: boolean; bizId?: string }
+export type PlaygroundSession = Omit<Req<S['http.PlaygroundSessionDTO']>, 'options' | 'inputMode'> & {
+  inputMode: PlaygroundInputMode
+  options: PlaygroundOptions
+}
+export type PlaygroundMessage = Omit<Req<S['http.PlaygroundMessageDTO']>, 'debug' | 'role' | 'status'> & {
+  role: 'user' | 'assistant'
+  status: 'success' | 'failed' | 'interrupted'
+  /** debug=true 时网关回显的上游请求 */
+  debug: unknown
+}
+export type PlaygroundSessionDetail = PlaygroundSession & { messages: PlaygroundMessage[] }
+export type PlaygroundSessionPage = { total: number; page: number; pageSize: number; items: PlaygroundSession[] }
+export type PlaygroundMessageInput = Partial<Omit<PlaygroundMessage, 'id' | 'role' | 'status' | 'createdAt'>> & {
+  role: 'user' | 'assistant'
+  status?: 'success' | 'failed' | 'interrupted'
+}
+export type PlaygroundSessionSync = {
+  apiKeyId: number
+  sceneCode: string
+  inputMode: PlaygroundInputMode
+  options: PlaygroundOptions
+}
+
 export type CallLogQuery = {
   from?: string
   to?: string
@@ -64,6 +91,8 @@ export type CallLogQuery = {
   modelId?: number
   status?: string
   entryType?: string
+  /** 调用来源：api / playground（场景测试） */
+  source?: string
   apiKeyId?: number
   traceId?: string
   bizId?: string

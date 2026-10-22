@@ -6,6 +6,9 @@ const (
 	EntryInvoke = "invoke" // 自有入口
 	EntryOpenAI = "openai" // OpenAI 兼容入口
 
+	SourceAPI        = "api"        // 真实业务调用
+	SourcePlayground = "playground" // 管理端「场景测试」调用
+
 	CallSuccess     = "success"
 	CallFailed      = "failed"
 	CallInterrupted = "interrupted"
@@ -17,6 +20,7 @@ type CallEvent struct {
 	EntryType        string
 	APIPath          string
 	BizID            string
+	Source           string // 调用来源：api / playground
 	WorkspaceID      int64
 	ApiKeyID         int64
 	SceneID          int64

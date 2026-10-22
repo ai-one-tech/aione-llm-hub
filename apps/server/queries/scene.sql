@@ -64,6 +64,14 @@ SELECT scene_code FROM scene
 WHERE workspace_id = $1 AND deleted_at IS NULL AND active_version_id IS NOT NULL AND status = 'active'
 ORDER BY scene_code;
 
+-- name: ListActiveSceneInfos :many
+-- /v1/models 列表：生效场景及其生效版本的变量定义
+SELECT s.scene_code, s.name, s.description, v.variable_defs
+FROM scene s
+JOIN scene_version v ON v.id = s.active_version_id AND v.scene_id = s.id
+WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.active_version_id IS NOT NULL AND s.status = 'active'
+ORDER BY s.scene_code;
+
 -- name: LockSceneActive :one
 SELECT active_version_id FROM scene WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE;
 

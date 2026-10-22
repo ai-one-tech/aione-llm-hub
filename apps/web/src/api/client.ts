@@ -20,6 +20,11 @@ import type {
   EvalTaskInput,
   EvalTaskPage,
   Model,
+  PlaygroundMessageInput,
+  PlaygroundSession,
+  PlaygroundSessionDetail,
+  PlaygroundSessionPage,
+  PlaygroundSessionSync,
   Provider,
   Scene,
   SceneActivation,
@@ -114,6 +119,16 @@ export const apiKeyApi = {
 export const callLogApi = {
   search: (q: CallLogQuery) => get<CallLogPage>(`${A}/call-logs`, q),
   get: (id: number) => get<CallLogDetail>(`${A}/call-logs/${id}`),
+}
+
+export const playgroundApi = {
+  list: (page = 1, pageSize = 50) => get<PlaygroundSessionPage>(`${A}/playground/sessions`, { page, pageSize }),
+  get: (id: number) => get<PlaygroundSessionDetail>(`${A}/playground/sessions/${id}`),
+  create: (b: PlaygroundSessionSync & { title: string }) => post<PlaygroundSession>(`${A}/playground/sessions`, b),
+  rename: (id: number, title: string) => put<PlaygroundSession>(`${A}/playground/sessions/${id}`, { title }),
+  remove: (id: number) => del(`${A}/playground/sessions/${id}`),
+  append: (id: number, b: PlaygroundSessionSync & { messages: PlaygroundMessageInput[] }) =>
+    post<PlaygroundSessionDetail>(`${A}/playground/sessions/${id}/messages`, b),
 }
 
 export const usageApi = {

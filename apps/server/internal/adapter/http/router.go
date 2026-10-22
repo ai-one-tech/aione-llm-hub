@@ -27,6 +27,7 @@ type Deps struct {
 	Usage          *admin.UsageUsecase
 	Gateway        *gateway.Service
 	Settings       *admin.SettingsUsecase
+	Playground     *admin.PlaygroundUsecase
 	EvalDataset    *eval.DatasetUsecase
 	EvalTask       *eval.TaskUsecase
 	EvalReport     *eval.ReportUsecase
@@ -105,6 +106,14 @@ func NewRouter(d Deps) *gin.Engine {
 	uh := &usageHandler{uc: d.Usage}
 	wsAPI.GET("/usage/trend", uh.trend)
 	wsAPI.GET("/usage/rank", uh.rank)
+
+	pgh := &playgroundHandler{uc: d.Playground}
+	wsAPI.GET("/playground/sessions", pgh.list)
+	wsAPI.POST("/playground/sessions", pgh.create)
+	wsAPI.GET("/playground/sessions/:id", pgh.get)
+	wsAPI.PUT("/playground/sessions/:id", pgh.rename)
+	wsAPI.DELETE("/playground/sessions/:id", pgh.remove)
+	wsAPI.POST("/playground/sessions/:id/messages", pgh.append)
 
 	sth := &settingsHandler{uc: d.Settings}
 	api.GET("/settings", sth.list)

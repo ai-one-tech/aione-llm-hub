@@ -344,3 +344,66 @@ func TestEstimateTokens(t *testing.T) {
 		t.Fatal("估算不符")
 	}
 }
+
+func TestSourceOf(t *testing.T) {
+	cases := map[string]string{"": domain.SourceAPI, "playground": domain.SourcePlayground, "PLAYGROUND": domain.SourceAPI, "x": domain.SourceAPI}
+	for in, want := range cases {
+		if got := sourceOf(in); got != want {
+			t.Errorf("sourceOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestExecuteRecordsSource(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{{"playground", domain.SourcePlayground}, {"", domain.SourceAPI}, {"other", domain.SourceAPI}} {
+		var calls []string
+		rec := &recSink{}
+		svc := newSvc(runtimeWith(false, 0), fakeProvider{calls: &calls, content: "hello"}, rec)
+		input := in(map[string]any{"q": "hi"}, false)
+		input.Source = tc.in
+		if err := svc.Execute(context.Background(), input, &fakeSink{}); err != nil {
+			t.Fatal(err)
+		}
+		if len(rec.evs) != 1 || rec.evs[0].Source != tc.want {
+			t.Fatalf("source=%q 期望记为 %q: %+v", tc.in, tc.want, rec.evs)
+		}
+	}
+}
+
+func TestDescribeScene(t *testing.T) {
+	def := "北京"
+	rt := runtimeWith(false, 0)
+	rt.Scene.Code, rt.Scene.Name, rt.Scene.Description = "greet", "问候场景", "向用户打招呼"
+	rt.Version.Variables = []domain.VariableDef{{Name: "name", Required: true, Description: "姓名"}, {Name: "city", Default: &def}}
+	svc := newSvc(rt, fakeProvider{calls: &[]string{}}, &recSink{})
+
+	t.Run("有变量", func(t *testing.T) {
+		info, err := svc.DescribeScene(context.Background(), &domain.ApiKey{WorkspaceID: 1}, "greet")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Description != "问候场景 - 向用户打招呼" || len(info.Variables) != 2 || !info.Variables[0].Required || *info.Variables[1].Default != "北京" {
+			t.Fatalf("变量信息不符: %+v", info)
+		}
+	})
+	t.Run("无变量返回空数组", func(t *testing.T) {
+		rt2 := runtimeWith(false, 0)
+		rt2.Version.Variables = nil
+		info, err := newSvc(rt2, fakeProvider{calls: &[]string{}}, &recSink{}).DescribeScene(context.Background(), &domain.ApiKey{WorkspaceID: 1}, "greet")
+		if err != nil || info.Variables == nil || len(info.Variables) != 0 {
+			t.Fatalf("应为空数组而非 nil: %+v %v", info, err)
+		}
+	})
+	t.Run("白名单外 404", func(t *testing.T) {
+		_, err := svc.DescribeScene(context.Background(), &domain.ApiKey{WorkspaceID: 1, SceneWhitelist: []string{"other"}}, "greet")
+		if apperr.As(err).Status != 404 {
+			t.Fatalf("期望 404: %v", err)
+		}
+	})
+	t.Run("无生效版本 404", func(t *testing.T) {
+		_, err := newSvc(nil, fakeProvider{calls: &[]string{}}, &recSink{}).DescribeScene(context.Background(), &domain.ApiKey{WorkspaceID: 1}, "greet")
+		if apperr.As(err).Status != 404 {
+			t.Fatalf("期望 404: %v", err)
+		}
+	})
+}

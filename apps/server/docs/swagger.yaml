@@ -236,6 +236,8 @@ definitions:
         type: integer
       sceneVersionId:
         type: integer
+      source:
+        type: string
       status:
         type: string
       stream:
@@ -279,6 +281,8 @@ definitions:
         type: integer
       sceneVersionId:
         type: integer
+      source:
+        type: string
       status:
         type: string
       stream:
@@ -827,22 +831,28 @@ definitions:
       updatedAt:
         type: string
     type: object
-  http.ModelListItem:
+  http.ModelInfo:
     properties:
       created:
         type: integer
+      description:
+        type: string
       id:
         type: string
       object:
         type: string
       owned_by:
         type: string
+      variables:
+        items:
+          $ref: '#/definitions/http.ModelVariable'
+        type: array
     type: object
   http.ModelListResponse:
     properties:
       data:
         items:
-          $ref: '#/definitions/http.ModelListItem'
+          $ref: '#/definitions/http.ModelInfo'
         type: array
       object:
         type: string
@@ -864,6 +874,17 @@ definitions:
     required:
     - name
     type: object
+  http.ModelVariable:
+    properties:
+      default:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+      required:
+        type: boolean
+    type: object
   http.OpenAIErrorBody:
     properties:
       code:
@@ -882,6 +903,164 @@ definitions:
     properties:
       error:
         $ref: '#/definitions/http.OpenAIErrorBody'
+    type: object
+  http.PlaygroundAppendRequest:
+    properties:
+      apiKeyId:
+        type: integer
+      inputMode:
+        type: string
+      messages:
+        items:
+          $ref: '#/definitions/http.PlaygroundMessageInput'
+        type: array
+      options:
+        additionalProperties: {}
+        type: object
+      sceneCode:
+        type: string
+    required:
+    - messages
+    type: object
+  http.PlaygroundMessageDTO:
+    properties:
+      bizId:
+        type: string
+      completionTokens:
+        type: integer
+      content:
+        type: string
+      createdAt:
+        type: string
+      debug:
+        type: object
+      errorMsg:
+        type: string
+      firstTokenMs:
+        type: integer
+      id:
+        type: integer
+      latencyMs:
+        type: integer
+      promptTokens:
+        type: integer
+      rawResponse:
+        type: string
+      role:
+        type: string
+      status:
+        type: string
+      traceId:
+        type: string
+    type: object
+  http.PlaygroundMessageInput:
+    properties:
+      bizId:
+        type: string
+      completionTokens:
+        type: integer
+      content:
+        type: string
+      debug:
+        type: object
+      errorMsg:
+        type: string
+      firstTokenMs:
+        type: integer
+      latencyMs:
+        type: integer
+      promptTokens:
+        type: integer
+      rawResponse:
+        type: string
+      role:
+        type: string
+      status:
+        type: string
+      traceId:
+        type: string
+    required:
+    - role
+    type: object
+  http.PlaygroundRenameRequest:
+    properties:
+      title:
+        type: string
+    required:
+    - title
+    type: object
+  http.PlaygroundSessionDTO:
+    properties:
+      apiKeyId:
+        type: integer
+      createdAt:
+        type: string
+      id:
+        type: integer
+      inputMode:
+        type: string
+      options:
+        additionalProperties: {}
+        type: object
+      sceneCode:
+        type: string
+      title:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.PlaygroundSessionDetailDTO:
+    properties:
+      apiKeyId:
+        type: integer
+      createdAt:
+        type: string
+      id:
+        type: integer
+      inputMode:
+        type: string
+      messages:
+        items:
+          $ref: '#/definitions/http.PlaygroundMessageDTO'
+        type: array
+      options:
+        additionalProperties: {}
+        type: object
+      sceneCode:
+        type: string
+      title:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.PlaygroundSessionPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.PlaygroundSessionDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.PlaygroundSessionRequest:
+    properties:
+      apiKeyId:
+        type: integer
+      inputMode:
+        type: string
+      options:
+        additionalProperties: {}
+        type: object
+      sceneCode:
+        type: string
+      title:
+        type: string
+    required:
+    - title
     type: object
   http.ProviderDTO:
     properties:
@@ -2293,6 +2472,159 @@ paths:
       summary: 测试模型是否可用（发送一条极短请求）
       tags:
       - admin-provider
+  /api/admin/playground/sessions:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 30，最大 100
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionPage'
+      summary: 我的场景测试会话（仅当前操作人）
+      tags:
+      - admin-playground
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.PlaygroundSessionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionDTO'
+      summary: 新建场景测试会话
+      tags:
+      - admin-playground
+  /api/admin/playground/sessions/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除会话（连同消息不再可见）
+      tags:
+      - admin-playground
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionDetailDTO'
+      summary: 会话详情（含消息）；非本人会话返回 404
+      tags:
+      - admin-playground
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 标题
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.PlaygroundRenameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionDTO'
+      summary: 重命名会话
+      tags:
+      - admin-playground
+  /api/admin/playground/sessions/{id}/messages:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 消息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.PlaygroundAppendRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionDetailDTO'
+      summary: 追加消息并同步会话的 Key/场景/模式/选项
+      tags:
+      - admin-playground
   /api/admin/providers:
     get:
       produces:
@@ -3112,7 +3444,7 @@ paths:
             $ref: '#/definitions/http.OpenAIErrorResponse'
       security:
       - BearerAuth: []
-      summary: 当前 API Key 可调用的 sceneCode 列表
+      summary: 当前 API Key 可调用的 sceneCode 列表（每项附带场景描述 description 与生效版本的变量定义 variables）
       tags:
       - openai
   /v1/models/{model}:
@@ -3129,7 +3461,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/http.ModelListItem'
+            $ref: '#/definitions/http.ModelInfo'
         "401":
           description: Unauthorized
           schema:
@@ -3140,7 +3472,7 @@ paths:
             $ref: '#/definitions/http.OpenAIErrorResponse'
       security:
       - BearerAuth: []
-      summary: 按 sceneCode 检索模型（当前 API Key 须有权调用）
+      summary: 按 sceneCode 检索模型（当前 API Key 须有权调用）；额外返回场景描述与生效版本的变量定义 variables
       tags:
       - openai
   /v1/responses:

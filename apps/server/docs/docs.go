@@ -1635,6 +1635,238 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/admin/playground/sessions": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-playground"
+                ],
+                "summary": "我的场景测试会话（仅当前操作人）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，默认 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，默认 30，最大 100",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.PlaygroundSessionPage"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-playground"
+                ],
+                "summary": "新建场景测试会话",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "会话",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.PlaygroundSessionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/http.PlaygroundSessionDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/playground/sessions/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-playground"
+                ],
+                "summary": "会话详情（含消息）；非本人会话返回 404",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "会话 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.PlaygroundSessionDetailDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-playground"
+                ],
+                "summary": "重命名会话",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "会话 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "标题",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.PlaygroundRenameRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.PlaygroundSessionDTO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "admin-playground"
+                ],
+                "summary": "删除会话（连同消息不再可见）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "会话 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/api/admin/playground/sessions/{id}/messages": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-playground"
+                ],
+                "summary": "追加消息并同步会话的 Key/场景/模式/选项",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "会话 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "消息",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.PlaygroundAppendRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.PlaygroundSessionDetailDTO"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/providers": {
             "get": {
                 "produces": [
@@ -2870,7 +3102,7 @@ const docTemplate = `{
                 "tags": [
                     "openai"
                 ],
-                "summary": "当前 API Key 可调用的 sceneCode 列表",
+                "summary": "当前 API Key 可调用的 sceneCode 列表（每项附带场景描述 description 与生效版本的变量定义 variables）",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -2900,7 +3132,7 @@ const docTemplate = `{
                 "tags": [
                     "openai"
                 ],
-                "summary": "按 sceneCode 检索模型（当前 API Key 须有权调用）",
+                "summary": "按 sceneCode 检索模型（当前 API Key 须有权调用）；额外返回场景描述与生效版本的变量定义 variables",
                 "parameters": [
                     {
                         "type": "string",
@@ -2914,7 +3146,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/http.ModelListItem"
+                            "$ref": "#/definitions/http.ModelInfo"
                         }
                     },
                     "401": {
@@ -3340,6 +3572,9 @@ const docTemplate = `{
                 "sceneVersionId": {
                     "type": "integer"
                 },
+                "source": {
+                    "type": "string"
+                },
                 "status": {
                     "type": "string"
                 },
@@ -3404,6 +3639,9 @@ const docTemplate = `{
                 },
                 "sceneVersionId": {
                     "type": "integer"
+                },
+                "source": {
+                    "type": "string"
                 },
                 "status": {
                     "type": "string"
@@ -4237,11 +4475,14 @@ const docTemplate = `{
                 }
             }
         },
-        "http.ModelListItem": {
+        "http.ModelInfo": {
             "type": "object",
             "properties": {
                 "created": {
                     "type": "integer"
+                },
+                "description": {
+                    "type": "string"
                 },
                 "id": {
                     "type": "string"
@@ -4251,6 +4492,12 @@ const docTemplate = `{
                 },
                 "owned_by": {
                     "type": "string"
+                },
+                "variables": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.ModelVariable"
+                    }
                 }
             }
         },
@@ -4260,7 +4507,7 @@ const docTemplate = `{
                 "data": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/http.ModelListItem"
+                        "$ref": "#/definitions/http.ModelInfo"
                     }
                 },
                 "object": {
@@ -4294,6 +4541,23 @@ const docTemplate = `{
                 }
             }
         },
+        "http.ModelVariable": {
+            "type": "object",
+            "properties": {
+                "default": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "required": {
+                    "type": "boolean"
+                }
+            }
+        },
         "http.OpenAIErrorBody": {
             "type": "object",
             "properties": {
@@ -4320,6 +4584,245 @@ const docTemplate = `{
             "properties": {
                 "error": {
                     "$ref": "#/definitions/http.OpenAIErrorBody"
+                }
+            }
+        },
+        "http.PlaygroundAppendRequest": {
+            "type": "object",
+            "required": [
+                "messages"
+            ],
+            "properties": {
+                "apiKeyId": {
+                    "type": "integer"
+                },
+                "inputMode": {
+                    "type": "string"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.PlaygroundMessageInput"
+                    }
+                },
+                "options": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "sceneCode": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.PlaygroundMessageDTO": {
+            "type": "object",
+            "properties": {
+                "bizId": {
+                    "type": "string"
+                },
+                "completionTokens": {
+                    "type": "integer"
+                },
+                "content": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "debug": {
+                    "type": "object"
+                },
+                "errorMsg": {
+                    "type": "string"
+                },
+                "firstTokenMs": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "latencyMs": {
+                    "type": "integer"
+                },
+                "promptTokens": {
+                    "type": "integer"
+                },
+                "rawResponse": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "traceId": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.PlaygroundMessageInput": {
+            "type": "object",
+            "required": [
+                "role"
+            ],
+            "properties": {
+                "bizId": {
+                    "type": "string"
+                },
+                "completionTokens": {
+                    "type": "integer"
+                },
+                "content": {
+                    "type": "string"
+                },
+                "debug": {
+                    "type": "object"
+                },
+                "errorMsg": {
+                    "type": "string"
+                },
+                "firstTokenMs": {
+                    "type": "integer"
+                },
+                "latencyMs": {
+                    "type": "integer"
+                },
+                "promptTokens": {
+                    "type": "integer"
+                },
+                "rawResponse": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "traceId": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.PlaygroundRenameRequest": {
+            "type": "object",
+            "required": [
+                "title"
+            ],
+            "properties": {
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.PlaygroundSessionDTO": {
+            "type": "object",
+            "properties": {
+                "apiKeyId": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "inputMode": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "sceneCode": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.PlaygroundSessionDetailDTO": {
+            "type": "object",
+            "properties": {
+                "apiKeyId": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "inputMode": {
+                    "type": "string"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.PlaygroundMessageDTO"
+                    }
+                },
+                "options": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "sceneCode": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.PlaygroundSessionPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.PlaygroundSessionDTO"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.PlaygroundSessionRequest": {
+            "type": "object",
+            "required": [
+                "title"
+            ],
+            "properties": {
+                "apiKeyId": {
+                    "type": "integer"
+                },
+                "inputMode": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "sceneCode": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },

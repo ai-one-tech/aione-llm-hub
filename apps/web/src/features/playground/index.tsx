@@ -1,0 +1,427 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { MoreHorizontal, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { apiKeyApi, playgroundApi } from '@/api/client'
+import type { PlaygroundInputMode, PlaygroundMessage, PlaygroundMessageInput, PlaygroundSession } from '@/api/types'
+import { useWorkspaceId } from '@/hooks/use-workspace'
+import { fmtTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { Field } from '@/components/form-field'
+import { PageShell } from '@/components/page-shell'
+import { SearchSelect } from '@/components/search-select'
+import { StatusBadge } from '@/components/status-badge'
+import { WorkspaceGate } from '@/components/workspace-gate'
+import { MessageCard, Panel, PrettyPre } from '@/features/call-logs/shared'
+import { loadPrefs, savePrefs } from './prefs'
+import { type CallOptions, type InputValues, PROTOCOLS, type Protocol, buildUserContent, errorText, listScenes, makeClient, runCall } from './chat'
+
+const MODE_LABEL: Record<PlaygroundInputMode, string> = { form: '变量表单', json: '原始 JSON', text: '纯文本' }
+
+let localId = 0 // 保存失败时本地展示用的临时消息 ID（负数，避免与库内 ID 冲突）
+
+/** 切换工作空间时整体重建，使上次的选择按各自工作空间恢复 */
+export function Playground() {
+  const ws = useWorkspaceId()
+  return <PlaygroundInner key={ws ?? 0} />
+}
+
+/** 变量表单/JSON 取各字段的值，纯文本取原文；压缩空白并截断。 */
+function valuesPreview(content: string, mode: PlaygroundInputMode): string {
+  let text = content
+  if (mode !== 'text') {
+    try {
+      text = Object.values(JSON.parse(content) as Record<string, unknown>).map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(' / ')
+    } catch {
+      // 保持原文
+    }
+  }
+  return text.replace(/\s+/g, ' ').trim().slice(0, 30)
+}
+
+function PlaygroundInner() {
+  const ws = useWorkspaceId()
+  const [prefs] = useState(() => loadPrefs(ws))
+  const qc = useQueryClient()
+  const sessionsKey = ['playground-sessions', ws]
+
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const [messages, setMessages] = useState<PlaygroundMessage[]>([])
+  const [rawKeyId, setKeyId] = useState(prefs.keyId)
+  const [rawScene, setScene] = useState(prefs.scene)
+  const [input, setInput] = useState<InputValues>({ mode: prefs.mode, form: {}, json: '{}', text: '' })
+  const [opt, setOpt] = useState<CallOptions>({ protocol: prefs.protocol, stream: prefs.stream, debug: prefs.debug, bizId: '' })
+  const [live, setLive] = useState<{ user: string; content: string } | null>(null)
+  const [keyLost, setKeyLost] = useState(false)
+  const [renaming, setRenaming] = useState<PlaygroundSession | null>(null)
+  const [removing, setRemoving] = useState<PlaygroundSession | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+
+  const keys = useQuery({ queryKey: ['api-keys', ws], queryFn: apiKeyApi.list, enabled: ws != null })
+  const sessions = useQuery({ queryKey: sessionsKey, queryFn: () => playgroundApi.list(), enabled: ws != null })
+
+  // 记住的 Key/场景可能已被删除或不再可调用：加载完成后若不存在则视为未选择
+  const keyId = keys.data && !keys.data.some((k) => String(k.id) === rawKeyId) ? '' : rawKeyId
+
+  // 明文 Key 只留在内存：不写本地存储，组件卸载/切换后立即丢弃缓存
+  const keyDetail = useQuery({
+    queryKey: ['playground-key', keyId],
+    queryFn: () => apiKeyApi.detail(Number(keyId)),
+    enabled: !!keyId,
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+  const client = useMemo(() => (keyDetail.data ? makeClient(keyDetail.data.key) : null), [keyDetail.data])
+
+  // 场景完全来自对外的模型列表接口；变量定义来自模型检索接口
+  // 明文 Key 不放进 queryKey（会暴露在缓存/开发工具中），以 keyId 区分即可
+  // eslint-disable-next-line @tanstack/query/exhaustive-deps
+  const scenes = useQuery({
+    queryKey: ['playground-scenes', keyId],
+    queryFn: () => listScenes(client!),
+    enabled: !!client,
+    retry: false,
+    gcTime: 0,
+  })
+  const scene = scenes.data && !scenes.data.some((x) => x.id === rawScene) ? '' : rawScene
+  const info = scenes.data?.find((x) => x.id === scene)
+  const vars = info?.variables ?? []
+
+  // 记住最后一次的选择（keys/scenes 未加载完时 keyId/scene 保持原值，不会误清）
+  useEffect(() => {
+    savePrefs(ws, { keyId, scene: keyId ? scene : '', mode: input.mode, protocol: opt.protocol, stream: opt.stream, debug: opt.debug })
+  }, [ws, keyId, scene, input.mode, opt.protocol, opt.stream, opt.debug])
+
+
+  const changeKey = (v: string) => {
+    setKeyId(v)
+    setScene('')
+    setInput((s) => ({ ...s, form: {} }))
+    setKeyLost(false)
+  }
+  const changeScene = (v: string) => { setScene(v); setInput((s) => ({ ...s, form: {} })) }
+
+  const newSession = () => { setActiveId(null); setMessages([]); setLive(null) }
+
+  const openSession = async (s: PlaygroundSession) => {
+    try {
+      const d = await playgroundApi.get(s.id)
+      setActiveId(d.id)
+      setMessages(d.messages)
+      setScene(d.sceneCode)
+      setInput((x) => ({ ...x, mode: d.inputMode, form: {} }))
+      setOpt({ protocol: d.options.protocol === 'responses' ? 'responses' : 'chat_completions', stream: !!d.options.stream, debug: !!d.options.debug, bizId: '' })
+      // 会话只记 apiKeyId：Key 已删除则无法继续发送，需重新选择
+      const alive = keys.data?.some((k) => k.id === d.apiKeyId)
+      setKeyId(alive ? String(d.apiKeyId) : '')
+      setKeyLost(!alive)
+    } catch {
+      toast.error('会话不存在或已被删除')
+      qc.invalidateQueries({ queryKey: sessionsKey })
+    }
+  }
+
+  const rename = useMutation({
+    mutationFn: (v: { id: number; title: string }) => playgroundApi.rename(v.id, v.title),
+    onSuccess: () => { toast.success('已重命名'); setRenaming(null); qc.invalidateQueries({ queryKey: sessionsKey }) },
+  })
+  const remove = useMutation({
+    mutationFn: (id: number) => playgroundApi.remove(id),
+    onSuccess: (_, id) => {
+      toast.success('已删除')
+      setRemoving(null)
+      if (id === activeId) newSession()
+      qc.invalidateQueries({ queryKey: sessionsKey })
+    },
+  })
+
+  // 每次发送固定追加「用户输入 + 调用结果」两条消息，按此成对分组为一次调用
+  const rounds = useMemo(() => groupRounds(messages), [messages])
+
+  const canSend = !!client && !!scene && !scenes.isError && !live
+
+  const send = async () => {
+    if (!client || !scene) return
+    const built = buildUserContent(input, vars)
+    if (built.error !== undefined) { toast.error(built.error); return }
+    const content = built.content
+    const ctl = new AbortController()
+    abortRef.current = ctl
+    setLive({ user: content, content: '' })
+    const r = await runCall(client, scene, content, opt, ctl.signal, (acc) => setLive({ user: content, content: acc }))
+    abortRef.current = null
+    setLive(null)
+
+    const sync = { apiKeyId: Number(keyId), sceneCode: scene, inputMode: input.mode, options: { protocol: opt.protocol, stream: opt.stream, debug: opt.debug } }
+    const batch: PlaygroundMessageInput[] = [
+      { role: 'user', content, bizId: opt.bizId.trim() },
+      {
+        role: 'assistant', content: r.content, status: r.status, errorMsg: r.errorMsg, traceId: r.traceId, bizId: opt.bizId.trim(),
+        latencyMs: r.latencyMs, firstTokenMs: r.firstTokenMs, promptTokens: r.promptTokens, completionTokens: r.completionTokens, debug: r.debug ?? null, rawResponse: r.rawResponse,
+      } as PlaygroundMessageInput,
+    ]
+    try {
+      let sid = activeId
+      if (sid == null) {
+        // 标题 = API Key 描述 + 场景描述 + 表单值（会话列表里一眼分辨是谁、测什么、传了什么）
+        const keyName = keys.data?.find((k) => String(k.id) === keyId)?.name ?? ''
+        const sceneName = info?.description || scene
+        const title = [keyName, sceneName, valuesPreview(content, input.mode)].filter(Boolean).join(' · ')
+        sid = (await playgroundApi.create({ ...sync, title })).id
+        setActiveId(sid)
+      }
+      const saved = await playgroundApi.append(sid, { ...sync, messages: batch })
+      setMessages((m) => [...m, ...saved.messages])
+      qc.invalidateQueries({ queryKey: sessionsKey })
+    } catch {
+      // 保存失败不影响本次结果展示
+      toast.error('调用已完成，但保存到会话失败')
+      const now = new Date().toISOString()
+      setMessages((m) => [...m, ...batch.map((b) => ({
+        id: --localId, role: b.role, content: b.content ?? '', status: b.status ?? 'success', errorMsg: b.errorMsg ?? '', traceId: b.traceId ?? '',
+        bizId: b.bizId ?? '', latencyMs: b.latencyMs ?? 0, firstTokenMs: b.firstTokenMs ?? 0, promptTokens: b.promptTokens ?? 0,
+        completionTokens: b.completionTokens ?? 0, debug: b.debug, rawResponse: b.rawResponse ?? '', createdAt: now,
+      }))])
+    }
+  }
+
+  const keyOptions = (keys.data ?? []).map((k) => {
+    const expired = !!k.expireAt && new Date(k.expireAt) < new Date()
+    const flag = k.status !== 'active' ? '（已停用）' : expired ? '（已过期）' : ''
+    return { value: String(k.id), label: `${k.name}${flag}`, hint: k.keyMasked }
+  })
+
+  return (
+    <PageShell
+      title='场景测试'
+      description='选择 API Key 后，以标准 OpenAI SDK 调用本系统的对外接口，测试场景效果与连通性；会话仅自己可见。'
+    >
+      <WorkspaceGate>
+        <div className='grid gap-4 lg:grid-cols-[260px_1fr]'>
+          <aside className='space-y-2'>
+            <Button className='w-full' variant='outline' onClick={newSession}><Plus />新建会话</Button>
+            <div className='max-h-[70vh] space-y-1 overflow-auto'>
+              {sessions.data?.items.length === 0 && <p className='py-6 text-center text-sm text-muted-foreground'>暂无会话</p>}
+              {sessions.data?.items.map((s) => (
+                <div
+                  key={s.id}
+                  className={cn('group flex items-center gap-1 rounded-md border px-2 py-1.5 text-sm hover:bg-muted', s.id === activeId && 'border-primary bg-muted')}
+                >
+                  <button type='button' className='min-w-0 flex-1 text-start' onClick={() => openSession(s)}>
+                    <div className='truncate'>{s.title}</div>
+                    <div className='truncate font-mono text-xs text-muted-foreground'>{s.sceneCode || '-'}</div>
+                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant='ghost' size='icon' className='size-7 shrink-0' aria-label='会话操作'><MoreHorizontal /></Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align='end'>
+                      <DropdownMenuItem onClick={() => setRenaming(s)}><Pencil />重命名</DropdownMenuItem>
+                      <DropdownMenuItem className='text-destructive' onClick={() => setRemoving(s)}><Trash2 />删除</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              ))}
+            </div>
+          </aside>
+
+          <section className='min-w-0 space-y-4'>
+            <div className='space-y-4 rounded-md border p-4'>
+            <div className='grid gap-3 sm:grid-cols-2'>
+              <Field label='API Key' required>
+                <SearchSelect value={keyId} onChange={changeKey} allLabel='请选择 API Key' placeholder='搜索 Key 备注' options={keyOptions} />
+              </Field>
+              <Field label='场景' required>
+                <SearchSelect
+                  value={scene}
+                  onChange={changeScene}
+                  allLabel={keyId ? (scenes.isLoading ? '加载中…' : '请选择场景') : '请先选择 API Key'}
+                  placeholder='搜索 sceneCode 或描述'
+                  options={(scenes.data ?? []).map((c) => ({ value: c.id, label: c.description || c.id, hint: c.description ? c.id : undefined }))}
+                />
+              </Field>
+            </div>
+
+            {keyLost && !keyId && (
+              <Alert variant='destructive'><AlertDescription>该会话使用的 API Key 已被删除，历史内容仍可查看；继续发送请重新选择 API Key。</AlertDescription></Alert>
+            )}
+            {keyDetail.isError && <Alert variant='destructive'><AlertDescription>读取 API Key 失败：{errorText(keyDetail.error)}</AlertDescription></Alert>}
+            {scenes.isError && <Alert variant='destructive'><AlertDescription>该 Key 不可用：{errorText(scenes.error)}</AlertDescription></Alert>}
+            {scenes.data?.length === 0 && <Alert><AlertDescription>该 Key 当前没有可调用的场景（场景需有生效版本，且在 Key 白名单内）。</AlertDescription></Alert>}
+
+            <div className='space-y-3'>
+              <Tabs value={input.mode} onValueChange={(v) => setInput((s) => ({ ...s, mode: v as PlaygroundInputMode }))}>
+                <TabsList>
+                  {(Object.keys(MODE_LABEL) as PlaygroundInputMode[]).map((m) => <TabsTrigger key={m} value={m}>{MODE_LABEL[m]}</TabsTrigger>)}
+                </TabsList>
+              </Tabs>
+
+              {input.mode === 'form' && (
+                <div className='space-y-3'>
+                  {!scene && <p className='text-sm text-muted-foreground'>请先选择场景</p>}
+                  {info && vars.length === 0 && <p className='text-sm text-muted-foreground'>该场景无变量，直接发送即可（按场景模板渲染）。</p>}
+                  <div className='grid gap-3 sm:grid-cols-2'>
+                    {vars.map((v) => (
+                      <Field key={v.name} label={v.name} required={v.required && !v.default} desc={v.description || undefined}>
+                        <Input
+                          value={input.form[v.name] ?? ''}
+                          placeholder={v.default ? `默认：${v.default}` : ''}
+                          onChange={(e) => setInput((s) => ({ ...s, form: { ...s.form, [v.name]: e.target.value } }))}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {input.mode === 'json' && (
+                <Field label='变量（JSON 对象）' hint='缺失的变量使用场景默认值'>
+                  <Textarea className='min-h-28 font-mono text-xs' value={input.json} onChange={(e) => setInput((s) => ({ ...s, json: e.target.value }))} />
+                </Field>
+              )}
+              {input.mode === 'text' && (
+                <Field label='文本' hint='不渲染场景模板，消息原样发给上游'>
+                  <Textarea className='min-h-28' value={input.text} onChange={(e) => setInput((s) => ({ ...s, text: e.target.value }))} />
+                </Field>
+              )}
+
+              <div className='flex flex-wrap items-center gap-4'>
+                <Tabs value={opt.protocol} onValueChange={(v) => setOpt((o) => ({ ...o, protocol: v as Protocol }))}>
+                  <TabsList>
+                    {PROTOCOLS.map((p) => <TabsTrigger key={p.value} value={p.value} title={p.path}>{p.label}</TabsTrigger>)}
+                  </TabsList>
+                </Tabs>
+                <label className='flex items-center gap-2 text-sm'><Switch checked={opt.stream} onCheckedChange={(v) => setOpt((o) => ({ ...o, stream: v }))} />流式</label>
+                <label className='flex items-center gap-2 text-sm'><Switch checked={opt.debug} onCheckedChange={(v) => setOpt((o) => ({ ...o, debug: v }))} />debug</label>
+                <div className='w-56'><Input placeholder='biz_id（可选）' value={opt.bizId} onChange={(e) => setOpt((o) => ({ ...o, bizId: e.target.value }))} /></div>
+                <div className='ms-auto flex gap-2'>
+                  {live
+                    ? <Button variant='outline' onClick={() => abortRef.current?.abort()}><Square />停止</Button>
+                    : <Button disabled={!canSend} onClick={send}><Send />发送</Button>}
+                </div>
+              </div>
+            </div>
+
+            </div>
+
+            <div className='min-h-64 space-y-3 rounded-md border p-4'>
+              {rounds.length === 0 && !live && <p className='py-12 text-center text-sm text-muted-foreground'>发送一次调用，结果会显示在这里</p>}
+              {live && (
+                <RoundShell no={rounds.length + 1} time='进行中'>
+                  <MessageCard role='user' content={live.user} />
+                  <div className='space-y-2 rounded-md bg-muted p-3'>
+                    <Badge variant='outline'>assistant · 生成中…</Badge>
+                    <PrettyPre className='text-sm break-words whitespace-pre-wrap' text={live.content || '…'} />
+                  </div>
+                </RoundShell>
+              )}
+              {/* 最新的调用在最上面；序号仍按先后顺序编号 */}
+              {rounds.map((r, i) => ({ r, no: i + 1 })).reverse().map(({ r, no }) => <RoundItem key={r.user?.id ?? r.assistant?.id} no={no} round={r} />)}
+            </div>
+          </section>
+        </div>
+
+        <RenameDialog key={renaming?.id ?? 0} target={renaming} onClose={() => setRenaming(null)} onSubmit={(title) => renaming && rename.mutate({ id: renaming.id, title })} pending={rename.isPending} />
+        <ConfirmDialog
+          open={!!removing}
+          onOpenChange={(o) => !o && setRemoving(null)}
+          title='删除会话'
+          desc={`确定删除「${removing?.title ?? ''}」？会话及其全部消息将不再可见。`}
+          confirmText='删除'
+          cancelBtnText='取消'
+          destructive
+          isLoading={remove.isPending}
+          handleConfirm={() => removing && remove.mutate(removing.id)}
+        />
+      </WorkspaceGate>
+    </PageShell>
+  )
+}
+
+type Round = { user?: PlaygroundMessage; assistant?: PlaygroundMessage }
+
+function groupRounds(ms: PlaygroundMessage[]): Round[] {
+  const out: Round[] = []
+  for (const m of ms) {
+    const last = out[out.length - 1]
+    if (m.role === 'user') out.push({ user: m })
+    else if (last && !last.assistant) last.assistant = m
+    else out.push({ assistant: m })
+  }
+  return out
+}
+
+/** 一次调用：序号 + 时间，输入与结果放在同一个框内 */
+function RoundShell({ no, time, children }: { no: number; time: string; children: React.ReactNode }) {
+  return (
+    <div className='overflow-hidden rounded-md border'>
+      <div className='flex items-center justify-between border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground'>
+        <span className='font-medium text-foreground'>第 {no} 次调用</span>
+        <span>{time}</span>
+      </div>
+      <div className='space-y-2 p-3'>{children}</div>
+    </div>
+  )
+}
+
+function RoundItem({ no, round }: { no: number; round: Round }) {
+  const first = round.user ?? round.assistant
+  return (
+    <RoundShell no={no} time={fmtTime(first?.createdAt)}>
+      {round.user && <MessageItem m={round.user} />}
+      {round.assistant && <MessageItem m={round.assistant} />}
+    </RoundShell>
+  )
+}
+
+function MessageItem({ m }: { m: PlaygroundMessage }) {
+  if (m.role === 'user') return <MessageCard role='user' content={m.content} />
+  const dbg = m.debug == null ? '' : JSON.stringify(m.debug, null, 2)
+  return (
+    <div className='space-y-2 rounded-md bg-muted p-3'>
+      <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
+        <Badge variant='outline'>assistant</Badge>
+        <StatusBadge status={m.status} />
+        <span>{m.latencyMs} ms</span>
+        {m.firstTokenMs > 0 && <span>首 token {m.firstTokenMs} ms</span>}
+        <span>token {m.promptTokens} / {m.completionTokens}</span>
+        {m.bizId && <span>biz_id: {m.bizId}</span>}
+        {m.traceId && (
+          <Link to='/call-logs' search={{ traceId: m.traceId }} className='font-mono text-primary underline-offset-2 hover:underline' title='日志可能已超过保留期被清理'>
+            {m.traceId}
+          </Link>
+        )}
+      </div>
+      {m.errorMsg && <p className='text-sm text-destructive'>{m.errorMsg}</p>}
+      {m.content && <PrettyPre className='text-sm break-words whitespace-pre-wrap' text={m.content} />}
+      {m.rawResponse && <Panel label='原始响应（上游返回）' text={m.rawResponse} />}
+      {dbg && <Panel label='debug：发给上游的请求' text={dbg} />}
+    </div>
+  )
+}
+
+function RenameDialog({ target, onClose, onSubmit, pending }: { target: PlaygroundSession | null; onClose: () => void; onSubmit: (t: string) => void; pending: boolean }) {
+  const [title, setTitle] = useState(target?.title ?? '')
+  return (
+    <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>重命名会话</DialogTitle></DialogHeader>
+        <Input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
+        <DialogFooter>
+          <Button variant='outline' onClick={onClose}>取消</Button>
+          <Button disabled={!title.trim() || pending} onClick={() => onSubmit(title.trim())}>保存</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

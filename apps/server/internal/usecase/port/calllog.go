@@ -21,6 +21,7 @@ type CallLogFilter struct {
 	ApiKeyID    *int64
 	Status      string
 	EntryType   string
+	Source      string
 	TraceID     string
 	BizID       string
 	Page        int

@@ -26,8 +26,8 @@ type SceneRepository interface {
 
 	// LoadRuntime 按工作空间与 sceneCode 加载生效版本及解析后的模型（网关使用）。
 	LoadRuntime(ctx context.Context, workspaceID int64, sceneCode string) (*domain.SceneRuntime, error)
-	// ListCodes 返回工作空间内已有生效版本的 sceneCode（/v1/models 使用）。
-	ListCodes(ctx context.Context, workspaceID int64) ([]string, error)
+	// ListInfos 返回工作空间内已有生效版本的场景信息（描述与生效版本的变量定义，/v1/models 使用）。
+	ListInfos(ctx context.Context, workspaceID int64) ([]domain.SceneInfo, error)
 	// GetModelStatus 返回模型及供应商是否均为启用（新建版本校验）。
 	ModelUsable(ctx context.Context, modelID int64) (bool, error)
 }

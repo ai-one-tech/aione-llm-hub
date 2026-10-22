@@ -12,6 +12,7 @@ type CallLogItem struct {
 	CreatedAt        time.Time
 	EntryType        string
 	BizID            string
+	Source           string // 调用来源：api / playground
 	SceneID          int64
 	SceneCode        string
 	SceneVersionID   int64

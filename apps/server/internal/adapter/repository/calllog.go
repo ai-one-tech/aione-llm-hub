@@ -26,8 +26,8 @@ func NewCallLogRepository(pool *pgxpool.Pool) port.CallLogRepository {
 
 const insertCallLogSQL = `INSERT INTO call_log (workspace_id, trace_id, api_key_id, entry_type, biz_id, scene_id, scene_code,
  scene_version_id, version_no, model_id, input, output, prompt_tokens, completion_tokens, status, error_msg,
- fallback_used, usage_estimated, stream, latency_ms, created_at)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`
+ fallback_used, usage_estimated, stream, latency_ms, created_at, source)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`
 
 const upsertUsageSQL = `INSERT INTO usage_daily_stat (stat_date, workspace_id, scene_id, version_id, model_id, api_key_id,
  call_count, fail_count, prompt_tokens, completion_tokens, total_tokens)
@@ -60,7 +60,7 @@ func (r *callLogRepository) WriteBatch(ctx context.Context, events []*domain.Cal
 		output, _ := json.Marshal(map[string]any{"content": e.Response, "rawResponse": e.RawResponse, "rawResponseStatus": e.RawResponseStatus, "rawResponseHeaders": e.RawResponseHeaders})
 		logs.Queue(insertCallLogSQL, e.WorkspaceID, e.TraceID, e.ApiKeyID, e.EntryType, e.BizID, e.SceneID, e.SceneCode,
 			e.SceneVersionID, e.VersionNo, e.ModelID, input, output, e.PromptTokens, e.CompletionTokens, e.Status, e.ErrorMsg,
-			e.FallbackUsed, e.UsageEstimated, e.Stream, e.LatencyMS, e.CreatedAt)
+			e.FallbackUsed, e.UsageEstimated, e.Stream, e.LatencyMS, e.CreatedAt, sourceOrAPI(e.Source))
 
 		k := usageKey{e.CreatedAt.In(time.Local).Format("2006-01-02"), e.WorkspaceID, e.SceneID, e.SceneVersionID, e.ModelID, e.ApiKeyID}
 		v := agg[k]
@@ -103,6 +103,13 @@ func (r *callLogRepository) WriteBatch(ctx context.Context, events []*domain.Cal
 	return tx.Commit(ctx)
 }
 
+func sourceOrAPI(s string) string {
+	if s == "" {
+		return domain.SourceAPI
+	}
+	return s
+}
+
 func mapPartitionErr(err error) error {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && pe.Code == "23514" { // no partition of relation found for row
@@ -132,7 +139,7 @@ func (r *callLogRepository) Search(ctx context.Context, f port.CallLogFilter) ([
 	err := withWorkspace(ctx, r.pool, f.WorkspaceID, func(q *sqlc.Queries) error {
 		cnt, err := q.CountCallLogs(ctx, sqlc.CountCallLogsParams{
 			WorkspaceID: f.WorkspaceID, FromTs: f.From, ToTs: f.To, SceneCode: textArg(f.SceneCode), VersionID: int8Arg(f.VersionID),
-			ModelID: int8Arg(f.ModelID), Status: textArg(f.Status), EntryType: textArg(f.EntryType), TraceID: textArg(f.TraceID), BizID: textArg(f.BizID), ApiKeyID: int8Arg(f.ApiKeyID),
+			ModelID: int8Arg(f.ModelID), Status: textArg(f.Status), EntryType: textArg(f.EntryType), Source: textArg(f.Source), TraceID: textArg(f.TraceID), BizID: textArg(f.BizID), ApiKeyID: int8Arg(f.ApiKeyID),
 		})
 		if err != nil {
 			return err
@@ -140,7 +147,7 @@ func (r *callLogRepository) Search(ctx context.Context, f port.CallLogFilter) ([
 		total = cnt
 		rows, err := q.SearchCallLogs(ctx, sqlc.SearchCallLogsParams{
 			WorkspaceID: f.WorkspaceID, FromTs: f.From, ToTs: f.To, SceneCode: textArg(f.SceneCode), VersionID: int8Arg(f.VersionID),
-			ModelID: int8Arg(f.ModelID), Status: textArg(f.Status), EntryType: textArg(f.EntryType), TraceID: textArg(f.TraceID), BizID: textArg(f.BizID), ApiKeyID: int8Arg(f.ApiKeyID),
+			ModelID: int8Arg(f.ModelID), Status: textArg(f.Status), EntryType: textArg(f.EntryType), Source: textArg(f.Source), TraceID: textArg(f.TraceID), BizID: textArg(f.BizID), ApiKeyID: int8Arg(f.ApiKeyID),
 			Lim: int32(f.PageSize), Off: int32((f.Page - 1) * f.PageSize),
 		})
 		if err != nil {
@@ -148,7 +155,7 @@ func (r *callLogRepository) Search(ctx context.Context, f port.CallLogFilter) ([
 		}
 		for _, row := range rows {
 			items = append(items, domain.CallLogItem{
-				ID: row.ID, TraceID: row.TraceID, CreatedAt: row.CreatedAt, EntryType: row.EntryType, BizID: row.BizID,
+				ID: row.ID, TraceID: row.TraceID, CreatedAt: row.CreatedAt, EntryType: row.EntryType, BizID: row.BizID, Source: row.Source,
 				SceneID: row.SceneID, SceneCode: row.SceneCode, SceneVersionID: row.SceneVersionID, VersionNo: row.VersionNo,
 				ModelID: row.ModelID, Status: row.Status, PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens,
 				LatencyMS: row.LatencyMs, FallbackUsed: row.FallbackUsed, UsageEstimated: row.UsageEstimated, Stream: row.Stream,
@@ -169,7 +176,7 @@ func (r *callLogRepository) Get(ctx context.Context, workspaceID, id int64) (*do
 		}
 		out = domain.CallLogDetail{
 			CallLogItem: domain.CallLogItem{
-				ID: row.ID, TraceID: row.TraceID, CreatedAt: row.CreatedAt, EntryType: row.EntryType, BizID: row.BizID,
+				ID: row.ID, TraceID: row.TraceID, CreatedAt: row.CreatedAt, EntryType: row.EntryType, BizID: row.BizID, Source: row.Source,
 				SceneID: row.SceneID, SceneCode: row.SceneCode, SceneVersionID: row.SceneVersionID, VersionNo: row.VersionNo,
 				ModelID: row.ModelID, Status: row.Status, PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens,
 				LatencyMS: row.LatencyMs, FallbackUsed: row.FallbackUsed, UsageEstimated: row.UsageEstimated, Stream: row.Stream,

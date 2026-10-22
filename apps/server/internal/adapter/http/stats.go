@@ -22,6 +22,7 @@ type CallLogItemDTO struct {
 	CreatedAt        time.Time `json:"createdAt"`
 	EntryType        string    `json:"entryType"`
 	BizID            string    `json:"bizId"`
+	Source           string    `json:"source"`
 	SceneID          int64     `json:"sceneId"`
 	SceneCode        string    `json:"sceneCode"`
 	SceneVersionID   int64     `json:"sceneVersionId"`
@@ -63,7 +64,7 @@ type CallLogDetailDTO struct {
 
 func toLogItemDTO(i *domain.CallLogItem) CallLogItemDTO {
 	return CallLogItemDTO{
-		ID: i.ID, ApiKeyID: i.ApiKeyID, ApiKeyName: i.ApiKeyName, ApiKeyMasked: maskApiKey(i.ApiKeyValue), TraceID: i.TraceID, CreatedAt: i.CreatedAt, EntryType: i.EntryType, BizID: i.BizID,
+		ID: i.ID, ApiKeyID: i.ApiKeyID, ApiKeyName: i.ApiKeyName, ApiKeyMasked: maskApiKey(i.ApiKeyValue), TraceID: i.TraceID, CreatedAt: i.CreatedAt, EntryType: i.EntryType, BizID: i.BizID, Source: i.Source,
 		SceneID: i.SceneID, SceneCode: i.SceneCode, SceneVersionID: i.SceneVersionID, VersionNo: i.VersionNo,
 		ModelID: i.ModelID, Status: i.Status, PromptTokens: i.PromptTokens, CompletionTokens: i.CompletionTokens,
 		LatencyMs: i.LatencyMS, FallbackUsed: i.FallbackUsed, UsageEstimated: i.UsageEstimated, Stream: i.Stream,
@@ -157,7 +158,7 @@ func (h *callLogHandler) search(c *gin.Context) {
 	}
 	f := port.CallLogFilter{
 		From: from, To: to, ApiKeyID: apiKeyID, SceneCode: c.Query("sceneCode"), VersionID: versionID, ModelID: modelID,
-		Status: c.Query("status"), EntryType: c.Query("entryType"), TraceID: c.Query("traceId"), BizID: c.Query("bizId"),
+		Status: c.Query("status"), EntryType: c.Query("entryType"), Source: c.Query("source"), TraceID: c.Query("traceId"), BizID: c.Query("bizId"),
 		Page: optInt(c, "page"), PageSize: optInt(c, "pageSize"),
 	}
 	items, total, err := h.uc.Search(c.Request.Context(), f)

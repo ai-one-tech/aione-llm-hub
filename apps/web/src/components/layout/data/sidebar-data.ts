@@ -6,6 +6,7 @@ import {
   KeyRound,
   LayoutDashboard,
   ScrollText,
+  MessageSquareText,
   Settings,
   Sparkles,
 } from 'lucide-react'
@@ -22,6 +23,7 @@ export const sidebarData: SidebarData = {
       items: [
         { title: 'Scene 场景', url: '/scenes', icon: Sparkles },
         { title: 'API Key', url: '/api-keys', icon: KeyRound },
+        { title: '场景测试', url: '/playground', icon: MessageSquareText },
         { title: '调用日志', url: '/call-logs', icon: ScrollText },
         { title: '评测集', url: '/eval-datasets', icon: FlaskConical },
         { title: '评测任务', url: '/eval-tasks', icon: ListChecks },

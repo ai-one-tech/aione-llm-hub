@@ -21,9 +21,10 @@ WHERE workspace_id = $1
   AND ($6::bigint IS NULL OR model_id = $6::bigint)
   AND ($7::text IS NULL OR status = $7::text)
   AND ($8::text IS NULL OR entry_type = $8::text)
-  AND ($9::text IS NULL OR trace_id = $9::text)
-  AND ($10::text IS NULL OR biz_id = $10::text)
-  AND ($11::bigint IS NULL OR api_key_id = $11::bigint)
+  AND ($9::text IS NULL OR source = $9::text)
+  AND ($10::text IS NULL OR trace_id = $10::text)
+  AND ($11::text IS NULL OR biz_id = $11::text)
+  AND ($12::bigint IS NULL OR api_key_id = $12::bigint)
 `
 
 type CountCallLogsParams struct {
@@ -35,6 +36,7 @@ type CountCallLogsParams struct {
 	ModelID     pgtype.Int8
 	Status      pgtype.Text
 	EntryType   pgtype.Text
+	Source      pgtype.Text
 	TraceID     pgtype.Text
 	BizID       pgtype.Text
 	ApiKeyID    pgtype.Int8
@@ -50,6 +52,7 @@ func (q *Queries) CountCallLogs(ctx context.Context, arg CountCallLogsParams) (i
 		arg.ModelID,
 		arg.Status,
 		arg.EntryType,
+		arg.Source,
 		arg.TraceID,
 		arg.BizID,
 		arg.ApiKeyID,
@@ -61,7 +64,7 @@ func (q *Queries) CountCallLogs(ctx context.Context, arg CountCallLogsParams) (i
 
 const countCallLogsForDataset = `-- name: CountCallLogsForDataset :one
 SELECT count(*) FROM call_log
-WHERE workspace_id = $1 AND scene_id = $2
+WHERE workspace_id = $1 AND scene_id = $2 AND source <> 'playground'
   AND created_at >= $3::timestamptz AND created_at < $4::timestamptz
   AND ($5::bigint IS NULL OR scene_version_id = $5::bigint)
   AND ($6::bigint IS NULL OR model_id = $6::bigint)
@@ -125,7 +128,7 @@ func (q *Queries) GetApiKeyBrief(ctx context.Context, arg GetApiKeyBriefParams) 
 }
 
 const getCallLog = `-- name: GetCallLog :one
-SELECT id, workspace_id, trace_id, api_key_id, entry_type, biz_id, scene_id, scene_code, scene_version_id, version_no, model_id, task_type, input, output, prompt_tokens, completion_tokens, status, error_msg, fallback_used, usage_estimated, stream, latency_ms, created_at FROM call_log WHERE workspace_id = $1 AND id = $2 ORDER BY created_at DESC LIMIT 1
+SELECT id, workspace_id, trace_id, api_key_id, entry_type, biz_id, scene_id, scene_code, scene_version_id, version_no, model_id, task_type, input, output, prompt_tokens, completion_tokens, status, error_msg, fallback_used, usage_estimated, stream, latency_ms, created_at, source FROM call_log WHERE workspace_id = $1 AND id = $2 ORDER BY created_at DESC LIMIT 1
 `
 
 type GetCallLogParams struct {
@@ -160,12 +163,13 @@ func (q *Queries) GetCallLog(ctx context.Context, arg GetCallLogParams) (CallLog
 		&i.Stream,
 		&i.LatencyMs,
 		&i.CreatedAt,
+		&i.Source,
 	)
 	return i, err
 }
 
 const getCallLogInputsByIDs = `-- name: GetCallLogInputsByIDs :many
-SELECT id, (input -> 'variables')::jsonb AS variables, scene_id
+SELECT id, (input -> 'variables')::jsonb AS variables, scene_id, source
 FROM call_log
 WHERE workspace_id = $1 AND id = ANY($2::bigint[])
 `
@@ -179,6 +183,7 @@ type GetCallLogInputsByIDsRow struct {
 	ID        int64
 	Variables []byte
 	SceneID   int64
+	Source    string
 }
 
 func (q *Queries) GetCallLogInputsByIDs(ctx context.Context, arg GetCallLogInputsByIDsParams) ([]GetCallLogInputsByIDsRow, error) {
@@ -190,7 +195,12 @@ func (q *Queries) GetCallLogInputsByIDs(ctx context.Context, arg GetCallLogInput
 	var items []GetCallLogInputsByIDsRow
 	for rows.Next() {
 		var i GetCallLogInputsByIDsRow
-		if err := rows.Scan(&i.ID, &i.Variables, &i.SceneID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Variables,
+			&i.SceneID,
+			&i.Source,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -254,7 +264,7 @@ func (q *Queries) GetCallLogsForReuse(ctx context.Context, arg GetCallLogsForReu
 const listCallLogInputs = `-- name: ListCallLogInputs :many
 SELECT id, (input -> 'variables')::jsonb AS variables
 FROM call_log
-WHERE workspace_id = $1 AND scene_id = $2
+WHERE workspace_id = $1 AND scene_id = $2 AND source <> 'playground'
   AND created_at >= $3::timestamptz AND created_at < $4::timestamptz
   AND ($5::bigint IS NULL OR scene_version_id = $5::bigint)
   AND ($6::bigint IS NULL OR model_id = $6::bigint)
@@ -321,7 +331,7 @@ func (q *Queries) ListCallLogInputs(ctx context.Context, arg ListCallLogInputsPa
 const searchCallLogs = `-- name: SearchCallLogs :many
 SELECT c.id, c.trace_id, c.created_at, c.entry_type, c.biz_id, c.scene_id, c.scene_code, c.scene_version_id, c.version_no,
        c.model_id, c.status, c.prompt_tokens, c.completion_tokens, c.latency_ms, c.fallback_used, c.usage_estimated, c.stream,
-       c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
+       c.source, c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
 FROM call_log c
 LEFT JOIN api_key k ON k.id = c.api_key_id AND k.workspace_id = c.workspace_id
 WHERE c.workspace_id = $1
@@ -331,11 +341,12 @@ WHERE c.workspace_id = $1
   AND ($6::bigint IS NULL OR c.model_id = $6::bigint)
   AND ($7::text IS NULL OR c.status = $7::text)
   AND ($8::text IS NULL OR c.entry_type = $8::text)
-  AND ($9::text IS NULL OR c.trace_id = $9::text)
-  AND ($10::text IS NULL OR c.biz_id = $10::text)
-  AND ($11::bigint IS NULL OR c.api_key_id = $11::bigint)
+  AND ($9::text IS NULL OR c.source = $9::text)
+  AND ($10::text IS NULL OR c.trace_id = $10::text)
+  AND ($11::text IS NULL OR c.biz_id = $11::text)
+  AND ($12::bigint IS NULL OR c.api_key_id = $12::bigint)
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $13 OFFSET $12
+LIMIT $14 OFFSET $13
 `
 
 type SearchCallLogsParams struct {
@@ -347,6 +358,7 @@ type SearchCallLogsParams struct {
 	ModelID     pgtype.Int8
 	Status      pgtype.Text
 	EntryType   pgtype.Text
+	Source      pgtype.Text
 	TraceID     pgtype.Text
 	BizID       pgtype.Text
 	ApiKeyID    pgtype.Int8
@@ -372,6 +384,7 @@ type SearchCallLogsRow struct {
 	FallbackUsed     bool
 	UsageEstimated   bool
 	Stream           bool
+	Source           string
 	ApiKeyID         int64
 	ApiKeyName       string
 	ApiKey           string
@@ -387,6 +400,7 @@ func (q *Queries) SearchCallLogs(ctx context.Context, arg SearchCallLogsParams) 
 		arg.ModelID,
 		arg.Status,
 		arg.EntryType,
+		arg.Source,
 		arg.TraceID,
 		arg.BizID,
 		arg.ApiKeyID,
@@ -418,6 +432,7 @@ func (q *Queries) SearchCallLogs(ctx context.Context, arg SearchCallLogsParams) 
 			&i.FallbackUsed,
 			&i.UsageEstimated,
 			&i.Stream,
+			&i.Source,
 			&i.ApiKeyID,
 			&i.ApiKeyName,
 			&i.ApiKey,

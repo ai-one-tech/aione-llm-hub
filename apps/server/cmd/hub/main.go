@@ -93,6 +93,7 @@ func run() error {
 	apiKeyRepo := repository.NewApiKeyRepository(pool)
 	apiKeyCache := cache.NewApiKeyCache(apiKeyRepo, 60*time.Second)
 	apiKeyUC := admin.NewApiKeyUsecase(apiKeyRepo, apiKeyCache)
+	playgroundUC := admin.NewPlaygroundUsecase(repository.NewPlaygroundRepository(pool))
 
 	// 后台任务使用独立 context：HTTP 停机完成后才停止，使日志队列有机会刷出。
 	// defer 顺序：本 defer 晚于 pool.Close 注册，因此先执行（先刷日志，再关连接池）。
@@ -158,6 +159,7 @@ func run() error {
 			Provider:       providerUC,
 			Scene:          sceneUC,
 			ApiKey:         apiKeyUC,
+			Playground:     playgroundUC,
 			CallLog:        callLogUC,
 			Usage:          usageUC,
 			Settings:       settingsUC,

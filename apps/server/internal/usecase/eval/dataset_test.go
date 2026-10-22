@@ -92,6 +92,20 @@ func TestAddFromLogIDsRejectsOtherScene(t *testing.T) {
 	}
 }
 
+func TestAddFromLogIDsRejectsPlaygroundSource(t *testing.T) {
+	u, ds, logs := datasetFixture(100)
+	logs.inputs = []port.LogInput{
+		{ID: 1, SceneID: 5, Source: domain.SourceAPI, Variables: map[string]any{"q": 1}},
+		{ID: 2, SceneID: 5, Source: domain.SourcePlayground, Variables: map[string]any{"q": 2}},
+	}
+	if _, err := u.AddFromLogIDs(ctx(), 1, []int64{1, 2}); status(err) != 400 {
+		t.Fatalf("含测试调用应整体拒绝: %v", err)
+	}
+	if len(ds.items) != 0 {
+		t.Fatalf("被拒绝时不应创建任何条目: %d", len(ds.items))
+	}
+}
+
 func xlsx(t *testing.T, rows [][]any) *bytes.Reader {
 	t.Helper()
 	f := excelize.NewFile()

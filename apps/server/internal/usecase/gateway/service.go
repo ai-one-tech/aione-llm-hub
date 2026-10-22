@@ -34,6 +34,7 @@ type Input struct {
 	Stream        bool
 	BizID         string
 	EntryType     string
+	Source        string            // 调用来源，空视为 api
 	APIPath       string            // 客户端调用的 API 路径
 	ClientHeaders map[string]string // debug 时客户端原始请求头
 	ClientBody    string            // debug 时客户端原始请求体
@@ -41,7 +42,7 @@ type Input struct {
 }
 
 type sceneLister interface {
-	ListCodes(ctx context.Context, workspaceID int64) ([]string, error)
+	ListInfos(ctx context.Context, workspaceID int64) ([]domain.SceneInfo, error)
 }
 
 // Service 网关调用用例：鉴权 → Scene → 渲染 → 转发（重试/降级）→ 记录。
@@ -70,19 +71,48 @@ func (s *Service) Authenticate(ctx context.Context, rawKey string) (*domain.ApiK
 	return s.auth.Authenticate(ctx, rawKey)
 }
 
-// ListScenes 返回 Key 可调用的 sceneCode（已有生效版本且在白名单内）。
-func (s *Service) ListScenes(ctx context.Context, k *domain.ApiKey) ([]string, error) {
-	codes, err := s.lister.ListCodes(ctx, k.WorkspaceID)
+// ListScenes 返回 Key 可调用的场景信息（已有生效版本且在白名单内），含描述与变量定义。
+func (s *Service) ListScenes(ctx context.Context, k *domain.ApiKey) ([]domain.SceneInfo, error) {
+	infos, err := s.lister.ListInfos(ctx, k.WorkspaceID)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	out := make([]string, 0, len(codes))
-	for _, c := range codes {
-		if k.AllowsScene(c) {
-			out = append(out, c)
+	out := make([]domain.SceneInfo, 0, len(infos))
+	for _, in := range infos {
+		if k.AllowsScene(in.Code) {
+			out = append(out, in)
 		}
 	}
 	return out, nil
+}
+
+// sourceOf 规整调用来源：仅 playground 被识别，其余一律按 api，避免写入任意取值。
+func sourceOf(s string) string {
+	if s == domain.SourcePlayground {
+		return domain.SourcePlayground
+	}
+	return domain.SourceAPI
+}
+
+// DescribeScene 按 sceneCode 检索场景的描述与生效版本的变量定义（/v1/models/{model}）。
+// 不在白名单、不存在或没有生效版本一律按 404 处理，不泄露变量信息。
+func (s *Service) DescribeScene(ctx context.Context, k *domain.ApiKey, code string) (*domain.SceneInfo, error) {
+	notFound := apperr.NotFound("模型 " + code + " 不存在或无权调用")
+	if !k.AllowsScene(code) {
+		return nil, notFound
+	}
+	rt, err := s.scenes.Load(ctx, k.WorkspaceID, code)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, notFound
+	}
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	vars := rt.Version.Variables
+	if vars == nil {
+		vars = []domain.VariableDef{}
+	}
+	return &domain.SceneInfo{Code: rt.Scene.Code, Description: domain.SceneDisplayDesc(rt.Scene.Name, rt.Scene.Description), Variables: vars}, nil
 }
 
 // EstimateTokens 粗略估算：ASCII 约 4 字节/token，其余字符约 1 字符/token。仅用于展示。
@@ -130,7 +160,7 @@ type attemptResult struct {
 func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) {
 	start := s.now()
 	ev := &domain.CallEvent{
-		TraceID: "tr_" + mustHex(12), EntryType: in.EntryType, APIPath: in.APIPath, BizID: in.BizID, WorkspaceID: in.Key.WorkspaceID,
+		TraceID: "tr_" + mustHex(12), EntryType: in.EntryType, APIPath: in.APIPath, BizID: in.BizID, Source: sourceOf(in.Source), WorkspaceID: in.Key.WorkspaceID,
 		ApiKeyID: in.Key.ID, SceneCode: in.SceneCode, InputVars: in.Variables, Stream: in.Stream, CreatedAt: start,
 	}
 	sink.SetHeader("X-Trace-Id", ev.TraceID)
