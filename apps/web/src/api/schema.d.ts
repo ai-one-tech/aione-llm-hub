@@ -180,12 +180,7 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            /** @description 状态 */
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["http.StatusRequest"];
-                };
-            };
+            requestBody: components["requestBodies"]["http.StatusRequest"];
             responses: {
                 /** @description No Content */
                 204: {
@@ -1569,7 +1564,7 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["http.StatusRequest"];
+            requestBody: components["requestBodies"]["http.StatusRequest2"];
             responses: {
                 /** @description No Content */
                 204: {
@@ -2054,7 +2049,7 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["http.StatusRequest"];
+            requestBody: components["requestBodies"]["http.StatusRequest2"];
             responses: {
                 /** @description No Content */
                 204: {
@@ -2850,6 +2845,265 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 用户列表 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.UserDTO"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** 创建用户 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 用户 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.CreateUserRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.UserDTO"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改用户姓名 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 用户 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description 用户 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.UpdateUserRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.UserDTO"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** 删除用户 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 用户 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 重置用户密码 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 用户 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description 新密码 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.ResetPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 启用/停用用户 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 用户 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.StatusRequest"];
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/workspaces": {
         parameters: {
             query?: never;
@@ -3510,6 +3764,11 @@ export interface components {
             timeoutMs?: number;
             variableDefs?: components["schemas"]["domain.VariableDef"][];
         };
+        "http.CreateUserRequest": {
+            displayName: string;
+            password: string;
+            username: string;
+        };
         "http.CreateWorkspaceRequest": {
             code: string;
             name: string;
@@ -3883,6 +4142,9 @@ export interface components {
             name: string;
             type?: string;
         };
+        "http.ResetPasswordRequest": {
+            password: string;
+        };
         "http.ResponsesRequest": {
             /** @description 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id */
             biz_id?: string;
@@ -3995,6 +4257,9 @@ export interface components {
                 [key: string]: string;
             };
         };
+        "http.UpdateUserRequest": {
+            displayName: string;
+        };
         "http.UpdateWorkspaceRequest": {
             name: string;
         };
@@ -4014,6 +4279,16 @@ export interface components {
             label?: string;
             promptTokens?: number;
             totalTokens?: number;
+        };
+        "http.UserDTO": {
+            createdAt?: string;
+            createdBy?: string;
+            displayName?: string;
+            id?: number;
+            lastLoginAt?: string;
+            status?: string;
+            updatedAt?: string;
+            username?: string;
         };
         "http.VersionCompareResponse": {
             a?: components["schemas"]["http.SceneVersionDTO"];
@@ -4044,6 +4319,12 @@ export interface components {
                 "application/json": components["schemas"]["http.EvalTaskRequest"];
             };
         };
+        /** @description 状态 */
+        "http.StatusRequest": {
+            content: {
+                "application/json": components["schemas"]["http.StatusRequest"];
+            };
+        };
         /** @description 供应商 */
         "http.ProviderRequest": {
             content: {
@@ -4069,7 +4350,7 @@ export interface components {
             };
         };
         /** @description 状态 active/disabled */
-        "http.StatusRequest": {
+        "http.StatusRequest2": {
             content: {
                 "application/json": components["schemas"]["http.StatusRequest"];
             };

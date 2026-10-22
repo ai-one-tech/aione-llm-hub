@@ -21,7 +21,6 @@ const (
 	groupDatabase = "数据库"
 	groupLog      = "日志"
 	groupSecurity = "会话与安全"
-	groupDeploy   = "部署与账号"
 	groupEval     = "评测"
 )
 
@@ -65,13 +64,6 @@ var specs = []spec{
 		Default: constDefault("5000"), Validate: validPositiveInt},
 	{SettingDef: port.SettingDef{Key: "EVAL_MAX_CANDIDATES", Group: groupEval, Label: "单个评测任务最大候选数", Kind: "int", Mode: port.SettingRestart},
 		Default: constDefault("3"), Validate: validPositiveInt},
-
-	{SettingDef: port.SettingDef{Key: "APP_ENV", Group: groupDeploy, Label: "运行环境", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("")},
-	{SettingDef: port.SettingDef{Key: "ENV_DIR", Group: groupDeploy, Label: "配置目录", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("env")},
-	{SettingDef: port.SettingDef{Key: "CONFIRM_PROD", Group: groupDeploy, Label: "生产确认标记", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("")},
-	{SettingDef: port.SettingDef{Key: "MIGRATIONS_DIR", Group: groupDeploy, Label: "迁移脚本目录", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("migrations")},
-	{SettingDef: port.SettingDef{Key: "WEB_DIST_DIR", Group: groupDeploy, Label: "前端静态资源目录", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("")},
-	{SettingDef: port.SettingDef{Key: "ADMIN_ACCOUNTS", Group: groupDeploy, Label: "管理员账号", Kind: "string", Mode: port.SettingReadOnly, Sensitive: true}, Default: constDefault("")},
 }
 
 func findSpec(key string) (spec, bool) {

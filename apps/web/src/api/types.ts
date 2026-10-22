@@ -13,6 +13,7 @@ export type VariableDef = {
 }
 
 export type Workspace = Req<S['http.WorkspaceDTO']>
+export type AdminUser = Omit<Req<S['http.UserDTO']>, 'lastLoginAt'> & { lastLoginAt: string | null }
 export type Setting = Req<S['http.SettingDTO']>
 export type SettingsResponse = Omit<Req<S['http.SettingsResponse']>, 'items'> & { items: Setting[] }
 export type Provider = Req<S['http.ProviderDTO']>

@@ -33,7 +33,7 @@ make run-server APP_ENV=local-dev
 pnpm dev:web
 ```
 
-`local-dev` 的开发账号为 `admin / admin123`（仅本地开发，哈希见 `.env.local-dev`）。
+`local-dev` 的开发账号为 `admin / admin123`（仅本地开发；首次启动自动创建，用户存于数据库，可在「用户管理」中维护）。
 
 `APP_ENV` 必须显式指定，共五个环境：`local-dev`、`local-uat`、`local-prod`、`uat`、`prod`；进程环境变量优先于 `.env.<APP_ENV>` 文件。详见 [docs/deploy.md](docs/deploy.md)。
 

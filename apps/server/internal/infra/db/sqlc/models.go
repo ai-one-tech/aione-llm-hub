@@ -10,6 +10,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminUser struct {
+	ID           int64
+	Username     string
+	DisplayName  string
+	PasswordHash string
+	Status       string
+	LastLoginAt  pgtype.Timestamptz
+	CreatedBy    string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    pgtype.Timestamptz
+}
+
 type ApiKey struct {
 	ID             int64
 	WorkspaceID    int64

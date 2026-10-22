@@ -7,7 +7,6 @@ func baseEnv(t *testing.T) {
 	t.Setenv("ENV_DIR", t.TempDir()) // 无配置文件，仅用环境变量
 	t.Setenv("DATABASE_URL", "postgres://u:p@127.0.0.1/db")
 	t.Setenv("SESSION_SECRET", "s")
-	t.Setenv("ADMIN_ACCOUNTS", `[{"username":"a","password_hash":"h"}]`)
 }
 
 func TestLoadDefaults(t *testing.T) {

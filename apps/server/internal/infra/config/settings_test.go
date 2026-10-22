@@ -16,7 +16,6 @@ func loadWith(t *testing.T, dotenv, override string) *Config {
 	t.Setenv("ENV_DIR", dir)
 	t.Setenv("DATABASE_URL", "postgres://u:p@127.0.0.1/db")
 	t.Setenv("SESSION_SECRET", "0123456789abcdef")
-	t.Setenv("ADMIN_ACCOUNTS", `[{"username":"a","password_hash":"h"}]`)
 	if dotenv != "" {
 		must(t, os.WriteFile(filepath.Join(dir, ".env.local-dev"), []byte(dotenv), 0o600))
 	}

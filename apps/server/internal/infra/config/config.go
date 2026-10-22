@@ -2,7 +2,6 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,19 +23,12 @@ const (
 
 var validEnvs = []string{EnvLocalDev, EnvLocalUAT, EnvLocalProd, EnvUAT, EnvProd}
 
-// AdminAccount 管理端账号，密码为 argon2 / bcrypt 哈希。
-type AdminAccount struct {
-	Username     string `json:"username"`
-	PasswordHash string `json:"password_hash"`
-}
-
 type Config struct {
 	Env              string
 	HTTPAddr         string
 	DatabaseURL      string
 	DBMaxConns       int32
 	LogRetentionDays int
-	AdminAccounts    []AdminAccount
 	SessionSecret    string
 	LogLevel         string
 	SwaggerEnabled   bool
@@ -146,20 +138,12 @@ func Load() (*Config, error) {
 	if c.SwaggerEnabled, err = getBool(get, "SWAGGER_ENABLED", !c.IsProdLike()); err != nil {
 		errs = append(errs, err)
 	}
-	if raw := get("ADMIN_ACCOUNTS"); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &c.AdminAccounts); err != nil {
-			errs = append(errs, fmt.Errorf("ADMIN_ACCOUNTS 不是合法 JSON 数组: %w", err))
-		}
-	}
 
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL 必填"))
 	}
 	if c.SessionSecret == "" {
 		errs = append(errs, errors.New("SESSION_SECRET 必填"))
-	}
-	if len(c.AdminAccounts) == 0 {
-		errs = append(errs, errors.New("ADMIN_ACCOUNTS 必填且至少一个账号"))
 	}
 	if c.LogRetentionDays <= 0 {
 		errs = append(errs, errors.New("LOG_RETENTION_DAYS 必须大于 0"))
@@ -190,7 +174,6 @@ func (c *Config) LogValue() slog.Value {
 		slog.Bool("database_url_set", c.DatabaseURL != ""),
 		slog.Int("db_max_conns", int(c.DBMaxConns)),
 		slog.Int("log_retention_days", c.LogRetentionDays),
-		slog.Int("admin_accounts", len(c.AdminAccounts)),
 		slog.Bool("session_secret_set", c.SessionSecret != ""),
 		slog.String("log_level", c.LogLevel),
 		slog.Bool("swagger_enabled", c.SwaggerEnabled),

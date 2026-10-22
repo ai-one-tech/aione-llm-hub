@@ -63,20 +63,28 @@ func run() error {
 	if err := db.CheckMigrated(cfg.DatabaseURL, cfg.MigrationsDir); err != nil {
 		return err
 	}
-	accounts := make([]admin.Account, 0, len(cfg.AdminAccounts))
-	for _, a := range cfg.AdminAccounts {
-		accounts = append(accounts, admin.Account{Username: a.Username, PasswordHash: a.PasswordHash})
-	}
-	authUC, err := admin.NewAuthUsecase(accounts)
-	if err != nil {
-		return err
-	}
 
 	pool, err := db.NewPool(ctx, cfg.DatabaseURL, cfg.DBMaxConns)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
+
+	adminUserRepo := repository.NewAdminUserRepository(pool)
+	authUC := admin.NewAuthUsecase(adminUserRepo)
+	userUC := admin.NewUserUsecase(adminUserRepo)
+	// 首次启动（用户表为空）自动创建初始管理员，随机密码仅在此处输出一次
+	// local-dev 使用固定开发密码 admin123，其余环境生成随机密码
+	fixedPw := ""
+	if cfg.Env == config.EnvLocalDev {
+		fixedPw = "admin123"
+	}
+	if pw, created, err := authUC.EnsureBootstrap(ctx, fixedPw); err != nil {
+		return err
+	} else if created && fixedPw == "" {
+		slog.Warn("已创建初始管理员，请登录后立即修改密码（此密码只显示这一次）",
+			"username", admin.BootstrapUsername, "password", pw)
+	}
 
 	// 依赖装配：repository -> usecase -> http
 	workspaceRepo := repository.NewWorkspaceRepository(pool)
@@ -156,6 +164,7 @@ func run() error {
 			SwaggerEnabled: cfg.SwaggerEnabled,
 			Workspace:      workspaceUC,
 			Auth:           authUC,
+			User:           userUC,
 			Provider:       providerUC,
 			Scene:          sceneUC,
 			ApiKey:         apiKeyUC,

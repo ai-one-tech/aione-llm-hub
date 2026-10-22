@@ -2,12 +2,10 @@ package admin
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -20,7 +18,6 @@ import (
 const (
 	keyDatabaseURL   = "DATABASE_URL"
 	keySessionSecret = "SESSION_SECRET"
-	keyAdminAccounts = "ADMIN_ACCOUNTS"
 )
 
 // SettingView 对外展示的参数视图；敏感参数的 Value 已脱敏。
@@ -74,12 +71,6 @@ func display(v port.SettingValue, raw string) string {
 		return mask.DatabaseURL(raw)
 	case keySessionSecret:
 		return mask.Secret(raw)
-	case keyAdminAccounts:
-		var list []json.RawMessage
-		if json.Unmarshal([]byte(raw), &list) != nil {
-			return "0 个账号"
-		}
-		return strconv.Itoa(len(list)) + " 个账号"
 	}
 	return raw
 }

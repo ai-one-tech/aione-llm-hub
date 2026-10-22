@@ -19,15 +19,14 @@ COPY apps/server/go.mod apps/server/go.sum ./
 RUN go mod download
 COPY apps/server ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hub ./cmd/hub \
- && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate \
- && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hashpw ./cmd/hashpw
+ && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
 
 # ---- 3) 运行镜像 ----
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata \
  && addgroup -S app && adduser -S -G app app
 WORKDIR /app
-COPY --from=server /out/hub /out/migrate /out/hashpw /app/
+COPY --from=server /out/hub /out/migrate /app/
 COPY apps/server/migrations /app/migrations
 COPY apps/server/env /app/env
 # 系统设置页面会在此目录写入 settings.<APP_ENV>.json，需对运行用户可写

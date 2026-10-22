@@ -27,7 +27,6 @@ func newFake() *fakeSettings {
 	add("DB_MAX_CONNS", port.SettingRestart, false, "10")
 	add("DATABASE_URL", port.SettingRestart, true, "postgres://app:s3cret@db-prod.example.com:5432/hub")
 	add("SESSION_SECRET", port.SettingRestart, true, "abcdefghijklmnop")
-	add("ADMIN_ACCOUNTS", port.SettingReadOnly, true, `[{"username":"a"},{"username":"b"}]`)
 	add("APP_ENV", port.SettingReadOnly, false, "local-dev")
 	return f
 }
@@ -89,9 +88,6 @@ func TestListMasksSensitive(t *testing.T) {
 	if v := find(r, "SESSION_SECRET").Value; v != "ab****op" {
 		t.Fatalf("SESSION_SECRET 脱敏错误: %s", v)
 	}
-	if v := find(r, "ADMIN_ACCOUNTS").Value; v != "2 个账号" {
-		t.Fatalf("ADMIN_ACCOUNTS: %s", v)
-	}
 	for _, v := range r.Items {
 		if strings.Contains(v.Value, "s3cret") || strings.Contains(v.Value, "abcdefghijklmnop") {
 			t.Fatalf("泄露明文: %+v", v)
@@ -127,7 +123,7 @@ func TestUpdateValidationFailureSavesNothing(t *testing.T) {
 
 func TestUpdateReadOnlyAndUnknown(t *testing.T) {
 	u := NewSettingsUsecase(newFake())
-	for _, k := range []string{"ADMIN_ACCOUNTS", "APP_ENV", "NOPE"} {
+	for _, k := range []string{"APP_ENV", "NOPE"} {
 		if _, err := u.Update(context.Background(), map[string]string{k: "x"}); status(err) != 400 {
 			t.Fatalf("%s 应 400: %v", k, err)
 		}

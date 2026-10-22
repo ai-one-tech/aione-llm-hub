@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   Settings,
   Sparkles,
+  Users,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -34,6 +35,7 @@ export const sidebarData: SidebarData = {
       items: [
         { title: '工作空间管理', url: '/workspaces', icon: Building2 },
         { title: '供应商与模型', url: '/providers', icon: Cpu },
+        { title: '用户管理', url: '/users', icon: Users },
         { title: '系统设置', url: '/settings', icon: Settings },
       ],
     },

@@ -20,6 +20,7 @@ type Deps struct {
 	SwaggerEnabled bool
 	Workspace      *admin.WorkspaceUsecase
 	Auth           *admin.AuthUsecase
+	User           *admin.UserUsecase
 	Provider       *admin.ProviderUsecase
 	Scene          *admin.SceneUsecase
 	ApiKey         *admin.ApiKeyUsecase
@@ -67,6 +68,14 @@ func NewRouter(d Deps) *gin.Engine {
 	api := r.Group("/api/admin", ah.requireSession())
 	api.POST("/auth/logout", ah.logout)
 	api.GET("/auth/me", ah.me)
+
+	usrh := &userHandler{uc: d.User}
+	api.GET("/users", usrh.list)
+	api.POST("/users", usrh.create)
+	api.PUT("/users/:id", usrh.update)
+	api.PUT("/users/:id/password", usrh.resetPassword)
+	api.PUT("/users/:id/status", usrh.setStatus)
+	api.DELETE("/users/:id", usrh.remove)
 
 	wh := &workspaceHandler{uc: d.Workspace}
 	api.GET("/workspaces", wh.list)

@@ -354,6 +354,19 @@ definitions:
           $ref: '#/definitions/domain.VariableDef'
         type: array
     type: object
+  http.CreateUserRequest:
+    properties:
+      displayName:
+        type: string
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - displayName
+    - password
+    - username
+    type: object
   http.CreateWorkspaceRequest:
     properties:
       code:
@@ -1099,6 +1112,13 @@ definitions:
     - baseUrl
     - name
     type: object
+  http.ResetPasswordRequest:
+    properties:
+      password:
+        type: string
+    required:
+    - password
+    type: object
   http.ResponsesRequest:
     properties:
       biz_id:
@@ -1332,6 +1352,13 @@ definitions:
     required:
     - values
     type: object
+  http.UpdateUserRequest:
+    properties:
+      displayName:
+        type: string
+    required:
+    - displayName
+    type: object
   http.UpdateWorkspaceRequest:
     properties:
       name:
@@ -1370,6 +1397,25 @@ definitions:
         type: integer
       totalTokens:
         type: integer
+    type: object
+  http.UserDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      displayName:
+        type: string
+      id:
+        type: integer
+      lastLoginAt:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+      username:
+        type: string
     type: object
   http.VersionCompareResponse:
     properties:
@@ -3268,6 +3314,147 @@ paths:
       summary: 每日用量趋势（无数据日期补 0）
       tags:
       - admin-usage
+  /api/admin/users:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.UserDTO'
+            type: array
+      summary: 用户列表
+      tags:
+      - admin-user
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.CreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.UserDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建用户
+      tags:
+      - admin-user
+  /api/admin/users/{id}:
+    delete:
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除用户
+      tags:
+      - admin-user
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 用户
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.UpdateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.UserDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改用户姓名
+      tags:
+      - admin-user
+  /api/admin/users/{id}/password:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 新密码
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ResetPasswordRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 重置用户密码
+      tags:
+      - admin-user
+  /api/admin/users/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 启用/停用用户
+      tags:
+      - admin-user
   /api/admin/workspaces:
     get:
       produces:

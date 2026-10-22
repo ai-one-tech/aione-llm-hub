@@ -1,5 +1,6 @@
 import { http } from './http'
 import type {
+  AdminUser,
   ApiKey,
   ApiKeyDetail,
   CallLogDetail,
@@ -56,6 +57,16 @@ export const authApi = {
 export const settingsApi = {
   list: () => get<SettingsResponse>(`${A}/settings`),
   update: (values: Record<string, string>) => put<SettingsResponse>(`${A}/settings`, { values }),
+}
+
+export const userApi = {
+  list: () => get<AdminUser[]>(`${A}/users`),
+  create: (b: { username: string; displayName: string; password: string }) =>
+    post<AdminUser>(`${A}/users`, b),
+  update: (id: number, displayName: string) => put<AdminUser>(`${A}/users/${id}`, { displayName }),
+  resetPassword: (id: number, password: string) => put<void>(`${A}/users/${id}/password`, { password }),
+  setStatus: (id: number, status: string) => put<void>(`${A}/users/${id}/status`, { status }),
+  remove: (id: number) => del(`${A}/users/${id}`),
 }
 
 export const workspaceApi = {

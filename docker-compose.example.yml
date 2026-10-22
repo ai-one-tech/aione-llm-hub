@@ -11,8 +11,6 @@ services:
       APP_ENV: prod
       DATABASE_URL: ${DATABASE_URL:?请设置}
       SESSION_SECRET: ${SESSION_SECRET:?请设置}
-      # 密码哈希含 $，在 compose 中需写成 $$（或用 env_file）
-      ADMIN_ACCOUNTS: ${ADMIN_ACCOUNTS:?请设置}
       LOG_RETENTION_DAYS: "30"
     # 也可挂载 .env.<APP_ENV> 文件（环境变量优先级更高）：
     # volumes:
@@ -33,4 +31,3 @@ services:
       APP_ENV: prod
       DATABASE_URL: ${DATABASE_URL:?请设置}
       SESSION_SECRET: ${SESSION_SECRET:?请设置}
-      ADMIN_ACCOUNTS: ${ADMIN_ACCOUNTS:?请设置}

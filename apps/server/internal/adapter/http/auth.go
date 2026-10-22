@@ -54,7 +54,7 @@ func (h *authHandler) login(c *gin.Context) {
 		fail(c, apperr.BadRequest("用户名和密码必填"))
 		return
 	}
-	if err := h.uc.Login(req.Username, req.Password); err != nil {
+	if err := h.uc.Login(c.Request.Context(), req.Username, req.Password); err != nil {
 		fail(c, err)
 		return
 	}
@@ -98,6 +98,10 @@ func (h *authHandler) requireSession() gin.HandlerFunc {
 		name, err := h.signer.Verify(tok)
 		if err != nil {
 			fail(c, apperr.Unauthorized("会话无效或已过期"))
+			return
+		}
+		if err := h.uc.CheckActive(c.Request.Context(), name); err != nil {
+			fail(c, err)
 			return
 		}
 		c.Set(usernameKey, name)

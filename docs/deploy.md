@@ -23,7 +23,7 @@ docker build -t aione-llm-hub .
 - 回滚：删除 `settings.<APP_ENV>.json` 并重启即可恢复为仅由 `.env` / 环境变量决定的配置。
 
 - `APP_ENV` **必须显式指定**，取值 `local-dev` / `local-uat` / `local-prod` / `uat` / `prod`；未设置或非法时启动失败，不会回退到默认环境。
-- 仓库内各 `.env.<APP_ENV>` 文件会随镜像一起发布，**不要在其中存放真实密钥**；`uat` / `prod` 的数据库连接串、`SESSION_SECRET`、`ADMIN_ACCOUNTS` 请用环境变量或 Secret 注入覆盖。
+- 仓库内各 `.env.<APP_ENV>` 文件会随镜像一起发布，**不要在其中存放真实密钥**；`uat` / `prod` 的数据库连接串、`SESSION_SECRET` 请用环境变量或 Secret 注入覆盖。
 - 配置不支持热加载，修改后需重启服务。
 
 | 变量 | 必填 | 说明 |
@@ -31,7 +31,6 @@ docker build -t aione-llm-hub .
 | `APP_ENV` | 是 | 运行环境 |
 | `DATABASE_URL` | 是 | PostgreSQL 连接串（应用账号需是**非超级用户**，否则行级安全不生效） |
 | `SESSION_SECRET` | 是 | 会话签名密钥，建议 ≥ 32 位随机串，各环境使用不同的值 |
-| `ADMIN_ACCOUNTS` | 是 | 管理端账号 JSON 数组，密码为 bcrypt 哈希 |
 | `HTTP_ADDR` | 否 | 监听地址，默认 `:8080` |
 | `DB_MAX_CONNS` | 否 | 连接池上限，默认 10 |
 | `LOG_RETENTION_DAYS` | 否 | 调用日志保留天数，默认 30 |
@@ -42,19 +41,9 @@ docker build -t aione-llm-hub .
 | `WEB_DIST_DIR` | 否 | 前端静态资源目录，镜像内默认 `/app/web`；留空则不托管 |
 | `CONFIRM_PROD` | `local-prod` 必填 | 本机连接生产资源时需显式设为 `true` |
 
-### 生成管理员密码哈希
+### 管理端用户
 
-使用仓库自带的工具（与服务端校验使用同一个 bcrypt 实现）：
-
-```bash
-cd apps/server && go run ./cmd/hashpw      # 交互输入密码，输出哈希
-```
-
-写入 `.env` 时哈希含 `$`，整个值需用**单引号**包裹；写入 docker compose 时 `$` 要写成 `$$`：
-
-```
-ADMIN_ACCOUNTS='[{"username":"admin","password_hash":"$2a$10$..."}]'
-```
+管理端用户存放在数据库表 `admin_user` 中，不再通过配置文件提供。首次启动且表为空时，服务会自动创建管理员 `admin`，并在**启动日志中输出一次随机初始密码**（`local-dev` 固定为 `admin123`）。请登录后进入「平台管理 → 用户管理」新增用户、修改初始密码。
 
 ## 3. 数据库准备
 
@@ -62,7 +51,7 @@ ADMIN_ACCOUNTS='[{"username":"admin","password_hash":"$2a$10$..."}]'
 2. 执行迁移（首次部署与每次升级后各执行一次）：
 
 ```bash
-docker run --rm -e APP_ENV=prod -e DATABASE_URL=... -e SESSION_SECRET=x -e 'ADMIN_ACCOUNTS=[]' \
+docker run --rm -e APP_ENV=prod -e DATABASE_URL=... -e SESSION_SECRET=x \
   --entrypoint /app/migrate aione-llm-hub up
 ```
 
@@ -76,7 +65,6 @@ docker run -d --name aione-llm-hub -p 8080:8080 \
   -e APP_ENV=prod \
   -e DATABASE_URL='postgres://user:***@db-host:5432/aione_llm_hub?sslmode=disable' \
   -e SESSION_SECRET='<随机串>' \
-  -e ADMIN_ACCOUNTS='[{"username":"admin","password_hash":"$2a$10$..."}]' \
   aione-llm-hub
 ```
 
