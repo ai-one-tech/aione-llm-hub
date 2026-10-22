@@ -9,12 +9,62 @@ definitions:
       field:
         type: string
     type: object
+  domain.JudgeSpec:
+    properties:
+      model_id:
+        type: integer
+      prompt:
+        description: 占位符 {{input}} {{output}} {{expected}}
+        type: string
+      weight:
+        type: number
+    type: object
   domain.PromptMessage:
     properties:
       content:
         type: string
       role:
         type: string
+    type: object
+  domain.RuleOutcome:
+    properties:
+      passed:
+        type: boolean
+      reason:
+        type: string
+      skipped:
+        type: boolean
+      type:
+        type: string
+    type: object
+  domain.RuleSpec:
+    properties:
+      fields:
+        description: required_fields：输出 JSON 的必需顶层字段
+        items:
+          type: string
+        type: array
+      pattern:
+        description: regex
+        type: string
+      type:
+        type: string
+    type: object
+  domain.ScoreDetail:
+    properties:
+      judge_reason:
+        type: string
+      judge_score:
+        type: number
+      note:
+        description: 降级/失败说明
+        type: string
+      rule_score:
+        type: number
+      rules:
+        items:
+          $ref: '#/definitions/domain.RuleOutcome'
+        type: array
     type: object
   domain.VariableDef:
     properties:
@@ -26,6 +76,41 @@ definitions:
         type: string
       required:
         type: boolean
+    type: object
+  eval.Estimate:
+    properties:
+      baselineMax:
+        description: 基线全部重跑的上界
+        type: integer
+      baselineMin:
+        description: 可复用来源日志时的下界
+        type: integer
+      candidateCalls:
+        description: 候选回放
+        type: integer
+      concurrency:
+        description: 实际生效并发
+        type: integer
+      configs:
+        type: integer
+      items:
+        type: integer
+      judgeCalls:
+        description: LLM 评审
+        type: integer
+      totalMax:
+        type: integer
+      totalMin:
+        type: integer
+    type: object
+  eval.RowError:
+    properties:
+      field:
+        type: string
+      reason:
+        type: string
+      row:
+        type: integer
     type: object
   http.ApiKeyDTO:
     properties:
@@ -241,6 +326,30 @@ definitions:
       role:
         type: string
     type: object
+  http.ConfigOverrideDTO:
+    properties:
+      clearFallback:
+        type: boolean
+      fallbackModelId:
+        type: integer
+      modelId:
+        type: integer
+      params:
+        additionalProperties: {}
+        type: object
+      promptTemplate:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      retryTimes:
+        type: integer
+      timeoutMs:
+        type: integer
+      variableDefs:
+        items:
+          $ref: '#/definitions/domain.VariableDef'
+        type: array
+    type: object
   http.CreateWorkspaceRequest:
     properties:
       code:
@@ -257,6 +366,418 @@ definitions:
         type: string
       message:
         type: string
+    type: object
+  http.EvalCandidateDTO:
+    properties:
+      config:
+        $ref: '#/definitions/http.EvalConfigDTO'
+      id:
+        type: integer
+      kind:
+        type: string
+      name:
+        type: string
+      publishedVersionId:
+        type: integer
+      sceneVersionId:
+        type: integer
+    type: object
+  http.EvalCandidateRequest:
+    properties:
+      name:
+        type: string
+      override:
+        $ref: '#/definitions/http.ConfigOverrideDTO'
+      versionId:
+        type: integer
+    type: object
+  http.EvalComparePageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.EvalCompareRowDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.EvalCompareRowDTO:
+    properties:
+      item:
+        $ref: '#/definitions/http.EvalItemDTO'
+      results:
+        items:
+          $ref: '#/definitions/http.EvalResultDTO'
+        type: array
+    type: object
+  http.EvalConfigDTO:
+    properties:
+      fallbackModelId:
+        type: integer
+      modelId:
+        type: integer
+      params:
+        additionalProperties: {}
+        type: object
+      promptTemplate:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      retryTimes:
+        type: integer
+      timeoutMs:
+        type: integer
+      variableDefs:
+        items:
+          $ref: '#/definitions/domain.VariableDef'
+        type: array
+    type: object
+  http.EvalConfigReportDTO:
+    properties:
+      avgLatencyMs:
+        type: number
+      avgScore:
+        type: number
+      candidateId:
+        type: integer
+      completionTokens:
+        type: integer
+      diffAvgLatencyMs:
+        type: number
+      diffAvgScore:
+        type: number
+      diffFailRate:
+        type: number
+      diffPassRate:
+        type: number
+      diffTokens:
+        type: integer
+      failRate:
+        type: number
+      failed:
+        type: integer
+      formatRate:
+        type: number
+      judgeTokens:
+        type: integer
+      kind:
+        type: string
+      name:
+        type: string
+      p95LatencyMs:
+        type: number
+      passRate:
+        type: number
+      promptTokens:
+        type: integer
+      success:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.EvalDatasetDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      itemCount:
+        type: integer
+      name:
+        type: string
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      updatedAt:
+        type: string
+    type: object
+  http.EvalDatasetRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      sceneId:
+        type: integer
+    required:
+    - name
+    type: object
+  http.EvalFromLogsRequest:
+    properties:
+      apiKeyId:
+        type: integer
+      bizId:
+        type: string
+      dryRun:
+        description: 仅预览匹配数量
+        type: boolean
+      from:
+        type: string
+      limit:
+        type: integer
+      logIds:
+        items:
+          type: integer
+        type: array
+      modelId:
+        type: integer
+      status:
+        type: string
+      to:
+        type: string
+      traceId:
+        type: string
+      versionId:
+        type: integer
+    type: object
+  http.EvalFromLogsResponse:
+    properties:
+      added:
+        type: integer
+      matched:
+        type: integer
+      skipped:
+        type: integer
+      truncated:
+        type: boolean
+    type: object
+  http.EvalImportResponse:
+    properties:
+      added:
+        type: integer
+      errors:
+        items:
+          $ref: '#/definitions/eval.RowError'
+        type: array
+      skipped:
+        type: integer
+    type: object
+  http.EvalItemDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      expectedOutput: {}
+      id:
+        type: integer
+      input:
+        additionalProperties: {}
+        type: object
+      sourceLogId:
+        type: integer
+      tags:
+        items:
+          type: string
+        type: array
+      updatedAt:
+        type: string
+    type: object
+  http.EvalItemPageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.EvalItemDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.EvalItemRequest:
+    properties:
+      expectedOutput: {}
+      input:
+        additionalProperties: {}
+        type: object
+      tags:
+        items:
+          type: string
+        type: array
+    required:
+    - input
+    type: object
+  http.EvalPublishRequest:
+    properties:
+      activate:
+        type: boolean
+    type: object
+  http.EvalPublishResponse:
+    properties:
+      activated:
+        type: boolean
+      created:
+        type: boolean
+      versionId:
+        type: integer
+      versionNo:
+        type: integer
+    type: object
+  http.EvalReportDTO:
+    properties:
+      configs:
+        items:
+          $ref: '#/definitions/http.EvalConfigReportDTO'
+        type: array
+      doneCount:
+        type: integer
+      passScore:
+        type: number
+      status:
+        type: string
+      taskId:
+        type: integer
+      totalCount:
+        type: integer
+    type: object
+  http.EvalResultDTO:
+    properties:
+      autoScore:
+        type: number
+      candidateId:
+        type: integer
+      completionTokens:
+        type: integer
+      detail:
+        $ref: '#/definitions/domain.ScoreDetail'
+      errorMsg:
+        type: string
+      formatOk:
+        type: boolean
+      id:
+        type: integer
+      latencyMs:
+        type: integer
+      manualAt:
+        type: string
+      manualBy:
+        type: string
+      manualNote:
+        type: string
+      manualScore:
+        type: number
+      output:
+        type: string
+      promptTokens:
+        type: integer
+      reusedLogId:
+        type: integer
+      score:
+        type: number
+      status:
+        type: string
+    type: object
+  http.EvalScoreRequest:
+    properties:
+      note:
+        type: string
+      score:
+        type: number
+    type: object
+  http.EvalTaskConfigDTO:
+    properties:
+      concurrency:
+        type: integer
+      judge:
+        $ref: '#/definitions/domain.JudgeSpec'
+      passScore:
+        type: number
+      ruleWeight:
+        type: number
+      rules:
+        items:
+          $ref: '#/definitions/domain.RuleSpec'
+        type: array
+    type: object
+  http.EvalTaskDTO:
+    properties:
+      candidates:
+        items:
+          $ref: '#/definitions/http.EvalCandidateDTO'
+        type: array
+      config:
+        $ref: '#/definitions/http.EvalTaskConfigDTO'
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      datasetId:
+        type: integer
+      datasetName:
+        type: string
+      doneCount:
+        type: integer
+      errorMsg:
+        type: string
+      estimate:
+        $ref: '#/definitions/eval.Estimate'
+      finishedAt:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      startedAt:
+        type: string
+      status:
+        type: string
+      totalCount:
+        type: integer
+    type: object
+  http.EvalTaskPageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.EvalTaskDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.EvalTaskRequest:
+    properties:
+      baselineVersionId:
+        type: integer
+      candidates:
+        items:
+          $ref: '#/definitions/http.EvalCandidateRequest'
+        type: array
+      concurrency:
+        type: integer
+      datasetId:
+        type: integer
+      judge:
+        $ref: '#/definitions/domain.JudgeSpec'
+      name:
+        type: string
+      passScore:
+        type: number
+      ruleWeight:
+        type: number
+      rules:
+        items:
+          $ref: '#/definitions/domain.RuleSpec'
+        type: array
+    required:
+    - candidates
+    - datasetId
     type: object
   http.HealthResponse:
     properties:
@@ -989,6 +1510,655 @@ paths:
       summary: 调用日志详情
       tags:
       - admin-calllog
+  /api/admin/eval-datasets:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 按 Scene 过滤
+        in: query
+        name: sceneId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.EvalDatasetDTO'
+            type: array
+      summary: 评测集列表
+      tags:
+      - admin-eval-dataset
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalDatasetRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.EvalDatasetDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建评测集
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除评测集（逻辑删除）
+      tags:
+      - admin-eval-dataset
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalDatasetDTO'
+      summary: 评测集详情
+      tags:
+      - admin-eval-dataset
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 评测集
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalDatasetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalDatasetDTO'
+      summary: 修改评测集
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/import:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 任一行校验失败则整体不写入，返回 errors 报告
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: xlsx 文件
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalImportResponse'
+      summary: 导入评测集条目（Excel）
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/items:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20，最大 200
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalItemPageDTO'
+      summary: 评测集条目列表
+      tags:
+      - admin-eval-dataset
+    post:
+      consumes:
+      - application/json
+      description: 输入内容与已有条目相同时跳过（skipped=1）
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 条目
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalItemRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.EvalFromLogsResponse'
+      summary: 新增评测集条目
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/items/{itemId}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 条目 ID
+        in: path
+        name: itemId
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除评测集条目
+      tags:
+      - admin-eval-dataset
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 条目 ID
+        in: path
+        name: itemId
+        required: true
+        type: integer
+      - description: 条目
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalItemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalItemDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改评测集条目
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/items/from-logs:
+    post:
+      consumes:
+      - application/json
+      description: dryRun=true 仅返回匹配数量；logIds 非空时按指定日志加入（日志详情页一键加入）；否则按筛选条件取最新的 limit
+        条
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 筛选条件
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalFromLogsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalFromLogsResponse'
+      summary: 从调用日志创建评测集条目
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/template:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      summary: 下载评测集 Excel 导入模板
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-tasks:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 按评测集过滤
+        in: query
+        name: datasetId
+        type: integer
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalTaskPageDTO'
+      summary: 评测任务列表
+      tags:
+      - admin-eval-task
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.EvalTaskDTO'
+      summary: 创建评测任务（待执行）
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除评测任务（物理删除回放结果）
+      tags:
+      - admin-eval-task
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalTaskDTO'
+      summary: 评测任务详情（含候选与进度）
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/cancel:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalTaskDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 取消评测任务
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/candidates/{candidateId}/publish:
+    post:
+      consumes:
+      - application/json
+      description: 仅已完成的任务可发布；候选本身是已有版本时不重复创建，仅可设为生效
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 候选 ID
+        in: path
+        name: candidateId
+        required: true
+        type: integer
+      - description: 是否设为生效
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/http.EvalPublishRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalPublishResponse'
+      summary: 发布候选为 Scene 新版本
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/report:
+    get:
+      description: 失败条目计入失败率，不计入质量分均值与延迟；通过率分母为该配置全部条目；质量分以人工分优先
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalReportDTO'
+      summary: 评测对比报告
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/results:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: worse_than_baseline / failed / reviewed
+        in: query
+        name: filter
+        type: string
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalComparePageDTO'
+      summary: 逐条样本对比
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/results/{resultId}/score:
+    put:
+      consumes:
+      - application/json
+      description: score 为空表示撤销人工分，有效分回落到自动分；任务运行中也可评
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 结果 ID
+        in: path
+        name: resultId
+        required: true
+        type: integer
+      - description: 评分
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalScoreRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalResultDTO'
+      summary: 人工评分（覆盖自动分）
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/start:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalTaskDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 启动评测任务
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/estimate:
+    post:
+      consumes:
+      - application/json
+      description: 按与创建相同的规则校验并返回预估，不创建任务
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/eval.Estimate'
+      summary: 预估评测调用量
+      tags:
+      - admin-eval-task
   /api/admin/models:
     get:
       parameters:

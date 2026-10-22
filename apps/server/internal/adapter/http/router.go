@@ -10,6 +10,7 @@ import (
 
 	"aione-llm-hub/server/internal/pkg/session"
 	"aione-llm-hub/server/internal/usecase/admin"
+	"aione-llm-hub/server/internal/usecase/eval"
 	"aione-llm-hub/server/internal/usecase/gateway"
 )
 
@@ -26,6 +27,9 @@ type Deps struct {
 	Usage          *admin.UsageUsecase
 	Gateway        *gateway.Service
 	Settings       *admin.SettingsUsecase
+	EvalDataset    *eval.DatasetUsecase
+	EvalTask       *eval.TaskUsecase
+	EvalReport     *eval.ReportUsecase
 	MaxBodyBytes   func() int64 // 运行期可调
 	WebDistDir     string       // 前端构建产物目录，为空则不托管
 	SessionSecret  string
@@ -120,6 +124,33 @@ func NewRouter(d Deps) *gin.Engine {
 	wsAPI.POST("/scenes/:id/versions/:vid/activate", sh.activate)
 	wsAPI.POST("/scenes/:id/versions/:vid/archive", sh.archive)
 	wsAPI.GET("/scenes/:id/activations", sh.listActivations)
+
+	edh := &evalDatasetHandler{uc: d.EvalDataset}
+	wsAPI.GET("/eval-datasets", edh.list)
+	wsAPI.POST("/eval-datasets", edh.create)
+	wsAPI.GET("/eval-datasets/:id", edh.get)
+	wsAPI.PUT("/eval-datasets/:id", edh.update)
+	wsAPI.DELETE("/eval-datasets/:id", edh.remove)
+	wsAPI.GET("/eval-datasets/:id/items", edh.listItems)
+	wsAPI.POST("/eval-datasets/:id/items", edh.addItem)
+	wsAPI.POST("/eval-datasets/:id/items/from-logs", edh.fromLogs)
+	wsAPI.PUT("/eval-datasets/:id/items/:itemId", edh.updateItem)
+	wsAPI.DELETE("/eval-datasets/:id/items/:itemId", edh.removeItem)
+	wsAPI.GET("/eval-datasets/:id/template", edh.template)
+	wsAPI.POST("/eval-datasets/:id/import", edh.importExcel)
+
+	eth := &evalTaskHandler{tasks: d.EvalTask, report: d.EvalReport}
+	wsAPI.POST("/eval-tasks/estimate", eth.estimate)
+	wsAPI.GET("/eval-tasks", eth.list)
+	wsAPI.POST("/eval-tasks", eth.create)
+	wsAPI.GET("/eval-tasks/:id", eth.get)
+	wsAPI.DELETE("/eval-tasks/:id", eth.remove)
+	wsAPI.POST("/eval-tasks/:id/start", eth.start)
+	wsAPI.POST("/eval-tasks/:id/cancel", eth.cancel)
+	wsAPI.GET("/eval-tasks/:id/report", eth.getReport)
+	wsAPI.GET("/eval-tasks/:id/results", eth.results)
+	wsAPI.PUT("/eval-tasks/:id/results/:resultId/score", eth.score)
+	wsAPI.POST("/eval-tasks/:id/candidates/:candidateId/publish", eth.publish)
 
 	serveWeb(r, d.WebDistDir)
 

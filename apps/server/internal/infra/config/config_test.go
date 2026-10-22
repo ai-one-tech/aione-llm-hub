@@ -32,3 +32,18 @@ func TestLoadInvalid(t *testing.T) {
 		t.Fatal("期望 0 报错")
 	}
 }
+
+func TestLoadEvalLimits(t *testing.T) {
+	baseEnv(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.EvalMaxItems != 500 || c.EvalMaxConcurrency != 8 || c.EvalMaxCalls != 5000 || c.EvalMaxCandidates != 3 {
+		t.Fatalf("评测默认值不符: %+v", c)
+	}
+	t.Setenv("EVAL_MAX_CONCURRENCY", "0")
+	if _, err := Load(); err == nil {
+		t.Fatal("期望 0 报错")
+	}
+}

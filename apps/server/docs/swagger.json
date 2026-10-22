@@ -444,6 +444,983 @@
                 }
             }
         },
+        "/api/admin/eval-datasets": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "评测集列表",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "按 Scene 过滤",
+                        "name": "sceneId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/http.EvalDatasetDTO"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "创建评测集",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "评测集",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalDatasetRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalDatasetDTO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-datasets/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "评测集详情",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalDatasetDTO"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "修改评测集",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "评测集",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalDatasetRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalDatasetDTO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "删除评测集（逻辑删除）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-datasets/{id}/import": {
+            "post": {
+                "description": "任一行校验失败则整体不写入，返回 errors 报告",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "导入评测集条目（Excel）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "xlsx 文件",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalImportResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-datasets/{id}/items": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "评测集条目列表",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，默认 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，默认 20，最大 200",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalItemPageDTO"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "输入内容与已有条目相同时跳过（skipped=1）",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "新增评测集条目",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "条目",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalItemRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalFromLogsResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-datasets/{id}/items/from-logs": {
+            "post": {
+                "description": "dryRun=true 仅返回匹配数量；logIds 非空时按指定日志加入（日志详情页一键加入）；否则按筛选条件取最新的 limit 条",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "从调用日志创建评测集条目",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "筛选条件",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalFromLogsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalFromLogsResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-datasets/{id}/items/{itemId}": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "修改评测集条目",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "条目 ID",
+                        "name": "itemId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "条目",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalItemRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalItemDTO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "删除评测集条目",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "条目 ID",
+                        "name": "itemId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-datasets/{id}/template": {
+            "get": {
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "admin-eval-dataset"
+                ],
+                "summary": "下载评测集 Excel 导入模板",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "评测集 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "评测任务列表",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "按评测集过滤",
+                        "name": "datasetId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，默认 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，默认 20",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalTaskPageDTO"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "创建评测任务（待执行）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "任务配置",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalTaskRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalTaskDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks/estimate": {
+            "post": {
+                "description": "按与创建相同的规则校验并返回预估，不创建任务",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "预估评测调用量",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "任务配置",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalTaskRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/eval.Estimate"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "评测任务详情（含候选与进度）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalTaskDTO"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "删除评测任务（物理删除回放结果）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks/{id}/cancel": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "取消评测任务",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalTaskDTO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks/{id}/candidates/{candidateId}/publish": {
+            "post": {
+                "description": "仅已完成的任务可发布；候选本身是已有版本时不重复创建，仅可设为生效",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "发布候选为 Scene 新版本",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "候选 ID",
+                        "name": "candidateId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "是否设为生效",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalPublishRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalPublishResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks/{id}/report": {
+            "get": {
+                "description": "失败条目计入失败率，不计入质量分均值与延迟；通过率分母为该配置全部条目；质量分以人工分优先",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "评测对比报告",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalReportDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks/{id}/results": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "逐条样本对比",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "worse_than_baseline / failed / reviewed",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，默认 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，默认 20",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalComparePageDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks/{id}/results/{resultId}/score": {
+            "put": {
+                "description": "score 为空表示撤销人工分，有效分回落到自动分；任务运行中也可评",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "人工评分（覆盖自动分）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "结果 ID",
+                        "name": "resultId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "评分",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalScoreRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalResultDTO"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/eval-tasks/{id}/start": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-eval-task"
+                ],
+                "summary": "启动评测任务",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "任务 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.EvalTaskDTO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/models": {
             "get": {
                 "produces": [
@@ -2015,6 +2992,21 @@
                 }
             }
         },
+        "domain.JudgeSpec": {
+            "type": "object",
+            "properties": {
+                "model_id": {
+                    "type": "integer"
+                },
+                "prompt": {
+                    "description": "占位符 {{input}} {{output}} {{expected}}",
+                    "type": "string"
+                },
+                "weight": {
+                    "type": "number"
+                }
+            }
+        },
         "domain.PromptMessage": {
             "type": "object",
             "properties": {
@@ -2023,6 +3015,66 @@
                 },
                 "role": {
                     "type": "string"
+                }
+            }
+        },
+        "domain.RuleOutcome": {
+            "type": "object",
+            "properties": {
+                "passed": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "skipped": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.RuleSpec": {
+            "type": "object",
+            "properties": {
+                "fields": {
+                    "description": "required_fields：输出 JSON 的必需顶层字段",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "pattern": {
+                    "description": "regex",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.ScoreDetail": {
+            "type": "object",
+            "properties": {
+                "judge_reason": {
+                    "type": "string"
+                },
+                "judge_score": {
+                    "type": "number"
+                },
+                "note": {
+                    "description": "降级/失败说明",
+                    "type": "string"
+                },
+                "rule_score": {
+                    "type": "number"
+                },
+                "rules": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RuleOutcome"
+                    }
                 }
             }
         },
@@ -2040,6 +3092,57 @@
                 },
                 "required": {
                     "type": "boolean"
+                }
+            }
+        },
+        "eval.Estimate": {
+            "type": "object",
+            "properties": {
+                "baselineMax": {
+                    "description": "基线全部重跑的上界",
+                    "type": "integer"
+                },
+                "baselineMin": {
+                    "description": "可复用来源日志时的下界",
+                    "type": "integer"
+                },
+                "candidateCalls": {
+                    "description": "候选回放",
+                    "type": "integer"
+                },
+                "concurrency": {
+                    "description": "实际生效并发",
+                    "type": "integer"
+                },
+                "configs": {
+                    "type": "integer"
+                },
+                "items": {
+                    "type": "integer"
+                },
+                "judgeCalls": {
+                    "description": "LLM 评审",
+                    "type": "integer"
+                },
+                "totalMax": {
+                    "type": "integer"
+                },
+                "totalMin": {
+                    "type": "integer"
+                }
+            }
+        },
+        "eval.RowError": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "row": {
+                    "type": "integer"
                 }
             }
         },
@@ -2366,6 +3469,42 @@
                 }
             }
         },
+        "http.ConfigOverrideDTO": {
+            "type": "object",
+            "properties": {
+                "clearFallback": {
+                    "type": "boolean"
+                },
+                "fallbackModelId": {
+                    "type": "integer"
+                },
+                "modelId": {
+                    "type": "integer"
+                },
+                "params": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "promptTemplate": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.PromptMessage"
+                    }
+                },
+                "retryTimes": {
+                    "type": "integer"
+                },
+                "timeoutMs": {
+                    "type": "integer"
+                },
+                "variableDefs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.VariableDef"
+                    }
+                }
+            }
+        },
         "http.CreateWorkspaceRequest": {
             "type": "object",
             "required": [
@@ -2389,6 +3528,632 @@
                 },
                 "message": {
                     "type": "string"
+                }
+            }
+        },
+        "http.EvalCandidateDTO": {
+            "type": "object",
+            "properties": {
+                "config": {
+                    "$ref": "#/definitions/http.EvalConfigDTO"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "publishedVersionId": {
+                    "type": "integer"
+                },
+                "sceneVersionId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalCandidateRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "override": {
+                    "$ref": "#/definitions/http.ConfigOverrideDTO"
+                },
+                "versionId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalComparePageDTO": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.EvalCompareRowDTO"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalCompareRowDTO": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/http.EvalItemDTO"
+                },
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.EvalResultDTO"
+                    }
+                }
+            }
+        },
+        "http.EvalConfigDTO": {
+            "type": "object",
+            "properties": {
+                "fallbackModelId": {
+                    "type": "integer"
+                },
+                "modelId": {
+                    "type": "integer"
+                },
+                "params": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "promptTemplate": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.PromptMessage"
+                    }
+                },
+                "retryTimes": {
+                    "type": "integer"
+                },
+                "timeoutMs": {
+                    "type": "integer"
+                },
+                "variableDefs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.VariableDef"
+                    }
+                }
+            }
+        },
+        "http.EvalConfigReportDTO": {
+            "type": "object",
+            "properties": {
+                "avgLatencyMs": {
+                    "type": "number"
+                },
+                "avgScore": {
+                    "type": "number"
+                },
+                "candidateId": {
+                    "type": "integer"
+                },
+                "completionTokens": {
+                    "type": "integer"
+                },
+                "diffAvgLatencyMs": {
+                    "type": "number"
+                },
+                "diffAvgScore": {
+                    "type": "number"
+                },
+                "diffFailRate": {
+                    "type": "number"
+                },
+                "diffPassRate": {
+                    "type": "number"
+                },
+                "diffTokens": {
+                    "type": "integer"
+                },
+                "failRate": {
+                    "type": "number"
+                },
+                "failed": {
+                    "type": "integer"
+                },
+                "formatRate": {
+                    "type": "number"
+                },
+                "judgeTokens": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "p95LatencyMs": {
+                    "type": "number"
+                },
+                "passRate": {
+                    "type": "number"
+                },
+                "promptTokens": {
+                    "type": "integer"
+                },
+                "success": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalDatasetDTO": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "itemCount": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sceneCode": {
+                    "type": "string"
+                },
+                "sceneId": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.EvalDatasetRequest": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sceneId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalFromLogsRequest": {
+            "type": "object",
+            "properties": {
+                "apiKeyId": {
+                    "type": "integer"
+                },
+                "bizId": {
+                    "type": "string"
+                },
+                "dryRun": {
+                    "description": "仅预览匹配数量",
+                    "type": "boolean"
+                },
+                "from": {
+                    "type": "string"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "logIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "modelId": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "traceId": {
+                    "type": "string"
+                },
+                "versionId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalFromLogsResponse": {
+            "type": "object",
+            "properties": {
+                "added": {
+                    "type": "integer"
+                },
+                "matched": {
+                    "type": "integer"
+                },
+                "skipped": {
+                    "type": "integer"
+                },
+                "truncated": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "http.EvalImportResponse": {
+            "type": "object",
+            "properties": {
+                "added": {
+                    "type": "integer"
+                },
+                "errors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/eval.RowError"
+                    }
+                },
+                "skipped": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalItemDTO": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "string"
+                },
+                "expectedOutput": {},
+                "id": {
+                    "type": "integer"
+                },
+                "input": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "sourceLogId": {
+                    "type": "integer"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.EvalItemPageDTO": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.EvalItemDTO"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalItemRequest": {
+            "type": "object",
+            "required": [
+                "input"
+            ],
+            "properties": {
+                "expectedOutput": {},
+                "input": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "http.EvalPublishRequest": {
+            "type": "object",
+            "properties": {
+                "activate": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "http.EvalPublishResponse": {
+            "type": "object",
+            "properties": {
+                "activated": {
+                    "type": "boolean"
+                },
+                "created": {
+                    "type": "boolean"
+                },
+                "versionId": {
+                    "type": "integer"
+                },
+                "versionNo": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalReportDTO": {
+            "type": "object",
+            "properties": {
+                "configs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.EvalConfigReportDTO"
+                    }
+                },
+                "doneCount": {
+                    "type": "integer"
+                },
+                "passScore": {
+                    "type": "number"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "taskId": {
+                    "type": "integer"
+                },
+                "totalCount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalResultDTO": {
+            "type": "object",
+            "properties": {
+                "autoScore": {
+                    "type": "number"
+                },
+                "candidateId": {
+                    "type": "integer"
+                },
+                "completionTokens": {
+                    "type": "integer"
+                },
+                "detail": {
+                    "$ref": "#/definitions/domain.ScoreDetail"
+                },
+                "errorMsg": {
+                    "type": "string"
+                },
+                "formatOk": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "latencyMs": {
+                    "type": "integer"
+                },
+                "manualAt": {
+                    "type": "string"
+                },
+                "manualBy": {
+                    "type": "string"
+                },
+                "manualNote": {
+                    "type": "string"
+                },
+                "manualScore": {
+                    "type": "number"
+                },
+                "output": {
+                    "type": "string"
+                },
+                "promptTokens": {
+                    "type": "integer"
+                },
+                "reusedLogId": {
+                    "type": "integer"
+                },
+                "score": {
+                    "type": "number"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.EvalScoreRequest": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string"
+                },
+                "score": {
+                    "type": "number"
+                }
+            }
+        },
+        "http.EvalTaskConfigDTO": {
+            "type": "object",
+            "properties": {
+                "concurrency": {
+                    "type": "integer"
+                },
+                "judge": {
+                    "$ref": "#/definitions/domain.JudgeSpec"
+                },
+                "passScore": {
+                    "type": "number"
+                },
+                "ruleWeight": {
+                    "type": "number"
+                },
+                "rules": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RuleSpec"
+                    }
+                }
+            }
+        },
+        "http.EvalTaskDTO": {
+            "type": "object",
+            "properties": {
+                "candidates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.EvalCandidateDTO"
+                    }
+                },
+                "config": {
+                    "$ref": "#/definitions/http.EvalTaskConfigDTO"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "string"
+                },
+                "datasetId": {
+                    "type": "integer"
+                },
+                "datasetName": {
+                    "type": "string"
+                },
+                "doneCount": {
+                    "type": "integer"
+                },
+                "errorMsg": {
+                    "type": "string"
+                },
+                "estimate": {
+                    "$ref": "#/definitions/eval.Estimate"
+                },
+                "finishedAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sceneCode": {
+                    "type": "string"
+                },
+                "sceneId": {
+                    "type": "integer"
+                },
+                "startedAt": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "totalCount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalTaskPageDTO": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.EvalTaskDTO"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.EvalTaskRequest": {
+            "type": "object",
+            "required": [
+                "candidates",
+                "datasetId"
+            ],
+            "properties": {
+                "baselineVersionId": {
+                    "type": "integer"
+                },
+                "candidates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.EvalCandidateRequest"
+                    }
+                },
+                "concurrency": {
+                    "type": "integer"
+                },
+                "datasetId": {
+                    "type": "integer"
+                },
+                "judge": {
+                    "$ref": "#/definitions/domain.JudgeSpec"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "passScore": {
+                    "type": "number"
+                },
+                "ruleWeight": {
+                    "type": "number"
+                },
+                "rules": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.RuleSpec"
+                    }
                 }
             }
         },

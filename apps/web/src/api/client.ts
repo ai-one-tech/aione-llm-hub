@@ -5,6 +5,20 @@ import type {
   CallLogDetail,
   CallLogPage,
   CallLogQuery,
+  EvalComparePage,
+  EvalDataset,
+  EvalEstimate,
+  EvalFromLogsInput,
+  EvalFromLogsResult,
+  EvalImportResult,
+  EvalItem,
+  EvalItemPage,
+  EvalPublishResult,
+  EvalReport,
+  EvalResult,
+  EvalTask,
+  EvalTaskInput,
+  EvalTaskPage,
   Model,
   Provider,
   Scene,
@@ -106,4 +120,44 @@ export const usageApi = {
   trend: (p: { from?: string; to?: string; sceneId?: number }) => get<UsagePoint[]>(`${A}/usage/trend`, p),
   rank: (p: { by: string; from?: string; to?: string; limit?: number }) =>
     get<UsageRank[]>(`${A}/usage/rank`, p),
+}
+
+export const evalDatasetApi = {
+  list: (sceneId?: number) => get<EvalDataset[]>(`${A}/eval-datasets`, { sceneId }),
+  get: (id: number) => get<EvalDataset>(`${A}/eval-datasets/${id}`),
+  create: (b: { sceneId: number; name: string; description?: string }) => post<EvalDataset>(`${A}/eval-datasets`, b),
+  update: (id: number, b: { name: string; description?: string }) => put<EvalDataset>(`${A}/eval-datasets/${id}`, b),
+  remove: (id: number) => del(`${A}/eval-datasets/${id}`),
+  items: (id: number, page: number, pageSize: number) =>
+    get<EvalItemPage>(`${A}/eval-datasets/${id}/items`, { page, pageSize }),
+  addItem: (id: number, b: { input: Record<string, unknown>; expectedOutput?: unknown; tags?: string[] }) =>
+    post<EvalFromLogsResult>(`${A}/eval-datasets/${id}/items`, b),
+  updateItem: (id: number, itemId: number, b: { input: Record<string, unknown>; expectedOutput?: unknown; tags?: string[] }) =>
+    put<EvalItem>(`${A}/eval-datasets/${id}/items/${itemId}`, b),
+  removeItem: (id: number, itemId: number) => del(`${A}/eval-datasets/${id}/items/${itemId}`),
+  fromLogs: (id: number, b: EvalFromLogsInput) => post<EvalFromLogsResult>(`${A}/eval-datasets/${id}/items/from-logs`, b),
+  template: async (id: number) =>
+    (await http.get<Blob>(`${A}/eval-datasets/${id}/template`, { responseType: 'blob' })).data,
+  importExcel: async (id: number, file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return (await http.post<EvalImportResult>(`${A}/eval-datasets/${id}/import`, fd)).data
+  },
+}
+
+export const evalTaskApi = {
+  list: (p: { datasetId?: number; page?: number; pageSize?: number }) => get<EvalTaskPage>(`${A}/eval-tasks`, p),
+  get: (id: number) => get<EvalTask>(`${A}/eval-tasks/${id}`),
+  estimate: (b: EvalTaskInput) => post<EvalEstimate>(`${A}/eval-tasks/estimate`, b),
+  create: (b: EvalTaskInput) => post<EvalTask>(`${A}/eval-tasks`, b),
+  start: (id: number) => post<EvalTask>(`${A}/eval-tasks/${id}/start`),
+  cancel: (id: number) => post<EvalTask>(`${A}/eval-tasks/${id}/cancel`),
+  remove: (id: number) => del(`${A}/eval-tasks/${id}`),
+  report: (id: number) => get<EvalReport>(`${A}/eval-tasks/${id}/report`),
+  results: (id: number, p: { filter?: string; page?: number; pageSize?: number }) =>
+    get<EvalComparePage>(`${A}/eval-tasks/${id}/results`, p),
+  score: (id: number, resultId: number, b: { score: number | null; note?: string }) =>
+    put<EvalResult>(`${A}/eval-tasks/${id}/results/${resultId}/score`, b),
+  publish: (id: number, candidateId: number, activate: boolean) =>
+    post<EvalPublishResult>(`${A}/eval-tasks/${id}/candidates/${candidateId}/publish`, { activate }),
 }

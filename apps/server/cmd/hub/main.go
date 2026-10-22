@@ -34,6 +34,7 @@ import (
 	"aione-llm-hub/server/internal/infra/runtimecfg"
 	"aione-llm-hub/server/internal/infra/worker"
 	"aione-llm-hub/server/internal/usecase/admin"
+	"aione-llm-hub/server/internal/usecase/eval"
 	"aione-llm-hub/server/internal/usecase/gateway"
 )
 
@@ -131,6 +132,22 @@ func run() error {
 		gateway.NewAuthenticator(apiKeyCache, lastUsed), sceneCache, sceneRepo,
 		provider.NewFactory(), callLogWorker)
 
+	// 评测：独立执行器，不经网关、不写调用日志与用量
+	evalLimits := eval.Limits{
+		MaxItems: cfg.EvalMaxItems, MaxConcurrency: cfg.EvalMaxConcurrency,
+		MaxCalls: cfg.EvalMaxCalls, MaxCandidates: cfg.EvalMaxCandidates,
+	}
+	evalDatasetRepo := repository.NewEvalDatasetRepository(pool)
+	evalTaskRepo := repository.NewEvalTaskRepository(pool)
+	evalResultRepo := repository.NewEvalResultRepository(pool)
+	evalLogs := repository.NewEvalLogSource(pool)
+	evalDatasetUC := eval.NewDatasetUsecase(evalDatasetRepo, sceneRepo, evalLogs, cfg.EvalMaxItems)
+	evalTaskUC := eval.NewTaskUsecase(evalTaskRepo, evalDatasetRepo, sceneRepo, evalLimits)
+	evalReportUC := eval.NewReportUsecase(evalTaskRepo, evalDatasetRepo, evalResultRepo, admin.NewSceneVersionPublisher(sceneUC))
+	evalInvoker := eval.NewModelInvoker(repository.NewModelRepository(pool), repository.NewProviderRepository(pool), provider.NewFactory())
+	evalRunner := eval.NewRunner(evalTaskRepo, evalDatasetRepo, evalResultRepo, repository.NewEvalLeaseRepository(pool), evalLogs, evalInvoker, evalLimits)
+	runWorker(worker.NewEvalScheduler(repository.NewEvalLeaseRepository(pool), evalRunner).Run)
+
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: apihttp.NewRouter(apihttp.Deps{
@@ -144,6 +161,9 @@ func run() error {
 			CallLog:        callLogUC,
 			Usage:          usageUC,
 			Settings:       settingsUC,
+			EvalDataset:    evalDatasetUC,
+			EvalTask:       evalTaskUC,
+			EvalReport:     evalReportUC,
 			Gateway:        gatewaySvc,
 			MaxBodyBytes:   rt.MaxBodyBytes,
 			WebDistDir:     cfg.WebDistDir,

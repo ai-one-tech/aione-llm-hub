@@ -70,3 +70,159 @@ export type CallLogQuery = {
   page?: number
   pageSize?: number
 }
+
+// ---------- 评测（二期） ----------
+
+export type EvalDataset = {
+  id: number
+  sceneId: number
+  sceneCode: string
+  name: string
+  description: string
+  itemCount: number
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+}
+export type EvalItem = {
+  id: number
+  input: Record<string, unknown>
+  expectedOutput: unknown
+  tags: string[]
+  sourceLogId: number | null
+  createdBy: string
+  createdAt: string
+}
+export type EvalItemPage = { total: number; page: number; pageSize: number; items: EvalItem[] }
+export type EvalFromLogsInput = {
+  dryRun?: boolean
+  logIds?: number[]
+  from?: string
+  to?: string
+  versionId?: number
+  modelId?: number
+  status?: string
+  apiKeyId?: number
+  traceId?: string
+  bizId?: string
+  limit?: number
+}
+export type EvalFromLogsResult = { matched: number; added: number; skipped: number; truncated: boolean }
+export type EvalImportError = { row: number; field?: string; reason: string }
+export type EvalImportResult = { added: number; skipped: number; errors: EvalImportError[] }
+
+export type EvalRule = { type: string; fields?: string[]; pattern?: string }
+export type EvalJudge = { model_id: number; prompt: string; weight: number }
+export type EvalConfigOverride = {
+  promptTemplate?: PromptMessage[]
+  variableDefs?: VariableDef[]
+  params?: Record<string, unknown>
+  modelId?: number
+  fallbackModelId?: number
+  clearFallback?: boolean
+  timeoutMs?: number
+  retryTimes?: number
+}
+export type EvalCandidateInput = { name?: string; versionId?: number; override?: EvalConfigOverride }
+export type EvalTaskInput = {
+  name: string
+  datasetId: number
+  baselineVersionId?: number
+  candidates: EvalCandidateInput[]
+  concurrency?: number
+  passScore?: number
+  rules?: EvalRule[]
+  ruleWeight?: number
+  judge?: EvalJudge
+}
+export type EvalEstimate = {
+  items: number
+  configs: number
+  baselineMax: number
+  baselineMin: number
+  candidateCalls: number
+  judgeCalls: number
+  totalMax: number
+  totalMin: number
+  concurrency: number
+}
+export type EvalCandidate = {
+  id: number
+  kind: 'baseline' | 'candidate'
+  name: string
+  sceneVersionId: number | null
+  publishedVersionId: number | null
+}
+export type EvalTaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
+export type EvalTask = {
+  id: number
+  name: string
+  datasetId: number
+  datasetName?: string
+  sceneId: number
+  sceneCode?: string
+  status: EvalTaskStatus
+  totalCount: number
+  doneCount: number
+  errorMsg: string
+  config: { concurrency: number; passScore: number; rules: EvalRule[] | null; ruleWeight: number; judge: EvalJudge | null }
+  startedAt: string | null
+  finishedAt: string | null
+  createdBy: string
+  createdAt: string
+  candidates?: EvalCandidate[]
+  estimate?: EvalEstimate
+}
+export type EvalTaskPage = { total: number; page: number; pageSize: number; items: EvalTask[] }
+export type EvalConfigReport = {
+  candidateId: number
+  kind: 'baseline' | 'candidate'
+  name: string
+  total: number
+  success: number
+  failed: number
+  avgScore: number | null
+  passRate: number | null
+  formatRate: number | null
+  failRate: number | null
+  avgLatencyMs: number
+  p95LatencyMs: number
+  promptTokens: number
+  completionTokens: number
+  judgeTokens: number
+  diffAvgScore: number | null
+  diffPassRate: number | null
+  diffFailRate: number | null
+  diffAvgLatencyMs: number | null
+  diffTokens: number | null
+}
+export type EvalReport = {
+  taskId: number
+  status: EvalTaskStatus
+  totalCount: number
+  doneCount: number
+  passScore: number
+  configs: EvalConfigReport[]
+}
+export type EvalResult = {
+  id: number
+  candidateId: number
+  output: string
+  score: number | null
+  autoScore: number | null
+  manualScore: number | null
+  manualBy: string
+  manualAt: string | null
+  manualNote: string
+  detail: { note?: string; judge_reason?: string; rules?: { type: string; passed: boolean; skipped?: boolean; reason?: string }[] }
+  formatOk: boolean | null
+  reusedLogId: number | null
+  promptTokens: number
+  completionTokens: number
+  latencyMs: number
+  status: string
+  errorMsg: string
+}
+export type EvalCompareRow = { item: EvalItem; results: EvalResult[] }
+export type EvalComparePage = { total: number; page: number; pageSize: number; items: EvalCompareRow[] }
+export type EvalPublishResult = { versionId: number; versionNo: number; created: boolean; activated: boolean }

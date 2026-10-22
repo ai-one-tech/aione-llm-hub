@@ -19,6 +19,11 @@ import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedApiKeysIndexRouteImport } from './routes/_authenticated/api-keys/index'
 import { Route as AuthenticatedCallLogsIndexRouteImport } from './routes/_authenticated/call-logs/index'
+import { Route as AuthenticatedEvalDatasetsIndexRouteImport } from './routes/_authenticated/eval-datasets/index'
+import { Route as AuthenticatedEvalDatasetsDatasetIdRouteImport } from './routes/_authenticated/eval-datasets/$datasetId'
+import { Route as AuthenticatedEvalTasksIndexRouteImport } from './routes/_authenticated/eval-tasks/index'
+import { Route as AuthenticatedEvalTasksTaskIdRouteImport } from './routes/_authenticated/eval-tasks/$taskId'
+import { Route as AuthenticatedEvalTasksNewRouteImport } from './routes/_authenticated/eval-tasks/new'
 import { Route as AuthenticatedProvidersIndexRouteImport } from './routes/_authenticated/providers/index'
 import { Route as AuthenticatedScenesIndexRouteImport } from './routes/_authenticated/scenes/index'
 import { Route as AuthenticatedScenesSceneIdRouteImport } from './routes/_authenticated/scenes/$sceneId'
@@ -76,6 +81,36 @@ const AuthenticatedCallLogsIndexRoute =
     path: '/call-logs/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedEvalDatasetsIndexRoute =
+  AuthenticatedEvalDatasetsIndexRouteImport.update({
+    id: '/eval-datasets/',
+    path: '/eval-datasets/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedEvalDatasetsDatasetIdRoute =
+  AuthenticatedEvalDatasetsDatasetIdRouteImport.update({
+    id: '/eval-datasets/$datasetId',
+    path: '/eval-datasets/$datasetId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedEvalTasksIndexRoute =
+  AuthenticatedEvalTasksIndexRouteImport.update({
+    id: '/eval-tasks/',
+    path: '/eval-tasks/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedEvalTasksTaskIdRoute =
+  AuthenticatedEvalTasksTaskIdRouteImport.update({
+    id: '/eval-tasks/$taskId',
+    path: '/eval-tasks/$taskId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedEvalTasksNewRoute =
+  AuthenticatedEvalTasksNewRouteImport.update({
+    id: '/eval-tasks/new',
+    path: '/eval-tasks/new',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedProvidersIndexRoute =
   AuthenticatedProvidersIndexRouteImport.update({
     id: '/providers/',
@@ -115,9 +150,14 @@ export interface FileRoutesByFullPath {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/eval-datasets/$datasetId': typeof AuthenticatedEvalDatasetsDatasetIdRoute
+  '/eval-tasks/$taskId': typeof AuthenticatedEvalTasksTaskIdRoute
+  '/eval-tasks/new': typeof AuthenticatedEvalTasksNewRoute
   '/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
   '/api-keys/': typeof AuthenticatedApiKeysIndexRoute
   '/call-logs/': typeof AuthenticatedCallLogsIndexRoute
+  '/eval-datasets/': typeof AuthenticatedEvalDatasetsIndexRoute
+  '/eval-tasks/': typeof AuthenticatedEvalTasksIndexRoute
   '/providers/': typeof AuthenticatedProvidersIndexRoute
   '/scenes/': typeof AuthenticatedScenesIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
@@ -131,9 +171,14 @@ export interface FileRoutesByTo {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/': typeof AuthenticatedIndexRoute
+  '/eval-datasets/$datasetId': typeof AuthenticatedEvalDatasetsDatasetIdRoute
+  '/eval-tasks/$taskId': typeof AuthenticatedEvalTasksTaskIdRoute
+  '/eval-tasks/new': typeof AuthenticatedEvalTasksNewRoute
   '/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
   '/api-keys': typeof AuthenticatedApiKeysIndexRoute
   '/call-logs': typeof AuthenticatedCallLogsIndexRoute
+  '/eval-datasets': typeof AuthenticatedEvalDatasetsIndexRoute
+  '/eval-tasks': typeof AuthenticatedEvalTasksIndexRoute
   '/providers': typeof AuthenticatedProvidersIndexRoute
   '/scenes': typeof AuthenticatedScenesIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
@@ -149,9 +194,14 @@ export interface FileRoutesById {
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/eval-datasets/$datasetId': typeof AuthenticatedEvalDatasetsDatasetIdRoute
+  '/_authenticated/eval-tasks/$taskId': typeof AuthenticatedEvalTasksTaskIdRoute
+  '/_authenticated/eval-tasks/new': typeof AuthenticatedEvalTasksNewRoute
   '/_authenticated/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
   '/_authenticated/api-keys/': typeof AuthenticatedApiKeysIndexRoute
   '/_authenticated/call-logs/': typeof AuthenticatedCallLogsIndexRoute
+  '/_authenticated/eval-datasets/': typeof AuthenticatedEvalDatasetsIndexRoute
+  '/_authenticated/eval-tasks/': typeof AuthenticatedEvalTasksIndexRoute
   '/_authenticated/providers/': typeof AuthenticatedProvidersIndexRoute
   '/_authenticated/scenes/': typeof AuthenticatedScenesIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
@@ -167,9 +217,14 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/eval-datasets/$datasetId'
+    | '/eval-tasks/$taskId'
+    | '/eval-tasks/new'
     | '/scenes/$sceneId'
     | '/api-keys/'
     | '/call-logs/'
+    | '/eval-datasets/'
+    | '/eval-tasks/'
     | '/providers/'
     | '/scenes/'
     | '/settings/'
@@ -183,9 +238,14 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/'
+    | '/eval-datasets/$datasetId'
+    | '/eval-tasks/$taskId'
+    | '/eval-tasks/new'
     | '/scenes/$sceneId'
     | '/api-keys'
     | '/call-logs'
+    | '/eval-datasets'
+    | '/eval-tasks'
     | '/providers'
     | '/scenes'
     | '/settings'
@@ -200,9 +260,14 @@ export interface FileRouteTypes {
     | '/(errors)/500'
     | '/(errors)/503'
     | '/_authenticated/'
+    | '/_authenticated/eval-datasets/$datasetId'
+    | '/_authenticated/eval-tasks/$taskId'
+    | '/_authenticated/eval-tasks/new'
     | '/_authenticated/scenes/$sceneId'
     | '/_authenticated/api-keys/'
     | '/_authenticated/call-logs/'
+    | '/_authenticated/eval-datasets/'
+    | '/_authenticated/eval-tasks/'
     | '/_authenticated/providers/'
     | '/_authenticated/scenes/'
     | '/_authenticated/settings/'
@@ -291,6 +356,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCallLogsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/eval-datasets/': {
+      id: '/_authenticated/eval-datasets/'
+      path: '/eval-datasets'
+      fullPath: '/eval-datasets/'
+      preLoaderRoute: typeof AuthenticatedEvalDatasetsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/eval-datasets/$datasetId': {
+      id: '/_authenticated/eval-datasets/$datasetId'
+      path: '/eval-datasets/$datasetId'
+      fullPath: '/eval-datasets/$datasetId'
+      preLoaderRoute: typeof AuthenticatedEvalDatasetsDatasetIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/eval-tasks/': {
+      id: '/_authenticated/eval-tasks/'
+      path: '/eval-tasks'
+      fullPath: '/eval-tasks/'
+      preLoaderRoute: typeof AuthenticatedEvalTasksIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/eval-tasks/$taskId': {
+      id: '/_authenticated/eval-tasks/$taskId'
+      path: '/eval-tasks/$taskId'
+      fullPath: '/eval-tasks/$taskId'
+      preLoaderRoute: typeof AuthenticatedEvalTasksTaskIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/eval-tasks/new': {
+      id: '/_authenticated/eval-tasks/new'
+      path: '/eval-tasks/new'
+      fullPath: '/eval-tasks/new'
+      preLoaderRoute: typeof AuthenticatedEvalTasksNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/providers/': {
       id: '/_authenticated/providers/'
       path: '/providers'
@@ -331,9 +431,14 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedEvalDatasetsDatasetIdRoute: typeof AuthenticatedEvalDatasetsDatasetIdRoute
+  AuthenticatedEvalTasksTaskIdRoute: typeof AuthenticatedEvalTasksTaskIdRoute
+  AuthenticatedEvalTasksNewRoute: typeof AuthenticatedEvalTasksNewRoute
   AuthenticatedScenesSceneIdRoute: typeof AuthenticatedScenesSceneIdRoute
   AuthenticatedApiKeysIndexRoute: typeof AuthenticatedApiKeysIndexRoute
   AuthenticatedCallLogsIndexRoute: typeof AuthenticatedCallLogsIndexRoute
+  AuthenticatedEvalDatasetsIndexRoute: typeof AuthenticatedEvalDatasetsIndexRoute
+  AuthenticatedEvalTasksIndexRoute: typeof AuthenticatedEvalTasksIndexRoute
   AuthenticatedProvidersIndexRoute: typeof AuthenticatedProvidersIndexRoute
   AuthenticatedScenesIndexRoute: typeof AuthenticatedScenesIndexRoute
   AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
@@ -342,9 +447,15 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedEvalDatasetsDatasetIdRoute:
+    AuthenticatedEvalDatasetsDatasetIdRoute,
+  AuthenticatedEvalTasksTaskIdRoute: AuthenticatedEvalTasksTaskIdRoute,
+  AuthenticatedEvalTasksNewRoute: AuthenticatedEvalTasksNewRoute,
   AuthenticatedScenesSceneIdRoute: AuthenticatedScenesSceneIdRoute,
   AuthenticatedApiKeysIndexRoute: AuthenticatedApiKeysIndexRoute,
   AuthenticatedCallLogsIndexRoute: AuthenticatedCallLogsIndexRoute,
+  AuthenticatedEvalDatasetsIndexRoute: AuthenticatedEvalDatasetsIndexRoute,
+  AuthenticatedEvalTasksIndexRoute: AuthenticatedEvalTasksIndexRoute,
   AuthenticatedProvidersIndexRoute: AuthenticatedProvidersIndexRoute,
   AuthenticatedScenesIndexRoute: AuthenticatedScenesIndexRoute,
   AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,

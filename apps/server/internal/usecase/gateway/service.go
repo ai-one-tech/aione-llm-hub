@@ -99,15 +99,20 @@ func EstimateTokens(s string) int {
 }
 
 func buildBody(rt *domain.SceneRuntime, tgt *domain.ResolvedModel, msgs []domain.PromptMessage, stream bool) map[string]any {
+	return BuildUpstreamBody(rt.Version.Params, tgt.Model.ModelID, msgs, stream)
+}
+
+// BuildUpstreamBody 合并 Scene 调用参数、上游模型名与消息，构造发往上游的请求体（评测回放共用）。
+func BuildUpstreamBody(params map[string]any, upstreamModel string, msgs []domain.PromptMessage, stream bool) map[string]any {
 	b := map[string]any{}
-	for k, v := range rt.Version.Params {
+	for k, v := range params {
 		switch k {
 		case "model", "messages", "stream", "stream_options":
 			continue // 由网关控制
 		}
 		b[k] = v
 	}
-	b["model"] = tgt.Model.ModelID
+	b["model"] = upstreamModel
 	b["messages"] = msgs
 	if stream {
 		b["stream"] = true

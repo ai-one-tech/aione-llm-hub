@@ -47,6 +47,12 @@ type Config struct {
 	MigrationsDir       string
 	WebDistDir          string
 
+	// 评测上限（见 eval-task 规范）
+	EvalMaxItems       int
+	EvalMaxConcurrency int
+	EvalMaxCalls       int
+	EvalMaxCandidates  int
+
 	// Settings 参数合并视图与覆盖文件持久化，供系统设置页面使用。
 	Settings *Store
 }
@@ -113,6 +119,26 @@ func Load() (*Config, error) {
 		errs = append(errs, err)
 	} else {
 		c.MaxRequestBodyBytes = int64(v)
+	}
+	for _, e := range []struct {
+		key string
+		def int32
+		dst *int
+	}{
+		{"EVAL_MAX_ITEMS", 500, &c.EvalMaxItems},
+		{"EVAL_MAX_CONCURRENCY", 8, &c.EvalMaxConcurrency},
+		{"EVAL_MAX_CALLS", 5000, &c.EvalMaxCalls},
+		{"EVAL_MAX_CANDIDATES", 3, &c.EvalMaxCandidates},
+	} {
+		v, err := getInt32(get, e.key, e.def)
+		switch {
+		case err != nil:
+			errs = append(errs, err)
+		case v <= 0:
+			errs = append(errs, fmt.Errorf("%s 必须大于 0", e.key))
+		default:
+			*e.dst = int(v)
+		}
 	}
 	c.MigrationsDir = getString(get, "MIGRATIONS_DIR", "migrations")
 	c.WebDistDir = get("WEB_DIST_DIR") // 可选：由本服务托管前端静态资源

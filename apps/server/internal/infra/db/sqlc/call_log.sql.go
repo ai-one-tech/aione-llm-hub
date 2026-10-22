@@ -59,6 +59,49 @@ func (q *Queries) CountCallLogs(ctx context.Context, arg CountCallLogsParams) (i
 	return count, err
 }
 
+const countCallLogsForDataset = `-- name: CountCallLogsForDataset :one
+SELECT count(*) FROM call_log
+WHERE workspace_id = $1 AND scene_id = $2
+  AND created_at >= $3::timestamptz AND created_at < $4::timestamptz
+  AND ($5::bigint IS NULL OR scene_version_id = $5::bigint)
+  AND ($6::bigint IS NULL OR model_id = $6::bigint)
+  AND ($7::text IS NULL OR status = $7::text)
+  AND ($8::bigint IS NULL OR api_key_id = $8::bigint)
+  AND ($9::text IS NULL OR trace_id = $9::text)
+  AND ($10::text IS NULL OR biz_id = $10::text)
+`
+
+type CountCallLogsForDatasetParams struct {
+	WorkspaceID int64
+	SceneID     int64
+	FromTs      time.Time
+	ToTs        time.Time
+	VersionID   pgtype.Int8
+	ModelID     pgtype.Int8
+	Status      pgtype.Text
+	ApiKeyID    pgtype.Int8
+	TraceID     pgtype.Text
+	BizID       pgtype.Text
+}
+
+func (q *Queries) CountCallLogsForDataset(ctx context.Context, arg CountCallLogsForDatasetParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countCallLogsForDataset,
+		arg.WorkspaceID,
+		arg.SceneID,
+		arg.FromTs,
+		arg.ToTs,
+		arg.VersionID,
+		arg.ModelID,
+		arg.Status,
+		arg.ApiKeyID,
+		arg.TraceID,
+		arg.BizID,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getApiKeyBrief = `-- name: GetApiKeyBrief :one
 SELECT name, key FROM api_key WHERE workspace_id = $1 AND id = $2
 `
@@ -119,6 +162,160 @@ func (q *Queries) GetCallLog(ctx context.Context, arg GetCallLogParams) (CallLog
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getCallLogInputsByIDs = `-- name: GetCallLogInputsByIDs :many
+SELECT id, (input -> 'variables')::jsonb AS variables, scene_id
+FROM call_log
+WHERE workspace_id = $1 AND id = ANY($2::bigint[])
+`
+
+type GetCallLogInputsByIDsParams struct {
+	WorkspaceID int64
+	Ids         []int64
+}
+
+type GetCallLogInputsByIDsRow struct {
+	ID        int64
+	Variables []byte
+	SceneID   int64
+}
+
+func (q *Queries) GetCallLogInputsByIDs(ctx context.Context, arg GetCallLogInputsByIDsParams) ([]GetCallLogInputsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getCallLogInputsByIDs, arg.WorkspaceID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCallLogInputsByIDsRow
+	for rows.Next() {
+		var i GetCallLogInputsByIDsRow
+		if err := rows.Scan(&i.ID, &i.Variables, &i.SceneID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getCallLogsForReuse = `-- name: GetCallLogsForReuse :many
+SELECT id, scene_version_id, status, (output ->> 'content')::text AS content, prompt_tokens, completion_tokens, latency_ms
+FROM call_log
+WHERE workspace_id = $1 AND id = ANY($2::bigint[])
+`
+
+type GetCallLogsForReuseParams struct {
+	WorkspaceID int64
+	Ids         []int64
+}
+
+type GetCallLogsForReuseRow struct {
+	ID               int64
+	SceneVersionID   int64
+	Status           string
+	Content          string
+	PromptTokens     int32
+	CompletionTokens int32
+	LatencyMs        int64
+}
+
+// 基线复用：取状态、版本、响应与 token
+func (q *Queries) GetCallLogsForReuse(ctx context.Context, arg GetCallLogsForReuseParams) ([]GetCallLogsForReuseRow, error) {
+	rows, err := q.db.Query(ctx, getCallLogsForReuse, arg.WorkspaceID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCallLogsForReuseRow
+	for rows.Next() {
+		var i GetCallLogsForReuseRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SceneVersionID,
+			&i.Status,
+			&i.Content,
+			&i.PromptTokens,
+			&i.CompletionTokens,
+			&i.LatencyMs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCallLogInputs = `-- name: ListCallLogInputs :many
+SELECT id, (input -> 'variables')::jsonb AS variables
+FROM call_log
+WHERE workspace_id = $1 AND scene_id = $2
+  AND created_at >= $3::timestamptz AND created_at < $4::timestamptz
+  AND ($5::bigint IS NULL OR scene_version_id = $5::bigint)
+  AND ($6::bigint IS NULL OR model_id = $6::bigint)
+  AND ($7::text IS NULL OR status = $7::text)
+  AND ($8::bigint IS NULL OR api_key_id = $8::bigint)
+  AND ($9::text IS NULL OR trace_id = $9::text)
+  AND ($10::text IS NULL OR biz_id = $10::text)
+ORDER BY created_at DESC, id DESC
+LIMIT $11
+`
+
+type ListCallLogInputsParams struct {
+	WorkspaceID int64
+	SceneID     int64
+	FromTs      time.Time
+	ToTs        time.Time
+	VersionID   pgtype.Int8
+	ModelID     pgtype.Int8
+	Status      pgtype.Text
+	ApiKeyID    pgtype.Int8
+	TraceID     pgtype.Text
+	BizID       pgtype.Text
+	Lim         int32
+}
+
+type ListCallLogInputsRow struct {
+	ID        int64
+	Variables []byte
+}
+
+// 评测集：按条件取调用日志的输入变量（最新优先）
+func (q *Queries) ListCallLogInputs(ctx context.Context, arg ListCallLogInputsParams) ([]ListCallLogInputsRow, error) {
+	rows, err := q.db.Query(ctx, listCallLogInputs,
+		arg.WorkspaceID,
+		arg.SceneID,
+		arg.FromTs,
+		arg.ToTs,
+		arg.VersionID,
+		arg.ModelID,
+		arg.Status,
+		arg.ApiKeyID,
+		arg.TraceID,
+		arg.BizID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCallLogInputsRow
+	for rows.Next() {
+		var i ListCallLogInputsRow
+		if err := rows.Scan(&i.ID, &i.Variables); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const searchCallLogs = `-- name: SearchCallLogs :many

@@ -22,6 +22,7 @@ const (
 	groupLog      = "日志"
 	groupSecurity = "会话与安全"
 	groupDeploy   = "部署与账号"
+	groupEval     = "评测"
 )
 
 // spec 参数注册表项：校验规则与默认值只在此定义一次。
@@ -55,6 +56,15 @@ var specs = []spec{
 		Default: constDefault("12"), Validate: validPositiveInt},
 	{SettingDef: port.SettingDef{Key: "MAX_REQUEST_BODY_BYTES", Group: groupSecurity, Label: "网关请求体上限（字节）", Kind: "int", Mode: port.SettingHot},
 		Default: constDefault("1048576"), Validate: validPositiveInt},
+
+	{SettingDef: port.SettingDef{Key: "EVAL_MAX_ITEMS", Group: groupEval, Label: "评测集/单任务最大条目数", Kind: "int", Mode: port.SettingRestart},
+		Default: constDefault("500"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "EVAL_MAX_CONCURRENCY", Group: groupEval, Label: "评测回放最大并发", Kind: "int", Mode: port.SettingRestart},
+		Default: constDefault("8"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "EVAL_MAX_CALLS", Group: groupEval, Label: "单个评测任务最大调用量（含评审）", Kind: "int", Mode: port.SettingRestart},
+		Default: constDefault("5000"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "EVAL_MAX_CANDIDATES", Group: groupEval, Label: "单个评测任务最大候选数", Kind: "int", Mode: port.SettingRestart},
+		Default: constDefault("3"), Validate: validPositiveInt},
 
 	{SettingDef: port.SettingDef{Key: "APP_ENV", Group: groupDeploy, Label: "运行环境", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("")},
 	{SettingDef: port.SettingDef{Key: "ENV_DIR", Group: groupDeploy, Label: "配置目录", Kind: "string", Mode: port.SettingReadOnly}, Default: constDefault("env")},

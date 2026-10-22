@@ -52,16 +52,19 @@ type CallLog struct {
 }
 
 type EvalCandidate struct {
-	ID             int64
-	WorkspaceID    int64
-	TaskID         int64
-	Kind           string
-	SceneVersionID pgtype.Int8
-	Config         []byte
-	CreatedBy      string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	DeletedAt      pgtype.Timestamptz
+	ID                 int64
+	WorkspaceID        int64
+	TaskID             int64
+	Kind               string
+	SceneVersionID     pgtype.Int8
+	Config             []byte
+	CreatedBy          string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	DeletedAt          pgtype.Timestamptz
+	Name               string
+	SortNo             int32
+	PublishedVersionID pgtype.Int8
 }
 
 type EvalDataset struct {
@@ -92,22 +95,31 @@ type EvalDatasetItem struct {
 }
 
 type EvalRunResult struct {
-	ID               int64
-	WorkspaceID      int64
-	TaskID           int64
-	CandidateID      int64
-	ItemID           int64
-	Output           []byte
-	Score            pgtype.Numeric
-	ScoreDetail      []byte
-	PromptTokens     int32
-	CompletionTokens int32
-	LatencyMs        int64
-	Status           string
-	ErrorMsg         string
-	CreatedBy        string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                    int64
+	WorkspaceID           int64
+	TaskID                int64
+	CandidateID           int64
+	ItemID                int64
+	Output                []byte
+	Score                 pgtype.Numeric
+	ScoreDetail           []byte
+	PromptTokens          int32
+	CompletionTokens      int32
+	LatencyMs             int64
+	Status                string
+	ErrorMsg              string
+	CreatedBy             string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	AutoScore             pgtype.Numeric
+	ManualScore           pgtype.Numeric
+	ManualBy              pgtype.Text
+	ManualAt              pgtype.Timestamptz
+	ManualNote            string
+	FormatOk              pgtype.Bool
+	ReusedLogID           pgtype.Int8
+	JudgePromptTokens     int32
+	JudgeCompletionTokens int32
 }
 
 type EvalTask struct {
@@ -124,6 +136,11 @@ type EvalTask struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	DeletedAt   pgtype.Timestamptz
+	SceneID     pgtype.Int8
+	LockedBy    pgtype.Text
+	HeartbeatAt pgtype.Timestamptz
+	StartedAt   pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
 }
 
 type Model struct {

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { ArrowLeft, Eye, GitCompare, MoreHorizontal, Plus } from 'lucide-react'
+import { Eye, GitCompare, MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { modelApi, providerApi, sceneApi } from '@/api/client'
 import type { SceneVersion } from '@/api/types'
@@ -76,11 +75,11 @@ export function SceneDetail({ sceneId }: { sceneId: number }) {
 
   return (
     <PageShell
+      backTo='/scenes'
       title={scene.data ? `${scene.data.name}` : 'Scene'}
       description={scene.data ? <span className='font-mono'>{scene.data.sceneCode}</span> : undefined}
       actions={
         <>
-          <Button variant='outline' asChild><Link to='/scenes'><ArrowLeft />返回</Link></Button>
           <Button variant='outline' disabled={selected.length !== 2} onClick={() => setComparing(true)}>
             <GitCompare />对比所选（{selected.length}/2）
           </Button>

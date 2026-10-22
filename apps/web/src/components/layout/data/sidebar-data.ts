@@ -1,6 +1,8 @@
 import {
   Building2,
   Cpu,
+  FlaskConical,
+  ListChecks,
   KeyRound,
   LayoutDashboard,
   ScrollText,
@@ -21,6 +23,8 @@ export const sidebarData: SidebarData = {
         { title: 'Scene 场景', url: '/scenes', icon: Sparkles },
         { title: 'API Key', url: '/api-keys', icon: KeyRound },
         { title: '调用日志', url: '/call-logs', icon: ScrollText },
+        { title: '评测集', url: '/eval-datasets', icon: FlaskConical },
+        { title: '评测任务', url: '/eval-tasks', icon: ListChecks },
       ],
     },
     {

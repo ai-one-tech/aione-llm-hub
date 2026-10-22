@@ -8,6 +8,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/status-badge'
 import { CopyButton, MessageCard, Panel } from './shared'
+import { AddLogToDataset } from '@/features/eval-datasets/add-from-log'
 import { SceneConfigSheet } from './scene-config'
 
 // 原始内容若是 JSON 则格式化；流式响应（SSE 文本）等非 JSON 原样展示
@@ -74,6 +75,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
         <SheetHeader>
           <SheetTitle className='flex items-center gap-2'>调用详情{data && <StatusBadge status={data.status} />}</SheetTitle>
           <SheetDescription className='flex items-center gap-2 font-mono'>{data?.traceId}{data?.traceId && <CopyButton text={data.traceId} />}</SheetDescription>
+          {data && <div><AddLogToDataset logId={data.id} sceneId={data.sceneId} sceneCode={data.sceneCode} /></div>}
         </SheetHeader>
         <ScrollArea className='h-[calc(100vh-7rem)] px-4'>
           {isLoading && <p className='text-muted-foreground'>加载中…</p>}

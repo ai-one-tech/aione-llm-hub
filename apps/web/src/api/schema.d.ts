@@ -450,6 +450,960 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/eval-datasets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 评测集列表 */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 按 Scene 过滤 */
+                    sceneId?: number;
+                };
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalDatasetDTO"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** 创建评测集 */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.EvalDatasetRequest"];
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalDatasetDTO"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-datasets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 评测集详情 */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalDatasetDTO"];
+                    };
+                };
+            };
+        };
+        /** 修改评测集 */
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.EvalDatasetRequest"];
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalDatasetDTO"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** 删除评测集（逻辑删除） */
+        delete: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-datasets/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 导入评测集条目（Excel）
+         * @description 任一行校验失败则整体不写入，返回 errors 报告
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /**
+                         * Format: binary
+                         * @description xlsx 文件
+                         */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalImportResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-datasets/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 评测集条目列表 */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 页码，默认 1 */
+                    page?: number;
+                    /** @description 每页条数，默认 20，最大 200 */
+                    pageSize?: number;
+                };
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalItemPageDTO"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * 新增评测集条目
+         * @description 输入内容与已有条目相同时跳过（skipped=1）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.EvalItemRequest"];
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalFromLogsResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-datasets/{id}/items/from-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 从调用日志创建评测集条目
+         * @description dryRun=true 仅返回匹配数量；logIds 非空时按指定日志加入（日志详情页一键加入）；否则按筛选条件取最新的 limit 条
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description 筛选条件 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.EvalFromLogsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalFromLogsResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-datasets/{id}/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改评测集条目 */
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                    /** @description 条目 ID */
+                    itemId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.EvalItemRequest"];
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalItemDTO"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** 删除评测集条目 */
+        delete: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                    /** @description 条目 ID */
+                    itemId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-datasets/{id}/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载评测集 Excel 导入模板 */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 评测集 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 评测任务列表 */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 按评测集过滤 */
+                    datasetId?: number;
+                    /** @description 页码，默认 1 */
+                    page?: number;
+                    /** @description 每页条数，默认 20 */
+                    pageSize?: number;
+                };
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalTaskPageDTO"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** 创建评测任务（待执行） */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.EvalTaskRequest"];
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalTaskDTO"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 预估评测调用量
+         * @description 按与创建相同的规则校验并返回预估，不创建任务
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.EvalTaskRequest"];
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["eval.Estimate"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 评测任务详情（含候选与进度） */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 任务 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalTaskDTO"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** 删除评测任务（物理删除回放结果） */
+        delete: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 任务 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消评测任务 */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 任务 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalTaskDTO"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks/{id}/candidates/{candidateId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发布候选为 Scene 新版本
+         * @description 仅已完成的任务可发布；候选本身是已有版本时不重复创建，仅可设为生效
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 任务 ID */
+                    id: number;
+                    /** @description 候选 ID */
+                    candidateId: number;
+                };
+                cookie?: never;
+            };
+            /** @description 是否设为生效 */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["http.EvalPublishRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalPublishResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 评测对比报告
+         * @description 失败条目计入失败率，不计入质量分均值与延迟；通过率分母为该配置全部条目；质量分以人工分优先
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 任务 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalReportDTO"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks/{id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 逐条样本对比 */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description worse_than_baseline / failed / reviewed */
+                    filter?: string;
+                    /** @description 页码，默认 1 */
+                    page?: number;
+                    /** @description 每页条数，默认 20 */
+                    pageSize?: number;
+                };
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 任务 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalComparePageDTO"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks/{id}/results/{resultId}/score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 人工评分（覆盖自动分）
+         * @description score 为空表示撤销人工分，有效分回落到自动分；任务运行中也可评
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 任务 ID */
+                    id: number;
+                    /** @description 结果 ID */
+                    resultId: number;
+                };
+                cookie?: never;
+            };
+            /** @description 评分 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.EvalScoreRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalResultDTO"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/eval-tasks/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启动评测任务 */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 任务 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.EvalTaskDTO"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/models": {
         parameters: {
             query?: never;
@@ -2159,15 +3113,63 @@ export interface components {
             different?: boolean;
             field?: string;
         };
+        "domain.JudgeSpec": {
+            model_id?: number;
+            /** @description 占位符 {{input}} {{output}} {{expected}} */
+            prompt?: string;
+            weight?: number;
+        };
         "domain.PromptMessage": {
             content?: string;
             role?: string;
+        };
+        "domain.RuleOutcome": {
+            passed?: boolean;
+            reason?: string;
+            skipped?: boolean;
+            type?: string;
+        };
+        "domain.RuleSpec": {
+            /** @description required_fields：输出 JSON 的必需顶层字段 */
+            fields?: string[];
+            /** @description regex */
+            pattern?: string;
+            type?: string;
+        };
+        "domain.ScoreDetail": {
+            judge_reason?: string;
+            judge_score?: number;
+            /** @description 降级/失败说明 */
+            note?: string;
+            rule_score?: number;
+            rules?: components["schemas"]["domain.RuleOutcome"][];
         };
         "domain.VariableDef": {
             default?: string;
             description?: string;
             name?: string;
             required?: boolean;
+        };
+        "eval.Estimate": {
+            /** @description 基线全部重跑的上界 */
+            baselineMax?: number;
+            /** @description 可复用来源日志时的下界 */
+            baselineMin?: number;
+            /** @description 候选回放 */
+            candidateCalls?: number;
+            /** @description 实际生效并发 */
+            concurrency?: number;
+            configs?: number;
+            items?: number;
+            /** @description LLM 评审 */
+            judgeCalls?: number;
+            totalMax?: number;
+            totalMin?: number;
+        };
+        "eval.RowError": {
+            field?: string;
+            reason?: string;
+            row?: number;
         };
         "http.ApiKeyDTO": {
             createdAt?: string;
@@ -2278,6 +3280,18 @@ export interface components {
             content?: unknown;
             role?: string;
         };
+        "http.ConfigOverrideDTO": {
+            clearFallback?: boolean;
+            fallbackModelId?: number;
+            modelId?: number;
+            params?: {
+                [key: string]: unknown;
+            };
+            promptTemplate?: components["schemas"]["domain.PromptMessage"][];
+            retryTimes?: number;
+            timeoutMs?: number;
+            variableDefs?: components["schemas"]["domain.VariableDef"][];
+        };
         "http.CreateWorkspaceRequest": {
             code: string;
             name: string;
@@ -2285,6 +3299,211 @@ export interface components {
         "http.ErrorResponse": {
             code?: string;
             message?: string;
+        };
+        "http.EvalCandidateDTO": {
+            config?: components["schemas"]["http.EvalConfigDTO"];
+            id?: number;
+            kind?: string;
+            name?: string;
+            publishedVersionId?: number;
+            sceneVersionId?: number;
+        };
+        "http.EvalCandidateRequest": {
+            name?: string;
+            override?: components["schemas"]["http.ConfigOverrideDTO"];
+            versionId?: number;
+        };
+        "http.EvalComparePageDTO": {
+            items?: components["schemas"]["http.EvalCompareRowDTO"][];
+            page?: number;
+            pageSize?: number;
+            total?: number;
+        };
+        "http.EvalCompareRowDTO": {
+            item?: components["schemas"]["http.EvalItemDTO"];
+            results?: components["schemas"]["http.EvalResultDTO"][];
+        };
+        "http.EvalConfigDTO": {
+            fallbackModelId?: number;
+            modelId?: number;
+            params?: {
+                [key: string]: unknown;
+            };
+            promptTemplate?: components["schemas"]["domain.PromptMessage"][];
+            retryTimes?: number;
+            timeoutMs?: number;
+            variableDefs?: components["schemas"]["domain.VariableDef"][];
+        };
+        "http.EvalConfigReportDTO": {
+            avgLatencyMs?: number;
+            avgScore?: number;
+            candidateId?: number;
+            completionTokens?: number;
+            diffAvgLatencyMs?: number;
+            diffAvgScore?: number;
+            diffFailRate?: number;
+            diffPassRate?: number;
+            diffTokens?: number;
+            failRate?: number;
+            failed?: number;
+            formatRate?: number;
+            judgeTokens?: number;
+            kind?: string;
+            name?: string;
+            p95LatencyMs?: number;
+            passRate?: number;
+            promptTokens?: number;
+            success?: number;
+            total?: number;
+        };
+        "http.EvalDatasetDTO": {
+            createdAt?: string;
+            createdBy?: string;
+            description?: string;
+            id?: number;
+            itemCount?: number;
+            name?: string;
+            sceneCode?: string;
+            sceneId?: number;
+            updatedAt?: string;
+        };
+        "http.EvalDatasetRequest": {
+            description?: string;
+            name: string;
+            sceneId?: number;
+        };
+        "http.EvalFromLogsRequest": {
+            apiKeyId?: number;
+            bizId?: string;
+            /** @description 仅预览匹配数量 */
+            dryRun?: boolean;
+            from?: string;
+            limit?: number;
+            logIds?: number[];
+            modelId?: number;
+            status?: string;
+            to?: string;
+            traceId?: string;
+            versionId?: number;
+        };
+        "http.EvalFromLogsResponse": {
+            added?: number;
+            matched?: number;
+            skipped?: number;
+            truncated?: boolean;
+        };
+        "http.EvalImportResponse": {
+            added?: number;
+            errors?: components["schemas"]["eval.RowError"][];
+            skipped?: number;
+        };
+        "http.EvalItemDTO": {
+            createdAt?: string;
+            createdBy?: string;
+            expectedOutput?: unknown;
+            id?: number;
+            input?: {
+                [key: string]: unknown;
+            };
+            sourceLogId?: number;
+            tags?: string[];
+            updatedAt?: string;
+        };
+        "http.EvalItemPageDTO": {
+            items?: components["schemas"]["http.EvalItemDTO"][];
+            page?: number;
+            pageSize?: number;
+            total?: number;
+        };
+        "http.EvalItemRequest": {
+            expectedOutput?: unknown;
+            input: {
+                [key: string]: unknown;
+            };
+            tags?: string[];
+        };
+        "http.EvalPublishRequest": {
+            activate?: boolean;
+        };
+        "http.EvalPublishResponse": {
+            activated?: boolean;
+            created?: boolean;
+            versionId?: number;
+            versionNo?: number;
+        };
+        "http.EvalReportDTO": {
+            configs?: components["schemas"]["http.EvalConfigReportDTO"][];
+            doneCount?: number;
+            passScore?: number;
+            status?: string;
+            taskId?: number;
+            totalCount?: number;
+        };
+        "http.EvalResultDTO": {
+            autoScore?: number;
+            candidateId?: number;
+            completionTokens?: number;
+            detail?: components["schemas"]["domain.ScoreDetail"];
+            errorMsg?: string;
+            formatOk?: boolean;
+            id?: number;
+            latencyMs?: number;
+            manualAt?: string;
+            manualBy?: string;
+            manualNote?: string;
+            manualScore?: number;
+            output?: string;
+            promptTokens?: number;
+            reusedLogId?: number;
+            score?: number;
+            status?: string;
+        };
+        "http.EvalScoreRequest": {
+            note?: string;
+            score?: number;
+        };
+        "http.EvalTaskConfigDTO": {
+            concurrency?: number;
+            judge?: components["schemas"]["domain.JudgeSpec"];
+            passScore?: number;
+            ruleWeight?: number;
+            rules?: components["schemas"]["domain.RuleSpec"][];
+        };
+        "http.EvalTaskDTO": {
+            candidates?: components["schemas"]["http.EvalCandidateDTO"][];
+            config?: components["schemas"]["http.EvalTaskConfigDTO"];
+            createdAt?: string;
+            createdBy?: string;
+            datasetId?: number;
+            datasetName?: string;
+            doneCount?: number;
+            errorMsg?: string;
+            estimate?: components["schemas"]["eval.Estimate"];
+            finishedAt?: string;
+            id?: number;
+            name?: string;
+            sceneCode?: string;
+            sceneId?: number;
+            startedAt?: string;
+            status?: string;
+            totalCount?: number;
+        };
+        "http.EvalTaskPageDTO": {
+            items?: components["schemas"]["http.EvalTaskDTO"][];
+            page?: number;
+            pageSize?: number;
+            total?: number;
+        };
+        "http.EvalTaskRequest": {
+            baselineVersionId?: number;
+            candidates: components["schemas"]["http.EvalCandidateRequest"][];
+            concurrency?: number;
+            datasetId: number;
+            judge?: components["schemas"]["domain.JudgeSpec"];
+            name?: string;
+            passScore?: number;
+            ruleWeight?: number;
+            rules?: components["schemas"]["domain.RuleSpec"][];
         };
         "http.HealthResponse": {
             /** @example ok */
@@ -2511,6 +3730,12 @@ export interface components {
                 "application/json": components["schemas"]["http.ModelRequest"];
             };
         };
+        /** @description 任务配置 */
+        "http.EvalTaskRequest": {
+            content: {
+                "application/json": components["schemas"]["http.EvalTaskRequest"];
+            };
+        };
         /** @description 供应商 */
         "http.ProviderRequest": {
             content: {
@@ -2521,6 +3746,18 @@ export interface components {
         "http.ApiKeyRequest": {
             content: {
                 "application/json": components["schemas"]["http.ApiKeyRequest"];
+            };
+        };
+        /** @description 评测集 */
+        "http.EvalDatasetRequest": {
+            content: {
+                "application/json": components["schemas"]["http.EvalDatasetRequest"];
+            };
+        };
+        /** @description 条目 */
+        "http.EvalItemRequest": {
+            content: {
+                "application/json": components["schemas"]["http.EvalItemRequest"];
             };
         };
         /** @description 状态 active/disabled */
