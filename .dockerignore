@@ -1,0 +1,13 @@
+.git
+.history
+.claude
+.agents
+.term-grid
+openspec
+node_modules
+**/node_modules
+apps/web/dist
+apps/server/bin
+apps/web/.tanstack
+*.md
+!apps/server/migrations/**

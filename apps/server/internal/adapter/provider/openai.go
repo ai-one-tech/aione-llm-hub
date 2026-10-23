@@ -1,0 +1,127 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"strings"
+
+	"aione-llm-hub/server/internal/usecase/port"
+)
+
+// OpenAICompat OpenAI 兼容上游：请求体与响应字节原样透传，仅旁路解析 usage 与内容。
+type OpenAICompat struct{}
+
+type oaiUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+}
+
+type oaiChunk struct {
+	Choices []struct {
+		Delta struct {
+			Content string `json:"content"`
+		} `json:"delta"`
+		Message struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	} `json:"choices"`
+	Usage *oaiUsage `json:"usage"`
+}
+
+func (u *oaiUsage) toPort() *port.Usage {
+	if u == nil {
+		return nil
+	}
+	total := u.TotalTokens
+	if total == 0 {
+		total = u.PromptTokens + u.CompletionTokens
+	}
+	if total == 0 {
+		return nil // 部分上游在中间 chunk 返回全 0 的 usage，视为未提供
+	}
+	return &port.Usage{PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, TotalTokens: total}
+}
+
+func openAIHeaders(cred string) map[string]string {
+	h := map[string]string{}
+	if cred != "" {
+		h["Authorization"] = "Bearer " + cred // 替换为供应商凭证，不转发调用方的 Authorization
+	}
+	return h
+}
+
+func openAIURL(base string) string { return trimBase(base) + "/chat/completions" }
+
+func (OpenAICompat) RequestURL(base string) string { return openAIURL(base) }
+
+func (OpenAICompat) Headers(cred string) map[string]string {
+	h := openAIHeaders(cred)
+	h["Content-Type"] = "application/json"
+	return h
+}
+
+func (OpenAICompat) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.UpstreamResponse, error) {
+	b, meta, err := postJSON(ctx, openAIURL(req.BaseURL), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
+	if err != nil {
+		return nil, err
+	}
+	out := &port.UpstreamResponse{Body: b, Meta: meta}
+	var c oaiChunk
+	if json.Unmarshal(b, &c) == nil {
+		out.Usage = c.Usage.toPort()
+		if len(c.Choices) > 0 {
+			out.Content = c.Choices[0].Message.Content
+		}
+	}
+	return out, nil
+}
+
+type openAIStream struct {
+	core    *streamCore
+	usage   *port.Usage
+	content strings.Builder
+}
+
+func (OpenAICompat) InvokeStream(ctx context.Context, req *port.UpstreamRequest) (port.UpstreamStream, error) {
+	core, err := openStream(ctx, openAIURL(req.BaseURL), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
+	if err != nil {
+		return nil, err
+	}
+	return &openAIStream{core: core}, nil
+}
+
+func (s *openAIStream) Recv() ([]byte, error) {
+	ev, err := s.core.next()
+	if err != nil {
+		return nil, err
+	}
+	s.observe(ev)
+	return ev, nil // 原样转发
+}
+
+// observe 旁路解析，失败不影响转发。
+func (s *openAIStream) observe(ev []byte) {
+	_, data := parseEvent(ev)
+	if len(data) == 0 || string(data) == "[DONE]" {
+		return
+	}
+	var c oaiChunk
+	if json.Unmarshal(data, &c) != nil {
+		return
+	}
+	if u := c.Usage.toPort(); u != nil {
+		s.usage = u
+	}
+	if len(c.Choices) > 0 {
+		s.content.WriteString(c.Choices[0].Delta.Content)
+	}
+}
+
+func (s *openAIStream) Meta() port.ResponseMeta { return s.core.meta }
+func (s *openAIStream) Usage() *port.Usage      { return s.usage }
+func (s *openAIStream) Content() string         { return s.content.String() }
+func (s *openAIStream) Close() error            { s.core.close(); return nil }
+
+var _ io.Closer = (*openAIStream)(nil)

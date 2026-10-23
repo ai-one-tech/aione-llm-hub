@@ -7,7 +7,11 @@ import (
 	"aione-llm-hub/server/internal/domain"
 )
 
-// WorkspaceRepository 工作空间存储端口。
+// WorkspaceRepository 工作空间存储端口（平台级，无 RLS）。
 type WorkspaceRepository interface {
 	List(ctx context.Context) ([]domain.Workspace, error)
+	Get(ctx context.Context, id int64) (*domain.Workspace, error)
+	Create(ctx context.Context, code, name, createdBy string) (*domain.Workspace, error)
+	Update(ctx context.Context, id int64, name string) (*domain.Workspace, error)
+	Delete(ctx context.Context, id int64) error
 }

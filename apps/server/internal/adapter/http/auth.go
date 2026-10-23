@@ -1,0 +1,143 @@
+package http
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/reqctx"
+	"aione-llm-hub/server/internal/pkg/session"
+	"aione-llm-hub/server/internal/usecase/admin"
+)
+
+const sessionCookie = "aione_session"
+const (
+	usernameKey = "username"
+	userIDKey   = "userID"
+	isSuperKey  = "isSuper"
+)
+
+// LoginRequest 登录请求。
+type LoginRequest struct {
+	Username string `json:"username" binding:"required"`
+	Password string `json:"password" binding:"required"`
+}
+
+// MeResponse 当前账号信息。
+type MeResponse struct {
+	Username string `json:"username"`
+	IsSuper  bool   `json:"isSuper"`
+}
+
+type authHandler struct {
+	uc     *admin.AuthUsecase
+	signer *session.Signer
+	ttl    func() time.Duration // 每次登录读取，仅影响新签发的会话
+	secure bool
+}
+
+func (h *authHandler) setCookie(c *gin.Context, val string, maxAge int) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(sessionCookie, val, maxAge, "/", "", h.secure, true)
+}
+
+// login 登录
+//
+//	@Summary	管理端登录
+//	@Tags		admin-auth
+//	@Accept		json
+//	@Produce	json
+//	@Param		body	body		LoginRequest	true	"凭据"
+//	@Success	200		{object}	MeResponse
+//	@Failure	401		{object}	ErrorResponse
+//	@Router		/api/admin/auth/login [post]
+func (h *authHandler) login(c *gin.Context) {
+	var req LoginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("用户名和密码必填"))
+		return
+	}
+	isSuper, err := h.uc.Login(c.Request.Context(), req.Username, req.Password)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	ttl := h.ttl()
+	h.setCookie(c, h.signer.Issue(req.Username, ttl), int(ttl.Seconds()))
+	c.JSON(200, MeResponse{Username: req.Username, IsSuper: isSuper})
+}
+
+// logout 登出
+//
+//	@Summary	管理端登出
+//	@Tags		admin-auth
+//	@Success	204
+//	@Router		/api/admin/auth/logout [post]
+func (h *authHandler) logout(c *gin.Context) {
+	h.setCookie(c, "", -1)
+	c.Status(204)
+}
+
+// me 当前账号
+//
+//	@Summary	当前登录账号
+//	@Tags		admin-auth
+//	@Produce	json
+//	@Success	200	{object}	MeResponse
+//	@Failure	401	{object}	ErrorResponse
+//	@Router		/api/admin/auth/me [get]
+func (h *authHandler) me(c *gin.Context) {
+	name, _ := c.Get(usernameKey)
+	c.JSON(200, MeResponse{Username: name.(string), IsSuper: callerIsSuper(c)})
+}
+
+// requireSession 校验会话并把操作人注入 context。
+func (h *authHandler) requireSession() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tok, err := c.Cookie(sessionCookie)
+		if err != nil {
+			fail(c, apperr.Unauthorized("未登录"))
+			return
+		}
+		name, err := h.signer.Verify(tok)
+		if err != nil {
+			fail(c, apperr.Unauthorized("会话无效或已过期"))
+			return
+		}
+		user, err := h.uc.CheckActive(c.Request.Context(), name)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		c.Set(usernameKey, name)
+		c.Set(userIDKey, user.ID)
+		c.Set(isSuperKey, user.IsSuper)
+		c.Request = c.Request.WithContext(reqctx.WithOperator(c.Request.Context(), name))
+		c.Next()
+	}
+}
+
+func callerIsSuper(c *gin.Context) bool {
+	v, _ := c.Get(isSuperKey)
+	b, _ := v.(bool)
+	return b
+}
+
+func callerID(c *gin.Context) int64 {
+	v, _ := c.Get(userIDKey)
+	id, _ := v.(int64)
+	return id
+}
+
+// requireSuper 仅超级管理员可访问（用户管理、工作空间增删改、成员分配）。
+func requireSuper() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !callerIsSuper(c) {
+			fail(c, apperr.Forbidden("仅超级管理员可操作"))
+			return
+		}
+		c.Next()
+	}
+}

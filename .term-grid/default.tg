@@ -1,15 +1,13 @@
 cells:
   - command:
-      default: pnpm dev:web
-    cwd: .
-    delay: 0
-    env: {}
-    envFiles: []
-    id: cell-1
-    order: 1
-    title: dev:web
-  - command:
-      default: pnpm dev:server:local-uat
+      default: >-
+        pnpm i
+
+        curl -fsSL https://static.ai-one.org/scripts/kill-process.sh  | bash -s
+        -- --port 40001
+
+
+        pnpm dev:server:local-uat
     cwd: .
     delay: 0
     env: {}
@@ -17,6 +15,22 @@ cells:
     id: cell-2
     order: 2
     title: dev:server:local-uat
+  - command:
+      default: >-
+        pnpm i
+
+        curl -fsSL https://static.ai-one.org/scripts/kill-process.sh  | bash -s
+        -- --port 40002
+
+
+        pnpm dev:web
+    cwd: .
+    delay: 0
+    env: {}
+    envFiles: []
+    id: cell-1
+    order: 1
+    title: dev:web
   - command:
       default: pnpm gen
     cwd: .
@@ -26,11 +40,16 @@ cells:
     id: cell-3
     order: 3
     title: gen
-  - cwd: .
+  - command:
+      default: pnpm migrate-up
+    cwd: .
     delay: 0
+    env:
+      APP_ENV: local-uat
+    envFiles: []
     id: cell-4
     order: 4
-    title: Terminal 4
+    title: migrate-up
 initialDelay: 2000
 language: zh
 layout:

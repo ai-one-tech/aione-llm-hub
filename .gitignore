@@ -27,9 +27,6 @@ profile.cov
 go.work
 go.work.sum
 
-# env file
-.env
-
 # Editor/IDE
 # .idea/
 # .vscode/
@@ -40,3 +37,12 @@ dist/
 
 # server build output
 apps/server/bin/
+
+# 前端路由插件缓存
+apps/web/.tanstack/
+
+# air 热重载产物
+apps/server/tmp/
+
+# 系统设置页面写入的覆盖文件（含敏感值）
+apps/server/env/settings.*.json

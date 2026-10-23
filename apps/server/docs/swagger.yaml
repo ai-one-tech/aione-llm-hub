@@ -1,15 +1,1633 @@
 basePath: /
 definitions:
+  admin.VersionDiff:
+    properties:
+      a: {}
+      b: {}
+      different:
+        type: boolean
+      field:
+        type: string
+    type: object
+  domain.JudgeSpec:
+    properties:
+      model_id:
+        type: integer
+      prompt:
+        description: 占位符 {{input}} {{output}} {{expected}}
+        type: string
+      weight:
+        type: number
+    type: object
+  domain.PromptMessage:
+    properties:
+      content:
+        type: string
+      role:
+        type: string
+    type: object
+  domain.RuleOutcome:
+    properties:
+      passed:
+        type: boolean
+      reason:
+        type: string
+      skipped:
+        type: boolean
+      type:
+        type: string
+    type: object
+  domain.RuleSpec:
+    properties:
+      fields:
+        description: required_fields：输出 JSON 的必需顶层字段
+        items:
+          type: string
+        type: array
+      pattern:
+        description: regex
+        type: string
+      type:
+        type: string
+    type: object
+  domain.ScoreDetail:
+    properties:
+      judge_reason:
+        type: string
+      judge_score:
+        type: number
+      note:
+        description: 降级/失败说明
+        type: string
+      rule_score:
+        type: number
+      rules:
+        items:
+          $ref: '#/definitions/domain.RuleOutcome'
+        type: array
+    type: object
+  domain.VariableDef:
+    properties:
+      default:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+      required:
+        type: boolean
+    type: object
+  eval.Estimate:
+    properties:
+      baselineMax:
+        description: 基线全部重跑的上界
+        type: integer
+      baselineMin:
+        description: 可复用来源日志时的下界
+        type: integer
+      candidateCalls:
+        description: 候选回放
+        type: integer
+      concurrency:
+        description: 实际生效并发
+        type: integer
+      configs:
+        type: integer
+      items:
+        type: integer
+      judgeCalls:
+        description: LLM 评审
+        type: integer
+      totalMax:
+        type: integer
+      totalMin:
+        type: integer
+    type: object
+  eval.RowError:
+    properties:
+      field:
+        type: string
+      reason:
+        type: string
+      row:
+        type: integer
+    type: object
+  http.ApiKeyDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      expireAt:
+        type: string
+      id:
+        type: integer
+      keyMasked:
+        type: string
+      lastUsedAt:
+        type: string
+      name:
+        type: string
+      sceneWhitelist:
+        items:
+          type: string
+        type: array
+      status:
+        type: string
+    type: object
+  http.ApiKeyDetailDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      expireAt:
+        type: string
+      id:
+        type: integer
+      key:
+        type: string
+      keyMasked:
+        type: string
+      lastUsedAt:
+        type: string
+      name:
+        type: string
+      sceneWhitelist:
+        items:
+          type: string
+        type: array
+      status:
+        type: string
+    type: object
+  http.ApiKeyRequest:
+    properties:
+      expireAt:
+        type: string
+      name:
+        type: string
+      sceneWhitelist:
+        items:
+          type: string
+        type: array
+    required:
+    - name
+    type: object
+  http.CallLogDetailDTO:
+    properties:
+      apiKeyId:
+        type: integer
+      apiKeyMasked:
+        type: string
+      apiKeyName:
+        type: string
+      apiPath:
+        type: string
+      bizId:
+        type: string
+      clientRequest:
+        type: string
+      completionTokens:
+        type: integer
+      createdAt:
+        type: string
+      entryType:
+        type: string
+      errorMsg:
+        type: string
+      fallbackUsed:
+        type: boolean
+      id:
+        type: integer
+      inputVars:
+        additionalProperties: {}
+        type: object
+      latencyMs:
+        type: integer
+      modelId:
+        type: integer
+      promptTokens:
+        type: integer
+      rawRequest:
+        type: string
+      rawRequestHeaders:
+        additionalProperties:
+          type: string
+        type: object
+      rawRequestPath:
+        type: string
+      rawResponse:
+        type: string
+      rawResponseHeaders:
+        additionalProperties:
+          type: string
+        type: object
+      rawResponseStatus:
+        type: integer
+      renderedMessages:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      response:
+        type: string
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      sceneVersionId:
+        type: integer
+      source:
+        type: string
+      status:
+        type: string
+      stream:
+        type: boolean
+      traceId:
+        type: string
+      usageEstimated:
+        type: boolean
+      versionNo:
+        type: integer
+    type: object
+  http.CallLogItemDTO:
+    properties:
+      apiKeyId:
+        type: integer
+      apiKeyMasked:
+        type: string
+      apiKeyName:
+        type: string
+      bizId:
+        type: string
+      completionTokens:
+        type: integer
+      createdAt:
+        type: string
+      entryType:
+        type: string
+      fallbackUsed:
+        type: boolean
+      id:
+        type: integer
+      latencyMs:
+        type: integer
+      modelId:
+        type: integer
+      promptTokens:
+        type: integer
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      sceneVersionId:
+        type: integer
+      source:
+        type: string
+      status:
+        type: string
+      stream:
+        type: boolean
+      traceId:
+        type: string
+      usageEstimated:
+        type: boolean
+      versionNo:
+        type: integer
+    type: object
+  http.CallLogPageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.CallLogItemDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.ChatCompletionRequest:
+    properties:
+      biz_id:
+        description: 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id
+        type: string
+      debug:
+        description: true 时响应附带发给上游的请求参数（不含凭证）
+        type: boolean
+      messages:
+        items:
+          $ref: '#/definitions/http.ChatMessage'
+        type: array
+      model:
+        type: string
+      stream:
+        type: boolean
+    type: object
+  http.ChatMessage:
+    properties:
+      content: {}
+      role:
+        type: string
+    type: object
+  http.ConfigOverrideDTO:
+    properties:
+      clearFallback:
+        type: boolean
+      fallbackModelId:
+        type: integer
+      modelId:
+        type: integer
+      params:
+        additionalProperties: {}
+        type: object
+      promptTemplate:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      retryTimes:
+        type: integer
+      timeoutMs:
+        type: integer
+      variableDefs:
+        items:
+          $ref: '#/definitions/domain.VariableDef'
+        type: array
+    type: object
+  http.CreateUserRequest:
+    properties:
+      displayName:
+        type: string
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - displayName
+    - password
+    - username
+    type: object
+  http.CreateWorkspaceRequest:
+    properties:
+      code:
+        type: string
+      name:
+        type: string
+    required:
+    - code
+    - name
+    type: object
   http.ErrorResponse:
     properties:
+      code:
+        type: string
       message:
         type: string
+    type: object
+  http.EvalCandidateDTO:
+    properties:
+      config:
+        $ref: '#/definitions/http.EvalConfigDTO'
+      id:
+        type: integer
+      kind:
+        type: string
+      name:
+        type: string
+      publishedVersionId:
+        type: integer
+      sceneVersionId:
+        type: integer
+    type: object
+  http.EvalCandidateRequest:
+    properties:
+      name:
+        type: string
+      override:
+        $ref: '#/definitions/http.ConfigOverrideDTO'
+      versionId:
+        type: integer
+    type: object
+  http.EvalComparePageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.EvalCompareRowDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.EvalCompareRowDTO:
+    properties:
+      item:
+        $ref: '#/definitions/http.EvalItemDTO'
+      results:
+        items:
+          $ref: '#/definitions/http.EvalResultDTO'
+        type: array
+    type: object
+  http.EvalConfigDTO:
+    properties:
+      fallbackModelId:
+        type: integer
+      modelId:
+        type: integer
+      params:
+        additionalProperties: {}
+        type: object
+      promptTemplate:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      retryTimes:
+        type: integer
+      timeoutMs:
+        type: integer
+      variableDefs:
+        items:
+          $ref: '#/definitions/domain.VariableDef'
+        type: array
+    type: object
+  http.EvalConfigReportDTO:
+    properties:
+      avgLatencyMs:
+        type: number
+      avgScore:
+        type: number
+      candidateId:
+        type: integer
+      completionTokens:
+        type: integer
+      diffAvgLatencyMs:
+        type: number
+      diffAvgScore:
+        type: number
+      diffFailRate:
+        type: number
+      diffPassRate:
+        type: number
+      diffTokens:
+        type: integer
+      failRate:
+        type: number
+      failed:
+        type: integer
+      formatRate:
+        type: number
+      judgeTokens:
+        type: integer
+      kind:
+        type: string
+      name:
+        type: string
+      p95LatencyMs:
+        type: number
+      passRate:
+        type: number
+      promptTokens:
+        type: integer
+      success:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.EvalDatasetDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      itemCount:
+        type: integer
+      name:
+        type: string
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      updatedAt:
+        type: string
+    type: object
+  http.EvalDatasetRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      sceneId:
+        type: integer
+    required:
+    - name
+    type: object
+  http.EvalFromLogsRequest:
+    properties:
+      apiKeyId:
+        type: integer
+      bizId:
+        type: string
+      dryRun:
+        description: 仅预览匹配数量
+        type: boolean
+      from:
+        type: string
+      limit:
+        type: integer
+      logIds:
+        items:
+          type: integer
+        type: array
+      modelId:
+        type: integer
+      status:
+        type: string
+      to:
+        type: string
+      traceId:
+        type: string
+      versionId:
+        type: integer
+    type: object
+  http.EvalFromLogsResponse:
+    properties:
+      added:
+        type: integer
+      matched:
+        type: integer
+      skipped:
+        type: integer
+      truncated:
+        type: boolean
+    type: object
+  http.EvalImportResponse:
+    properties:
+      added:
+        type: integer
+      errors:
+        items:
+          $ref: '#/definitions/eval.RowError'
+        type: array
+      skipped:
+        type: integer
+    type: object
+  http.EvalItemDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      expectedOutput: {}
+      id:
+        type: integer
+      input:
+        additionalProperties: {}
+        type: object
+      sourceLogId:
+        type: integer
+      tags:
+        items:
+          type: string
+        type: array
+      updatedAt:
+        type: string
+    type: object
+  http.EvalItemPageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.EvalItemDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.EvalItemRequest:
+    properties:
+      expectedOutput: {}
+      input:
+        additionalProperties: {}
+        type: object
+      tags:
+        items:
+          type: string
+        type: array
+    required:
+    - input
+    type: object
+  http.EvalPublishRequest:
+    properties:
+      activate:
+        type: boolean
+    type: object
+  http.EvalPublishResponse:
+    properties:
+      activated:
+        type: boolean
+      created:
+        type: boolean
+      versionId:
+        type: integer
+      versionNo:
+        type: integer
+    type: object
+  http.EvalReportDTO:
+    properties:
+      configs:
+        items:
+          $ref: '#/definitions/http.EvalConfigReportDTO'
+        type: array
+      doneCount:
+        type: integer
+      passScore:
+        type: number
+      status:
+        type: string
+      taskId:
+        type: integer
+      totalCount:
+        type: integer
+    type: object
+  http.EvalResultDTO:
+    properties:
+      autoScore:
+        type: number
+      candidateId:
+        type: integer
+      completionTokens:
+        type: integer
+      detail:
+        $ref: '#/definitions/domain.ScoreDetail'
+      errorMsg:
+        type: string
+      formatOk:
+        type: boolean
+      id:
+        type: integer
+      latencyMs:
+        type: integer
+      manualAt:
+        type: string
+      manualBy:
+        type: string
+      manualNote:
+        type: string
+      manualScore:
+        type: number
+      output:
+        type: string
+      promptTokens:
+        type: integer
+      reusedLogId:
+        type: integer
+      score:
+        type: number
+      status:
+        type: string
+    type: object
+  http.EvalScoreRequest:
+    properties:
+      note:
+        type: string
+      score:
+        type: number
+    type: object
+  http.EvalTaskConfigDTO:
+    properties:
+      concurrency:
+        type: integer
+      judge:
+        $ref: '#/definitions/domain.JudgeSpec'
+      passScore:
+        type: number
+      ruleWeight:
+        type: number
+      rules:
+        items:
+          $ref: '#/definitions/domain.RuleSpec'
+        type: array
+    type: object
+  http.EvalTaskDTO:
+    properties:
+      candidates:
+        items:
+          $ref: '#/definitions/http.EvalCandidateDTO'
+        type: array
+      config:
+        $ref: '#/definitions/http.EvalTaskConfigDTO'
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      datasetId:
+        type: integer
+      datasetName:
+        type: string
+      doneCount:
+        type: integer
+      errorMsg:
+        type: string
+      estimate:
+        $ref: '#/definitions/eval.Estimate'
+      finishedAt:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      startedAt:
+        type: string
+      status:
+        type: string
+      totalCount:
+        type: integer
+    type: object
+  http.EvalTaskPageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.EvalTaskDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.EvalTaskRequest:
+    properties:
+      baselineVersionId:
+        type: integer
+      candidates:
+        items:
+          $ref: '#/definitions/http.EvalCandidateRequest'
+        type: array
+      concurrency:
+        type: integer
+      datasetId:
+        type: integer
+      judge:
+        $ref: '#/definitions/domain.JudgeSpec'
+      name:
+        type: string
+      passScore:
+        type: number
+      ruleWeight:
+        type: number
+      rules:
+        items:
+          $ref: '#/definitions/domain.RuleSpec'
+        type: array
+    required:
+    - candidates
+    - datasetId
     type: object
   http.HealthResponse:
     properties:
       status:
         example: ok
         type: string
+    type: object
+  http.LoginRequest:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  http.MeResponse:
+    properties:
+      isSuper:
+        type: boolean
+      username:
+        type: string
+    type: object
+  http.MemberRef:
+    properties:
+      displayName:
+        type: string
+      id:
+        type: integer
+      username:
+        type: string
+    type: object
+  http.ModelDTO:
+    properties:
+      capabilities:
+        items:
+          type: string
+        type: array
+      contextLength:
+        type: integer
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      id:
+        type: integer
+      modelId:
+        type: string
+      name:
+        type: string
+      providerId:
+        type: integer
+      status:
+        type: string
+      taskType:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.ModelInfo:
+    properties:
+      created:
+        type: integer
+      description:
+        type: string
+      id:
+        type: string
+      object:
+        type: string
+      owned_by:
+        type: string
+      variables:
+        items:
+          $ref: '#/definitions/http.ModelVariable'
+        type: array
+    type: object
+  http.ModelListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/http.ModelInfo'
+        type: array
+      object:
+        type: string
+    type: object
+  http.ModelRequest:
+    properties:
+      capabilities:
+        items:
+          type: string
+        type: array
+      contextLength:
+        type: integer
+      modelId:
+        type: string
+      name:
+        type: string
+      providerId:
+        type: integer
+    required:
+    - name
+    type: object
+  http.ModelVariable:
+    properties:
+      default:
+        type: string
+      description:
+        type: string
+      name:
+        type: string
+      required:
+        type: boolean
+    type: object
+  http.OpenAIErrorBody:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+      param:
+        type: string
+      trace_id:
+        description: 调用日志的 traceId；请求未进入调用链路时为空
+        type: string
+      type:
+        type: string
+    type: object
+  http.OpenAIErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/http.OpenAIErrorBody'
+    type: object
+  http.PlaygroundAppendRequest:
+    properties:
+      apiKeyId:
+        type: integer
+      inputMode:
+        type: string
+      messages:
+        items:
+          $ref: '#/definitions/http.PlaygroundMessageInput'
+        type: array
+      options:
+        additionalProperties: {}
+        type: object
+      sceneCode:
+        type: string
+    required:
+    - messages
+    type: object
+  http.PlaygroundMessageDTO:
+    properties:
+      bizId:
+        type: string
+      completionTokens:
+        type: integer
+      content:
+        type: string
+      createdAt:
+        type: string
+      debug:
+        type: object
+      errorMsg:
+        type: string
+      firstTokenMs:
+        type: integer
+      id:
+        type: integer
+      latencyMs:
+        type: integer
+      promptTokens:
+        type: integer
+      rawResponse:
+        type: string
+      role:
+        type: string
+      status:
+        type: string
+      traceId:
+        type: string
+    type: object
+  http.PlaygroundMessageInput:
+    properties:
+      bizId:
+        type: string
+      completionTokens:
+        type: integer
+      content:
+        type: string
+      debug:
+        type: object
+      errorMsg:
+        type: string
+      firstTokenMs:
+        type: integer
+      latencyMs:
+        type: integer
+      promptTokens:
+        type: integer
+      rawResponse:
+        type: string
+      role:
+        type: string
+      status:
+        type: string
+      traceId:
+        type: string
+    required:
+    - role
+    type: object
+  http.PlaygroundRenameRequest:
+    properties:
+      title:
+        type: string
+    required:
+    - title
+    type: object
+  http.PlaygroundSessionDTO:
+    properties:
+      apiKeyId:
+        type: integer
+      createdAt:
+        type: string
+      id:
+        type: integer
+      inputMode:
+        type: string
+      options:
+        additionalProperties: {}
+        type: object
+      sceneCode:
+        type: string
+      title:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.PlaygroundSessionDetailDTO:
+    properties:
+      apiKeyId:
+        type: integer
+      createdAt:
+        type: string
+      id:
+        type: integer
+      inputMode:
+        type: string
+      messages:
+        items:
+          $ref: '#/definitions/http.PlaygroundMessageDTO'
+        type: array
+      options:
+        additionalProperties: {}
+        type: object
+      sceneCode:
+        type: string
+      title:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.PlaygroundSessionPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.PlaygroundSessionDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  http.PlaygroundSessionRequest:
+    properties:
+      apiKeyId:
+        type: integer
+      inputMode:
+        type: string
+      options:
+        additionalProperties: {}
+        type: object
+      sceneCode:
+        type: string
+      title:
+        type: string
+    required:
+    - title
+    type: object
+  http.ProviderDTO:
+    properties:
+      baseUrl:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      credentialMasked:
+        type: string
+      credentialSet:
+        type: boolean
+      id:
+        type: integer
+      name:
+        type: string
+      status:
+        type: string
+      type:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.ProviderRequest:
+    properties:
+      baseUrl:
+        type: string
+      credential:
+        type: string
+      name:
+        type: string
+      type:
+        type: string
+    required:
+    - baseUrl
+    - name
+    type: object
+  http.ResetPasswordRequest:
+    properties:
+      password:
+        type: string
+    required:
+    - password
+    type: object
+  http.ResponsesRequest:
+    properties:
+      biz_id:
+        description: 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id
+        type: string
+      debug:
+        description: true 时响应附带发给上游的请求参数（不含凭证）
+        type: boolean
+      input:
+        description: 文本，或 message 条目数组（content 为文本 / input_text 片段数组 / JSON 对象）；可为空
+      instructions:
+        description: Instructions 仅在原样透传（user 消息为非 JSON 文本）时作为首条 system 消息，渲染模板时被忽略。
+        type: string
+      model:
+        type: string
+      stream:
+        type: boolean
+    type: object
+  http.SceneActivationDTO:
+    properties:
+      createdAt:
+        type: string
+      fromVersionId:
+        type: integer
+      id:
+        type: integer
+      operator:
+        type: string
+      toVersionId:
+        type: integer
+    type: object
+  http.SceneDTO:
+    properties:
+      activatedAt:
+        type: string
+      activatedBy:
+        type: string
+      activeVersionId:
+        type: integer
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      sceneCode:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  http.SceneRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      sceneCode:
+        description: 创建时可选，留空由后端生成 10 位小写字母
+        type: string
+    required:
+    - name
+    type: object
+  http.SceneVersionDTO:
+    properties:
+      changedFields:
+        description: ChangedFields 相对上一版本变化的字段（仅版本列表返回；首个版本为空）
+        items:
+          type: string
+        type: array
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      fallbackModelId:
+        type: integer
+      id:
+        type: integer
+      modelId:
+        type: integer
+      params:
+        additionalProperties: {}
+        type: object
+      promptTemplate:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      remark:
+        type: string
+      retryTimes:
+        type: integer
+      sceneId:
+        type: integer
+      status:
+        type: string
+      timeoutMs:
+        type: integer
+      variableDefs:
+        items:
+          $ref: '#/definitions/domain.VariableDef'
+        type: array
+      versionNo:
+        type: integer
+    type: object
+  http.SceneVersionRequest:
+    properties:
+      expectedLatestVersionId:
+        description: ExpectedLatestVersionID 乐观锁：编辑时所见的最新版本 ID（0 表示尚无版本）；与当前不一致返回
+          409
+        type: integer
+      fallbackModelId:
+        type: integer
+      modelId:
+        type: integer
+      params:
+        additionalProperties: {}
+        type: object
+      promptTemplate:
+        items:
+          $ref: '#/definitions/domain.PromptMessage'
+        type: array
+      remark:
+        type: string
+      retryTimes:
+        type: integer
+      timeoutMs:
+        type: integer
+      variableDefs:
+        items:
+          $ref: '#/definitions/domain.VariableDef'
+        type: array
+    required:
+    - modelId
+    - promptTemplate
+    type: object
+  http.SetMembersRequest:
+    properties:
+      userIds:
+        items:
+          type: integer
+        type: array
+    type: object
+  http.SetWorkspacesRequest:
+    properties:
+      workspaceIds:
+        items:
+          type: integer
+        type: array
+    type: object
+  http.SettingDTO:
+    properties:
+      default:
+        type: string
+      group:
+        type: string
+      key:
+        type: string
+      kind:
+        enum:
+        - int
+        - bool
+        - enum
+        - string
+        - secret
+        type: string
+      label:
+        type: string
+      locked:
+        type: boolean
+      mode:
+        enum:
+        - hot
+        - restart
+        - readonly
+        type: string
+      options:
+        items:
+          type: string
+        type: array
+      pendingRestart:
+        type: boolean
+      readOnly:
+        type: boolean
+      sensitive:
+        type: boolean
+      source:
+        enum:
+        - default
+        - dotenv
+        - file
+        - env
+        type: string
+      value:
+        type: string
+    type: object
+  http.SettingsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.SettingDTO'
+        type: array
+      notices:
+        items:
+          type: string
+        type: array
+      pendingRestart:
+        items:
+          type: string
+        type: array
+    type: object
+  http.SetupCheckDTO:
+    properties:
+      message:
+        type: string
+      name:
+        type: string
+      status:
+        enum:
+        - pass
+        - fail
+        - warn
+        type: string
+    type: object
+  http.SetupInitializeRequest:
+    properties:
+      adminPassword:
+        type: string
+      adminUsername:
+        type: string
+      database:
+        type: string
+      dbType:
+        enum:
+        - local
+        - remote
+        type: string
+      existingDataAction:
+        description: ExistingDataAction 目标库已初始化时的处理方式：reset 清空所有数据重新初始化，skip 跳过数据库初始化
+        enum:
+        - reset
+        - skip
+        type: string
+      host:
+        type: string
+      password:
+        type: string
+      port:
+        type: integer
+      resetConfirm:
+        description: ResetConfirm 选择 reset 时必须输入的数据库名（不可恢复操作的二次确认）
+        type: string
+      sessionSecret:
+        description: SessionSecret 会话密钥：留空沿用已有值或自动生成
+        type: string
+      sslMode:
+        enum:
+        - disable
+        - allow
+        - prefer
+        - require
+        - verify-ca
+        - verify-full
+        type: string
+      user:
+        type: string
+    required:
+    - adminPassword
+    - adminUsername
+    - dbType
+    type: object
+  http.SetupPrefillDTO:
+    properties:
+      database:
+        type: string
+      host:
+        type: string
+      password:
+        type: string
+      port:
+        type: integer
+      sslMode:
+        type: string
+      user:
+        type: string
+    type: object
+  http.SetupStatusResponse:
+    properties:
+      databasePrefill:
+        allOf:
+        - $ref: '#/definitions/http.SetupPrefillDTO'
+        description: DatabasePrefill 已配置 DATABASE_URL 时用于回填页面（含明文密码）
+      initialized:
+        type: boolean
+      localDatabaseAvailable:
+        type: boolean
+      message:
+        type: string
+      migrationApplied:
+        type: integer
+      migrationTotal:
+        type: integer
+      phase:
+        enum:
+        - validating
+        - connecting
+        - migrating
+        - seeding
+        - persisting
+        - activating
+        type: string
+      sessionSecret:
+        description: SessionSecret 已存在的会话密钥（回填用）
+        type: string
+      state:
+        enum:
+        - idle
+        - running
+        - done
+        - failed
+        type: string
+      tokenRequired:
+        type: boolean
+    type: object
+  http.SetupTestRequest:
+    properties:
+      database:
+        type: string
+      dbType:
+        enum:
+        - local
+        - remote
+        type: string
+      existingDataAction:
+        description: ExistingDataAction 已选择的处理方式（可选），用于让检测结果反映该选择
+        enum:
+        - reset
+        - skip
+        type: string
+      host:
+        type: string
+      password:
+        type: string
+      port:
+        type: integer
+      sslMode:
+        enum:
+        - disable
+        - allow
+        - prefer
+        - require
+        - verify-ca
+        - verify-full
+        type: string
+      user:
+        type: string
+    required:
+    - dbType
+    type: object
+  http.SetupTestResponse:
+    properties:
+      checks:
+        items:
+          $ref: '#/definitions/http.SetupCheckDTO'
+        type: array
+      databaseName:
+        description: DatabaseName 目标库名（仅 existingData 时给出），用于清空前的二次确认
+        type: string
+      existingData:
+        description: ExistingData 目标库已初始化，需要用户选择清空重来或跳过
+        type: boolean
+      migrationDirty:
+        description: MigrationDirty 迁移处于 dirty 状态：不允许跳过，只能清空
+        type: boolean
+      ok:
+        type: boolean
+    type: object
+  http.StatusRequest:
+    properties:
+      status:
+        type: string
+    required:
+    - status
+    type: object
+  http.SyncModelsResponse:
+    properties:
+      added:
+        type: integer
+      existing:
+        type: integer
+    type: object
+  http.TestModelResponse:
+    properties:
+      latencyMs:
+        type: integer
+      message:
+        type: string
+      ok:
+        type: boolean
+    type: object
+  http.UpdateSettingsRequest:
+    properties:
+      values:
+        additionalProperties:
+          type: string
+        type: object
+    required:
+    - values
+    type: object
+  http.UpdateUserRequest:
+    properties:
+      displayName:
+        type: string
+    required:
+    - displayName
+    type: object
+  http.UpdateWorkspaceRequest:
+    properties:
+      name:
+        type: string
+    required:
+    - name
+    type: object
+  http.UsagePointDTO:
+    properties:
+      callCount:
+        type: integer
+      completionTokens:
+        type: integer
+      date:
+        type: string
+      failCount:
+        type: integer
+      promptTokens:
+        type: integer
+      totalTokens:
+        type: integer
+    type: object
+  http.UsageRankDTO:
+    properties:
+      callCount:
+        type: integer
+      completionTokens:
+        type: integer
+      desc:
+        description: 中文描述：Scene 名称 / 模型所属供应商
+        type: string
+      failCount:
+        type: integer
+      id:
+        type: integer
+      label:
+        type: string
+      promptTokens:
+        type: integer
+      totalTokens:
+        type: integer
+    type: object
+  http.UserDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      displayName:
+        type: string
+      id:
+        type: integer
+      isSuper:
+        type: boolean
+      lastLoginAt:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+      username:
+        type: string
+      workspaces:
+        description: 拥有的工作空间；超级管理员为全部，此处为空
+        items:
+          $ref: '#/definitions/http.WorkspaceRef'
+        type: array
+    type: object
+  http.VersionCompareResponse:
+    properties:
+      a:
+        $ref: '#/definitions/http.SceneVersionDTO'
+      b:
+        $ref: '#/definitions/http.SceneVersionDTO'
+      diffs:
+        items:
+          $ref: '#/definitions/admin.VersionDiff'
+        type: array
     type: object
   http.WorkspaceDTO:
     properties:
@@ -21,17 +1639,2067 @@ definitions:
         type: string
       id:
         type: integer
+      members:
+        description: 拥有该空间的用户（不含天然拥有全部空间的超级管理员）
+        items:
+          $ref: '#/definitions/http.MemberRef'
+        type: array
       name:
         type: string
       updatedAt:
         type: string
     type: object
+  http.WorkspaceRef:
+    properties:
+      code:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
 info:
   contact: {}
-  description: aione LLM Hub 管理端与调用入口 API
-  title: aione LLM Hub API
+  description: AiOne LLM Hub 管理端与调用入口 API
+  title: AiOne LLM Hub API
   version: "0.1"
 paths:
+  /api/admin/api-keys:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.ApiKeyDTO'
+            type: array
+      summary: API Key 列表（脱敏）
+      tags:
+      - admin-apikey
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ApiKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.ApiKeyDetailDTO'
+      summary: 创建 API Key
+      tags:
+      - admin-apikey
+  /api/admin/api-keys/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除 API Key
+      tags:
+      - admin-apikey
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ApiKeyDetailDTO'
+      summary: API Key 详情（含完整 Key）
+      tags:
+      - admin-apikey
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: API Key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ApiKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ApiKeyDTO'
+      summary: 修改 API Key（名称、过期时间、场景白名单）
+      tags:
+      - admin-apikey
+  /api/admin/api-keys/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: API Key ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: 启用/停用 API Key
+      tags:
+      - admin-apikey
+  /api/admin/auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 凭据
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.MeResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 管理端登录
+      tags:
+      - admin-auth
+  /api/admin/auth/logout:
+    post:
+      responses:
+        "204":
+          description: No Content
+      summary: 管理端登出
+      tags:
+      - admin-auth
+  /api/admin/auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.MeResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 当前登录账号
+      tags:
+      - admin-auth
+  /api/admin/call-logs:
+    get:
+      description: 默认最近 24 小时，最大跨度 30 天
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 开始时间 RFC3339（含）
+        in: query
+        name: from
+        type: string
+      - description: 结束时间 RFC3339（不含）
+        in: query
+        name: to
+        type: string
+      - description: 场景编码
+        in: query
+        name: sceneCode
+        type: string
+      - description: Scene 版本 ID
+        in: query
+        name: versionId
+        type: integer
+      - description: 模型 ID
+        in: query
+        name: modelId
+        type: integer
+      - description: success/failed/interrupted
+        in: query
+        name: status
+        type: string
+      - description: invoke/openai
+        in: query
+        name: entryType
+        type: string
+      - description: API Key ID
+        in: query
+        name: apiKeyId
+        type: integer
+      - description: traceId
+        in: query
+        name: traceId
+        type: string
+      - description: 业务 ID
+        in: query
+        name: bizId
+        type: string
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20，最大 500
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.CallLogPageDTO'
+      summary: 调用日志组合检索
+      tags:
+      - admin-calllog
+  /api/admin/call-logs/{id}:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 日志 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.CallLogDetailDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 调用日志详情
+      tags:
+      - admin-calllog
+  /api/admin/eval-datasets:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 按 Scene 过滤
+        in: query
+        name: sceneId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.EvalDatasetDTO'
+            type: array
+      summary: 评测集列表
+      tags:
+      - admin-eval-dataset
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalDatasetRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.EvalDatasetDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建评测集
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除评测集（逻辑删除）
+      tags:
+      - admin-eval-dataset
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalDatasetDTO'
+      summary: 评测集详情
+      tags:
+      - admin-eval-dataset
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 评测集
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalDatasetRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalDatasetDTO'
+      summary: 修改评测集
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/import:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 任一行校验失败则整体不写入，返回 errors 报告
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: xlsx 文件
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalImportResponse'
+      summary: 导入评测集条目（Excel）
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/items:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20，最大 200
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalItemPageDTO'
+      summary: 评测集条目列表
+      tags:
+      - admin-eval-dataset
+    post:
+      consumes:
+      - application/json
+      description: 输入内容与已有条目相同时跳过（skipped=1）
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 条目
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalItemRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.EvalFromLogsResponse'
+      summary: 新增评测集条目
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/items/{itemId}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 条目 ID
+        in: path
+        name: itemId
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除评测集条目
+      tags:
+      - admin-eval-dataset
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 条目 ID
+        in: path
+        name: itemId
+        required: true
+        type: integer
+      - description: 条目
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalItemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalItemDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改评测集条目
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/items/from-logs:
+    post:
+      consumes:
+      - application/json
+      description: dryRun=true 仅返回匹配数量；logIds 非空时按指定日志加入（日志详情页一键加入）；否则按筛选条件取最新的 limit
+        条
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 筛选条件
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalFromLogsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalFromLogsResponse'
+      summary: 从调用日志创建评测集条目
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-datasets/{id}/template:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 评测集 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      summary: 下载评测集 Excel 导入模板
+      tags:
+      - admin-eval-dataset
+  /api/admin/eval-tasks:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 按评测集过滤
+        in: query
+        name: datasetId
+        type: integer
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalTaskPageDTO'
+      summary: 评测任务列表
+      tags:
+      - admin-eval-task
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.EvalTaskDTO'
+      summary: 创建评测任务（待执行）
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除评测任务（物理删除回放结果）
+      tags:
+      - admin-eval-task
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalTaskDTO'
+      summary: 评测任务详情（含候选与进度）
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/cancel:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalTaskDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 取消评测任务
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/candidates/{candidateId}/publish:
+    post:
+      consumes:
+      - application/json
+      description: 仅已完成的任务可发布；候选本身是已有版本时不重复创建，仅可设为生效
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 候选 ID
+        in: path
+        name: candidateId
+        required: true
+        type: integer
+      - description: 是否设为生效
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/http.EvalPublishRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalPublishResponse'
+      summary: 发布候选为 Scene 新版本
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/report:
+    get:
+      description: 失败条目计入失败率，不计入质量分均值与延迟；通过率分母为该配置全部条目；质量分以人工分优先
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalReportDTO'
+      summary: 评测对比报告
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/results:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: worse_than_baseline / failed / reviewed
+        in: query
+        name: filter
+        type: string
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalComparePageDTO'
+      summary: 逐条样本对比
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/results/{resultId}/score:
+    put:
+      consumes:
+      - application/json
+      description: score 为空表示撤销人工分，有效分回落到自动分；任务运行中也可评
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 结果 ID
+        in: path
+        name: resultId
+        required: true
+        type: integer
+      - description: 评分
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalScoreRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalResultDTO'
+      summary: 人工评分（覆盖自动分）
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/{id}/start:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.EvalTaskDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 启动评测任务
+      tags:
+      - admin-eval-task
+  /api/admin/eval-tasks/estimate:
+    post:
+      consumes:
+      - application/json
+      description: 按与创建相同的规则校验并返回预估，不创建任务
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 任务配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.EvalTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/eval.Estimate'
+      summary: 预估评测调用量
+      tags:
+      - admin-eval-task
+  /api/admin/models:
+    get:
+      parameters:
+      - description: 按供应商过滤
+        in: query
+        name: providerId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.ModelDTO'
+            type: array
+      summary: 模型列表
+      tags:
+      - admin-provider
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 模型
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ModelRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.ModelDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 注册模型
+      tags:
+      - admin-provider
+  /api/admin/models/{id}:
+    delete:
+      parameters:
+      - description: 模型 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除模型（被引用则返回 409）
+      tags:
+      - admin-provider
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 模型 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 模型
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ModelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ModelDTO'
+      summary: 修改模型
+      tags:
+      - admin-provider
+  /api/admin/models/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 模型 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态 active/disabled
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: 启用/停用模型
+      tags:
+      - admin-provider
+  /api/admin/models/{id}/test:
+    post:
+      parameters:
+      - description: 模型 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.TestModelResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 测试模型是否可用（发送一条极短请求）
+      tags:
+      - admin-provider
+  /api/admin/playground/sessions:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 30，最大 100
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionPage'
+      summary: 我的场景测试会话（仅当前操作人）
+      tags:
+      - admin-playground
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.PlaygroundSessionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionDTO'
+      summary: 新建场景测试会话
+      tags:
+      - admin-playground
+  /api/admin/playground/sessions/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除会话（连同消息不再可见）
+      tags:
+      - admin-playground
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionDetailDTO'
+      summary: 会话详情（含消息）；非本人会话返回 404
+      tags:
+      - admin-playground
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 标题
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.PlaygroundRenameRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionDTO'
+      summary: 重命名会话
+      tags:
+      - admin-playground
+  /api/admin/playground/sessions/{id}/messages:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 会话 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 消息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.PlaygroundAppendRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.PlaygroundSessionDetailDTO'
+      summary: 追加消息并同步会话的 Key/场景/模式/选项
+      tags:
+      - admin-playground
+  /api/admin/providers:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.ProviderDTO'
+            type: array
+      summary: 供应商列表
+      tags:
+      - admin-provider
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 供应商
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.ProviderDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建供应商
+      tags:
+      - admin-provider
+  /api/admin/providers/{id}:
+    delete:
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除供应商
+      tags:
+      - admin-provider
+    get:
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ProviderDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 供应商详情
+      tags:
+      - admin-provider
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 供应商
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ProviderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ProviderDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改供应商
+      tags:
+      - admin-provider
+  /api/admin/providers/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态 active/disabled
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: 启用/停用供应商
+      tags:
+      - admin-provider
+  /api/admin/providers/{id}/sync-models:
+    post:
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SyncModelsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 加载远端模型（注册上游存在而本地缺失的模型）
+      tags:
+      - admin-provider
+  /api/admin/scenes:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.SceneDTO'
+            type: array
+      summary: Scene 列表
+      tags:
+      - admin-scene
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SceneRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.SceneDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建 Scene
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除 Scene
+      tags:
+      - admin-scene
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SceneDTO'
+      summary: Scene 详情
+      tags:
+      - admin-scene
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Scene
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SceneRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SceneDTO'
+      summary: 修改 Scene
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/activations:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.SceneActivationDTO'
+            type: array
+      summary: Scene 生效版本切换历史
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.SceneVersionDTO'
+            type: array
+      summary: Scene 版本列表
+      tags:
+      - admin-scene
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SceneVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.SceneVersionDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 新建 Scene 版本
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions/{vid}:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID
+        in: path
+        name: vid
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SceneVersionDTO'
+      summary: Scene 版本详情
+      tags:
+      - admin-scene
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID
+        in: path
+        name: vid
+        required: true
+        type: integer
+      - description: 版本配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SceneVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SceneVersionDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改 Scene 版本（保存即新增一条版本，版本号 = 最大值 +1）
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions/{vid}/activate:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID
+        in: path
+        name: vid
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 激活此版本（上线新版本或切回历史版本，均记录一条切换事件）
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions/{vid}/archive:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID
+        in: path
+        name: vid
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 归档版本
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/versions/compare:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 版本 ID A
+        in: query
+        name: a
+        required: true
+        type: integer
+      - description: 版本 ID B
+        in: query
+        name: b
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.VersionCompareResponse'
+      summary: 版本对比
+      tags:
+      - admin-scene
+  /api/admin/settings:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SettingsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 查询系统设置（敏感项脱敏）
+      tags:
+      - admin-settings
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 被修改的参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.UpdateSettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SettingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 批量修改系统设置，即时类参数立即生效，其余待重启
+      tags:
+      - admin-settings
+  /api/admin/usage/rank:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: scene/version/model/apiKey
+        in: query
+        name: by
+        required: true
+        type: string
+      - description: 开始日期 YYYY-MM-DD
+        in: query
+        name: from
+        type: string
+      - description: 结束日期 YYYY-MM-DD
+        in: query
+        name: to
+        type: string
+      - description: 条数，默认 10，最大 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.UsageRankDTO'
+            type: array
+      summary: 按维度的用量排行（按 token 降序）
+      tags:
+      - admin-usage
+  /api/admin/usage/trend:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 开始日期 YYYY-MM-DD，默认 6 天前
+        in: query
+        name: from
+        type: string
+      - description: 结束日期 YYYY-MM-DD，默认今天
+        in: query
+        name: to
+        type: string
+      - description: 按 Scene 过滤
+        in: query
+        name: sceneId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.UsagePointDTO'
+            type: array
+      summary: 每日用量趋势（无数据日期补 0）
+      tags:
+      - admin-usage
+  /api/admin/users:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.UserDTO'
+            type: array
+      summary: 用户列表
+      tags:
+      - admin-user
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.CreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.UserDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建用户
+      tags:
+      - admin-user
+  /api/admin/users/{id}:
+    delete:
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除用户
+      tags:
+      - admin-user
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 用户
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.UpdateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.UserDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改用户姓名
+      tags:
+      - admin-user
+  /api/admin/users/{id}/password:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 新密码
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ResetPasswordRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 重置用户密码
+      tags:
+      - admin-user
+  /api/admin/users/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 启用/停用用户
+      tags:
+      - admin-user
+  /api/admin/users/{id}/workspaces:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 用户 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 工作空间 ID 列表
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SetWorkspacesRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 设置用户拥有的工作空间（整体替换）
+      tags:
+      - admin-user
   /api/admin/workspaces:
     get:
       produces:
@@ -43,13 +3711,229 @@ paths:
             items:
               $ref: '#/definitions/http.WorkspaceDTO'
             type: array
-        "500":
-          description: Internal Server Error
+        "401":
+          description: Unauthorized
           schema:
             $ref: '#/definitions/http.ErrorResponse'
       summary: 工作空间列表
       tags:
-      - admin
+      - admin-workspace
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作空间
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.CreateWorkspaceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.WorkspaceDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 创建工作空间
+      tags:
+      - admin-workspace
+  /api/admin/workspaces/{id}:
+    delete:
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 删除工作空间
+      tags:
+      - admin-workspace
+    get:
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.WorkspaceDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 工作空间详情
+      tags:
+      - admin-workspace
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 工作空间
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.UpdateWorkspaceRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.WorkspaceDTO'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改工作空间
+      tags:
+      - admin-workspace
+  /api/admin/workspaces/{id}/members:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 用户 ID 列表
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SetMembersRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 设置工作空间拥有的用户（整体替换）
+      tags:
+      - admin-workspace
+  /api/setup/initialize:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 安装令牌（配置了 SETUP_TOKEN 时必填）
+        in: header
+        name: X-Setup-Token
+        type: string
+      - description: 管理员与数据库信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SetupInitializeRequest'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/http.SetupStatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 开始初始化（异步，经状态接口轮询进度；仅安装模式）
+      tags:
+      - setup
+  /api/setup/status:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SetupStatusResponse'
+      summary: 安装状态（安装模式）
+      tags:
+      - setup
+  /api/setup/test-database:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 安装令牌（配置了 SETUP_TOKEN 时必填）
+        in: header
+        name: X-Setup-Token
+        type: string
+      - description: 数据库信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SetupTestRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.SetupTestResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 检测数据库连通性与权限（仅安装模式）
+      tags:
+      - setup
   /healthz:
     get:
       produces:
@@ -62,4 +3946,128 @@ paths:
       summary: 存活检查
       tags:
       - system
+  /v1/chat/completions:
+    post:
+      consumes:
+      - application/json
+      description: model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非
+        JSON 文本时不渲染模板，消息原样传给上游；temperature 等参数被忽略；debug=true 时响应附带发给上游的请求参数（非流式为顶层
+        debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
+      parameters:
+      - description: OpenAI 格式请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ChatCompletionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: OpenAI 兼容入口
+      tags:
+      - openai
+  /v1/models:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ModelListResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 当前 API Key 可调用的 sceneCode 列表（每项附带场景描述 description 与生效版本的变量定义 variables）
+      tags:
+      - openai
+  /v1/models/{model}:
+    get:
+      parameters:
+      - description: sceneCode
+        in: path
+        name: model
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.ModelInfo'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 按 sceneCode 检索模型（当前 API Key 须有权调用）；额外返回场景描述与生效版本的变量定义 variables
+      tags:
+      - openai
+  /v1/responses:
+    post:
+      consumes:
+      - application/json
+      description: 与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填
+        sceneCode；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON
+        文本时不渲染模板，input 与 instructions 原样传给上游；temperature 等参数被忽略；响应为 Responses 格式（非流式为
+        response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层
+        debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格
+      parameters:
+      - description: OpenAI Responses 格式请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ResponsesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: OpenAI Responses 兼容入口
+      tags:
+      - openai
+securityDefinitions:
+  BearerAuth:
+    description: 格式：Bearer <API Key>
+    in: header
+    name: Authorization
+    type: apiKey
 swagger: "2.0"

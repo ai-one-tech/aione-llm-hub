@@ -1,0 +1,509 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"aione-llm-hub/server/internal/domain"
+	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/secret"
+	"aione-llm-hub/server/internal/usecase/port"
+)
+
+// Sink 用例向外产出数据的抽象，避免用例层依赖 gin；流式写出与 Flush 由适配层实现。
+type Sink interface {
+	SetHeader(key, val string)
+	WriteJSON(status int, body []byte) error
+	BeginStream() error
+	WriteEvent(ev []byte) error
+}
+
+// Input 一次调用的入参；两个入口解析出 sceneCode 与变量后复用同一条链路。
+type Input struct {
+	Key       *domain.ApiKey
+	SceneCode string
+	Variables map[string]any
+	// Messages 非空时原样作为上游消息，不渲染 Scene 模板（调用方传入的非 JSON 文本消息）。
+	Messages      []domain.PromptMessage
+	Stream        bool
+	BizID         string
+	EntryType     string
+	Source        string            // 调用来源，空视为 api
+	APIPath       string            // 客户端调用的 API 路径
+	ClientHeaders map[string]string // debug 时客户端原始请求头
+	ClientBody    string            // debug 时客户端原始请求体
+	Debug         bool              // 为 true 时在响应中附带发给上游的请求参数（不含凭证）
+}
+
+type sceneLister interface {
+	ListInfos(ctx context.Context, workspaceID int64) ([]domain.SceneInfo, error)
+}
+
+// Service 网关调用用例：鉴权 → Scene → 渲染 → 转发（重试/降级）→ 记录。
+type Service struct {
+	auth      *Authenticator
+	scenes    port.SceneLoader
+	lister    sceneLister
+	providers port.ProviderFactory
+	rec       port.CallRecorder
+	now       func() time.Time
+}
+
+func NewService(auth *Authenticator, scenes port.SceneLoader, lister sceneLister, providers port.ProviderFactory, rec port.CallRecorder) *Service {
+	if rec == nil {
+		rec = NopRecorder{}
+	}
+	return &Service{auth: auth, scenes: scenes, lister: lister, providers: providers, rec: rec, now: time.Now}
+}
+
+// NopRecorder 丢弃日志事件。
+type NopRecorder struct{}
+
+func (NopRecorder) Record(*domain.CallEvent) {}
+
+func (s *Service) Authenticate(ctx context.Context, rawKey string) (*domain.ApiKey, error) {
+	return s.auth.Authenticate(ctx, rawKey)
+}
+
+// ListScenes 返回 Key 可调用的场景信息（已有生效版本且在白名单内），含描述与变量定义。
+func (s *Service) ListScenes(ctx context.Context, k *domain.ApiKey) ([]domain.SceneInfo, error) {
+	infos, err := s.lister.ListInfos(ctx, k.WorkspaceID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	out := make([]domain.SceneInfo, 0, len(infos))
+	for _, in := range infos {
+		if k.AllowsScene(in.Code) {
+			out = append(out, in)
+		}
+	}
+	return out, nil
+}
+
+// sourceOf 规整调用来源：仅 playground 被识别，其余一律按 api，避免写入任意取值。
+func sourceOf(s string) string {
+	if s == domain.SourcePlayground {
+		return domain.SourcePlayground
+	}
+	return domain.SourceAPI
+}
+
+// DescribeScene 按 sceneCode 检索场景的描述与生效版本的变量定义（/v1/models/{model}）。
+// 不在白名单、不存在或没有生效版本一律按 404 处理，不泄露变量信息。
+func (s *Service) DescribeScene(ctx context.Context, k *domain.ApiKey, code string) (*domain.SceneInfo, error) {
+	notFound := apperr.NotFound("模型 " + code + " 不存在或无权调用")
+	if !k.AllowsScene(code) {
+		return nil, notFound
+	}
+	rt, err := s.scenes.Load(ctx, k.WorkspaceID, code)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, notFound
+	}
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	vars := rt.Version.Variables
+	if vars == nil {
+		vars = []domain.VariableDef{}
+	}
+	return &domain.SceneInfo{Code: rt.Scene.Code, Description: domain.SceneDisplayDesc(rt.Scene.Name, rt.Scene.Description), Variables: vars}, nil
+}
+
+// EstimateTokens 粗略估算：ASCII 约 4 字节/token，其余字符约 1 字符/token。仅用于展示。
+func EstimateTokens(s string) int {
+	ascii, other := 0, 0
+	for _, r := range s {
+		if r < utf8.RuneSelf {
+			ascii++
+		} else {
+			other++
+		}
+	}
+	return (ascii+3)/4 + other
+}
+
+func buildBody(rt *domain.SceneRuntime, tgt *domain.ResolvedModel, msgs []domain.PromptMessage, stream bool) map[string]any {
+	return BuildUpstreamBody(rt.Version.Params, tgt.Model.ModelID, msgs, stream)
+}
+
+// BuildUpstreamBody 合并 Scene 调用参数、上游模型名与消息，构造发往上游的请求体（评测回放共用）。
+func BuildUpstreamBody(params map[string]any, upstreamModel string, msgs []domain.PromptMessage, stream bool) map[string]any {
+	b := map[string]any{}
+	for k, v := range params {
+		switch k {
+		case "model", "messages", "stream", "stream_options":
+			continue // 由网关控制
+		}
+		b[k] = v
+	}
+	b["model"] = upstreamModel
+	b["messages"] = msgs
+	if stream {
+		b["stream"] = true
+		b["stream_options"] = map[string]any{"include_usage": true}
+	}
+	return b
+}
+
+// attemptResult 单次上游尝试的结果。
+type attemptResult struct {
+	started bool // 已向客户端写出数据，之后不得重试/降级
+}
+
+// Execute 执行一次调用。返回 error 且 Sink 尚未写出时，由调用方写错误响应。
+func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) {
+	start := s.now()
+	ev := &domain.CallEvent{
+		TraceID: "tr_" + mustHex(12), EntryType: in.EntryType, APIPath: in.APIPath, BizID: in.BizID, Source: sourceOf(in.Source), WorkspaceID: in.Key.WorkspaceID,
+		ApiKeyID: in.Key.ID, SceneCode: in.SceneCode, InputVars: in.Variables, Stream: in.Stream, CreatedAt: start,
+	}
+	sink.SetHeader("X-Trace-Id", ev.TraceID)
+	if in.Debug {
+		ev.ClientRequest = clientRequestJSON(in)
+	}
+
+	if err := s.auth.CheckScene(in.Key, in.SceneCode); err != nil {
+		return err
+	}
+	rt, err := s.scenes.Load(ctx, in.Key.WorkspaceID, in.SceneCode)
+	if errors.Is(err, domain.ErrNotFound) {
+		return apperr.NotFound("Scene 不存在或没有生效版本")
+	}
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	ev.SceneID, ev.SceneVersionID, ev.VersionNo, ev.ModelID = rt.Scene.ID, rt.Version.ID, rt.Version.VersionNo, rt.Primary.Model.ID
+
+	// 从此处起每次调用都有日志（成功/失败/中断），由守卫统一投递。
+	var started bool
+	defer func() {
+		ev.LatencyMS = s.now().Sub(start).Milliseconds()
+		switch {
+		case err == nil:
+			ev.Status = domain.CallSuccess
+		case ctx.Err() != nil:
+			ev.Status, ev.ErrorMsg = domain.CallInterrupted, "客户端中断"
+		default:
+			ev.Status, ev.ErrorMsg = domain.CallFailed, err.Error()
+		}
+		s.rec.Record(ev)
+	}()
+
+	// 变量全部可选：缺失的变量使用默认值，无默认值按空串替换；传入原始消息时跳过模板渲染。
+	rendered := in.Messages
+	if len(rendered) == 0 {
+		rendered = domain.RenderLenient(rt.Version.Messages, rt.Version.Variables, in.Variables)
+	}
+	ev.RenderedMessages = rendered
+
+	targets := []*domain.ResolvedModel{&rt.Primary}
+	if rt.Fallback != nil {
+		targets = append(targets, rt.Fallback)
+	}
+	timeout := time.Duration(rt.Version.TimeoutMS) * time.Millisecond
+	attempts := 1 + int(rt.Version.RetryTimes)
+
+	var lastErr error
+	for i, tgt := range targets {
+		ev.ModelID, ev.FallbackUsed = tgt.Model.ID, i > 0
+		prov, perr := s.providers.For(tgt.Provider.Type)
+		if perr != nil {
+			return apperr.Internal(perr)
+		}
+		req := &port.UpstreamRequest{
+			BaseURL: tgt.Provider.BaseURL, Credential: tgt.Provider.Credential,
+			Body: buildBody(rt, tgt, rendered, in.Stream), IdleTimeout: timeout,
+		}
+		for a := 0; a < attempts; a++ {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			var res attemptResult
+			res, lastErr = s.attempt(ctx, prov, req, in.Stream, in.Debug, rendered, ev, sink)
+			started = started || res.started
+			if lastErr == nil {
+				return nil
+			}
+			if started { // 首字节已发出：只能报错/中断，不再重试或降级
+				return lastErr
+			}
+			var un *port.UnsupportedError
+			if errors.As(lastErr, &un) {
+				return apperr.BadRequest(un.Error())
+			}
+			var ue *port.UpstreamError
+			if !errors.As(lastErr, &ue) || !ue.Retryable() {
+				break // 不可重试的错误直接转降级
+			}
+		}
+	}
+	return upstreamFailure(lastErr)
+}
+
+func upstreamFailure(err error) error {
+	var ue *port.UpstreamError
+	if errors.As(err, &ue) && ue.Status > 0 {
+		return apperr.New(502, "upstream_error", fmt.Sprintf("上游返回 %d", ue.Status)).Wrap(err)
+	}
+	return apperr.New(502, "upstream_error", "上游调用失败").Wrap(err)
+}
+
+func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.UpstreamRequest, stream, debug bool,
+	rendered []domain.PromptMessage, ev *domain.CallEvent, sink Sink) (attemptResult, error) {
+
+	// 仅 debug 调用记录原始请求/响应，且只保留最后一次尝试
+	if debug {
+		rb, _ := json.Marshal(req.Body)
+		ev.RawRequest, ev.RawResponse = string(rb), ""
+		ev.RawResponseStatus, ev.RawResponseHeaders = 0, nil
+		if u, ok := prov.(port.RequestURLer); ok {
+			ev.RawRequestPath = u.RequestURL(req.BaseURL)
+		}
+		ev.RawRequestHeaders = maskedHeaders(prov.Headers(req.Credential))
+	}
+
+	if !stream {
+		resp, err := prov.Invoke(ctx, req)
+		if err != nil {
+			if debug {
+				recordUpstreamBody(ev, err)
+			}
+			return attemptResult{}, err
+		}
+		if debug {
+			ev.RawResponse = capRaw(string(resp.Body))
+			ev.RawResponseStatus, ev.RawResponseHeaders = resp.Meta.Status, resp.Meta.Header
+		}
+		body := withTraceID(resp.Body, ev.TraceID)
+		if debug {
+			body = withDebug(body, prov, req)
+		}
+		if err := sink.WriteJSON(200, body); err != nil {
+			return attemptResult{started: true}, err
+		}
+		finish(ev, rendered, resp.Content, resp.Usage)
+		return attemptResult{started: true}, nil
+	}
+
+	st, err := prov.InvokeStream(ctx, req)
+	if err != nil {
+		if debug {
+			recordUpstreamBody(ev, err)
+		}
+		return attemptResult{}, err
+	}
+	defer st.Close()
+	if sm, ok := st.(port.StreamMeta); ok && debug {
+		m := sm.Meta()
+		ev.RawResponseStatus, ev.RawResponseHeaders = m.Status, m.Header
+	}
+	var raw strings.Builder
+	addRaw := func(e []byte) {
+		if debug && raw.Len() < maxRawLog {
+			raw.Write(e)
+		}
+	}
+	defer func() {
+		if debug {
+			ev.RawResponse = capRaw(raw.String())
+		}
+	}()
+	// 首个事件到达前仍可重试/降级
+	first, err := st.Recv()
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			err = &port.UpstreamError{Err: errors.New("上游流为空")}
+		}
+		return attemptResult{}, err
+	}
+	addRaw(first)
+	if err := sink.BeginStream(); err != nil {
+		return attemptResult{started: true}, err
+	}
+	res := attemptResult{started: true}
+	if debug { // 流式：在首个事件前先发一个 debug 事件
+		b, _ := json.Marshal(map[string]any{"debug": debugInfo(prov, req)})
+		if err := sink.WriteEvent(append(append([]byte("data: "), b...), '\n', '\n')); err != nil {
+			return res, err
+		}
+	}
+	if err := sink.WriteEvent(withTraceIDEvent(first, ev.TraceID)); err != nil { // traceId 仅附在首个事件上
+		return res, err
+	}
+	for {
+		e, err := st.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			finish(ev, rendered, st.Content(), st.Usage())
+			if ctx.Err() == nil { // 通知客户端流异常终止
+				b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "upstream stream interrupted", "type": "upstream_error"}})
+				_ = sink.WriteEvent(append(append([]byte("data: "), b...), '\n', '\n'))
+			}
+			return res, err
+		}
+		addRaw(e)
+		if err := sink.WriteEvent(e); err != nil {
+			finish(ev, rendered, st.Content(), st.Usage())
+			return res, err
+		}
+	}
+	finish(ev, rendered, st.Content(), st.Usage())
+	return res, nil
+}
+
+// clientRequestJSON 客户端原始请求（method 之外的头与体）；凭证头脱敏。
+func clientRequestJSON(in Input) string {
+	headers := make(map[string]string, len(in.ClientHeaders))
+	for k, v := range in.ClientHeaders {
+		if isCredentialHeader(k) {
+			v = maskSecret(v)
+		}
+		headers[k] = v
+	}
+	var body any = in.ClientBody
+	if json.Valid([]byte(in.ClientBody)) { // 合法 JSON 时内嵌为对象，避免转义后难读
+		body = json.RawMessage(in.ClientBody)
+	}
+	b, _ := json.Marshal(map[string]any{"path": in.APIPath, "headers": headers, "body": body})
+	return capRaw(string(b))
+}
+
+// debugInfo 发给上游的请求参数；凭证相关请求头已脱敏。
+func debugInfo(prov port.Provider, req *port.UpstreamRequest) map[string]any {
+	headers := maskedHeaders(prov.Headers(req.Credential))
+	return map[string]any{"upstream": map[string]any{"base_url": req.BaseURL, "headers": headers, "body": req.Body}}
+}
+
+// maskedHeaders 返回请求头副本，凭证相关头已脱敏。
+func maskedHeaders(in map[string]string) map[string]string {
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		if isCredentialHeader(k) {
+			v = maskSecret(v)
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// isCredentialHeader 承载上游凭证的请求头：OpenAI 兼容用 Authorization，Anthropic 用 x-api-key。
+func isCredentialHeader(k string) bool {
+	return strings.EqualFold(k, "Authorization") || strings.EqualFold(k, "x-api-key")
+}
+
+// maskSecret 保留前 6 位与后 4 位，中间以 **** 代替；保留 "Bearer " 前缀；过短则全部脱敏。
+func maskSecret(v string) string {
+	prefix, tok := "", v
+	if strings.HasPrefix(v, "Bearer ") {
+		prefix, tok = "Bearer ", v[len("Bearer "):]
+	}
+	r := []rune(tok)
+	if len(r) <= 10 {
+		return prefix + "****"
+	}
+	return prefix + string(r[:6]) + "****" + string(r[len(r)-4:])
+}
+
+// withDebug 在上游响应 JSON 顶层追加 debug 字段；响应不是 JSON 对象时原样返回。
+func withDebug(body []byte, prov port.Provider, req *port.UpstreamRequest) []byte {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(body, &m); err != nil || m == nil {
+		return body
+	}
+	d, err := json.Marshal(debugInfo(prov, req))
+	if err != nil {
+		return body
+	}
+	m["debug"] = d
+	out, err := json.Marshal(m)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+// withTraceID 在上游响应 JSON 顶层追加 trace_id 字段；响应不是 JSON 对象时原样返回。
+func withTraceID(body []byte, traceID string) []byte {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(body, &m); err != nil || m == nil {
+		return body
+	}
+	t, err := json.Marshal(traceID)
+	if err != nil {
+		return body
+	}
+	m["trace_id"] = t
+	out, err := json.Marshal(m)
+	if err != nil {
+		return body
+	}
+	return out
+}
+
+// withTraceIDEvent 在 SSE 事件的 data JSON 顶层追加 trace_id；data 不是 JSON 对象（如 [DONE]）时原样返回。
+func withTraceIDEvent(ev []byte, traceID string) []byte {
+	lines := strings.Split(string(ev), "\n")
+	for i, line := range lines {
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		payload := strings.TrimSpace(line[len("data:"):])
+		if !strings.HasPrefix(payload, "{") {
+			return ev
+		}
+		lines[i] = "data: " + string(withTraceID([]byte(payload), traceID))
+		return []byte(strings.Join(lines, "\n"))
+	}
+	return ev
+}
+
+// finish 填充响应内容与 token；上游未返回 usage 时估算并标记。
+// maxRawLog 单条日志中原始响应的最大字节数，超出截断。
+const maxRawLog = 1 << 20
+
+func capRaw(s string) string {
+	if len(s) > maxRawLog {
+		return s[:maxRawLog] + "\n…（已截断）"
+	}
+	return s
+}
+
+// recordUpstreamBody 上游返回错误响应体时，一并记为原始响应，便于排查。
+func recordUpstreamBody(ev *domain.CallEvent, err error) {
+	var ue *port.UpstreamError
+	if errors.As(err, &ue) {
+		ev.RawResponseStatus, ev.RawResponseHeaders = ue.Status, ue.Header
+		if len(ue.Body) > 0 {
+			ev.RawResponse = capRaw(string(ue.Body))
+		}
+	}
+}
+
+func finish(ev *domain.CallEvent, rendered []domain.PromptMessage, content string, u *port.Usage) {
+	ev.Response = content
+	if u != nil {
+		ev.PromptTokens, ev.CompletionTokens = u.PromptTokens, u.CompletionTokens
+		return
+	}
+	prompt := 0
+	for _, m := range rendered {
+		prompt += EstimateTokens(m.Content)
+	}
+	ev.PromptTokens, ev.CompletionTokens, ev.UsageEstimated = prompt, EstimateTokens(content), true
+}
+
+func mustHex(n int) string {
+	s, err := secret.RandomHex(n)
+	if err != nil {
+		return "0000"
+	}
+	return s
+}

@@ -20,21 +20,59 @@ func NewWorkspaceRepository(pool *pgxpool.Pool) port.WorkspaceRepository {
 	return &workspaceRepository{q: sqlc.New(pool)}
 }
 
+func toWorkspace(r sqlc.Workspace) domain.Workspace {
+	return domain.Workspace{
+		ID: r.ID, Code: r.Code, Name: r.Name, CreatedBy: r.CreatedBy,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
+}
+
 func (r *workspaceRepository) List(ctx context.Context) ([]domain.Workspace, error) {
 	rows, err := r.q.ListWorkspaces(ctx)
 	if err != nil {
-		return nil, err
+		return nil, mapErr(err)
 	}
 	out := make([]domain.Workspace, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, domain.Workspace{
-			ID:        row.ID,
-			Code:      row.Code,
-			Name:      row.Name,
-			CreatedBy: row.CreatedBy,
-			CreatedAt: row.CreatedAt,
-			UpdatedAt: row.UpdatedAt,
-		})
+		out = append(out, toWorkspace(row))
 	}
 	return out, nil
+}
+
+func (r *workspaceRepository) Get(ctx context.Context, id int64) (*domain.Workspace, error) {
+	row, err := r.q.GetWorkspace(ctx, id)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	w := toWorkspace(row)
+	return &w, nil
+}
+
+func (r *workspaceRepository) Create(ctx context.Context, code, name, createdBy string) (*domain.Workspace, error) {
+	row, err := r.q.CreateWorkspace(ctx, sqlc.CreateWorkspaceParams{Code: code, Name: name, CreatedBy: createdBy})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	w := toWorkspace(row)
+	return &w, nil
+}
+
+func (r *workspaceRepository) Update(ctx context.Context, id int64, name string) (*domain.Workspace, error) {
+	row, err := r.q.UpdateWorkspace(ctx, sqlc.UpdateWorkspaceParams{ID: id, Name: name})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	w := toWorkspace(row)
+	return &w, nil
+}
+
+func (r *workspaceRepository) Delete(ctx context.Context, id int64) error {
+	n, err := r.q.DeleteWorkspace(ctx, id)
+	if err != nil {
+		return mapErr(err)
+	}
+	if n == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
 }

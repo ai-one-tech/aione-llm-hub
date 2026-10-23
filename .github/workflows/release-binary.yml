@@ -1,0 +1,82 @@
+name: Release Binary
+
+# 推 tag（v*）自动构建 linux/amd64 二进制，压缩后上传到该 tag 的 GitHub Release 附件；
+# 也可在 Actions 页面手动触发（用于失败重试，会覆盖同名附件）。
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要（重新）构建的已存在 tag，例如 v1.2.3"
+        required: true
+        type: string
+
+concurrency:
+  group: release-binary-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # 创建 Release、上传附件
+    steps:
+      - name: 解析 tag
+        id: ver
+        run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.ver.outputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/server/go.mod
+          cache-dependency-path: apps/server/go.sum
+
+      - name: 构建前端
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter @aione/web...
+          pnpm --filter @aione/web build
+
+      - name: 构建后端并打包
+        id: pack
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          NAME="aione-llm-hub-${TAG}-linux-amd64"
+          OUT="dist/${NAME}"
+          mkdir -p "${OUT}"
+
+          (cd apps/server && \
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "../../${OUT}/hub" ./cmd/hub && \
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "../../${OUT}/migrate" ./cmd/migrate)
+
+          cp -r apps/server/migrations "${OUT}/migrations"
+          cp -r apps/web/dist "${OUT}/web"
+          mkdir "${OUT}/env" && cp -a apps/server/env/.env.* "${OUT}/env/"
+          cp deploy/systemd/aione-llm-hub.service LICENSE README.md "${OUT}/"
+
+          tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
+          (cd dist && sha256sum "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256")
+          echo "file=dist/${NAME}.tar.gz" >> "$GITHUB_OUTPUT"
+
+      - name: 上传到 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          FILE="${{ steps.pack.outputs.file }}"
+          # Release 不存在则创建（带 - 的 tag 如 v1.0.0-rc1 标记为预发布）；已存在则复用并覆盖同名附件
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            PRE=""; [[ "${TAG}" == *-* ]] && PRE="--prerelease"
+            gh release create "${TAG}" --title "${TAG}" --generate-notes ${PRE}
+          fi
+          gh release upload "${TAG}" "${FILE}" "${FILE}.sha256" --clobber

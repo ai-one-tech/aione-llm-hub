@@ -1,0 +1,309 @@
+package admin
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"aione-llm-hub/server/internal/domain"
+	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/reqctx"
+	"aione-llm-hub/server/internal/usecase/port"
+)
+
+const (
+	autoCodeLen      = 10
+	autoCodeAttempts = 5
+)
+
+// genSceneCode 生成 10 位小写字母编码。
+func genSceneCode() (string, error) {
+	b := make([]byte, autoCodeLen)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = 'a' + b[i]%26
+	}
+	return string(b), nil
+}
+
+var sceneCodeRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{1,62}$`)
+
+// SceneUsecase Scene 与版本管理用例（工作空间取自 ctx）。
+type SceneUsecase struct {
+	repo  port.SceneRepository
+	cache port.SceneInvalidator
+}
+
+func NewSceneUsecase(repo port.SceneRepository, cache port.SceneInvalidator) *SceneUsecase {
+	return &SceneUsecase{repo: repo, cache: cache}
+}
+
+// VersionInput 新建版本的输入。
+type VersionInput struct {
+	Messages        []domain.PromptMessage
+	Variables       []domain.VariableDef
+	Params          map[string]any
+	ModelID         int64
+	FallbackModelID *int64
+	TimeoutMS       int32
+	RetryTimes      int32
+	Remark          string
+	// ExpectLatestVersionID 乐观锁：提交时编辑者看到的最新版本 ID（0 表示尚无版本），
+	// 与当前最新版本不一致则拒绝，避免并发编辑互相覆盖；为空则不校验。
+	ExpectLatestVersionID *int64
+}
+
+func (u *SceneUsecase) invalidate(ctx context.Context, code string) {
+	if ws, ok := reqctx.WorkspaceID(ctx); ok {
+		u.cache.Invalidate(ws, code)
+	}
+}
+
+func (u *SceneUsecase) List(ctx context.Context) ([]domain.Scene, error) {
+	items, err := u.repo.List(ctx)
+	return items, mapRepoErr(err, "", "")
+}
+
+func (u *SceneUsecase) Get(ctx context.Context, id int64) (*domain.Scene, error) {
+	s, err := u.repo.Get(ctx, id)
+	return s, mapRepoErr(err, "Scene 不存在", "")
+}
+
+// Create code 留空时自动生成 10 位小写字母编码，冲突（唯一索引）则重试。
+func (u *SceneUsecase) Create(ctx context.Context, code, name, description string) (*domain.Scene, error) {
+	name = strings.TrimSpace(name)
+	code = strings.TrimSpace(code)
+	if name == "" {
+		return nil, apperr.BadRequest("name 不能为空")
+	}
+	auto := code == ""
+	if !auto && !sceneCodeRe.MatchString(code) {
+		return nil, apperr.BadRequest("sceneCode 需为 2~63 位字母、数字、下划线、点或连字符，且以字母或数字开头")
+	}
+	for i := 0; ; i++ {
+		if auto {
+			var err error
+			if code, err = genSceneCode(); err != nil {
+				return nil, apperr.Internal(err)
+			}
+		}
+		s, err := u.repo.Create(ctx, &domain.Scene{Code: code, Name: name, Description: description, CreatedBy: reqctx.Operator(ctx)})
+		if auto && errors.Is(err, domain.ErrConflict) && i+1 < autoCodeAttempts {
+			continue
+		}
+		return s, mapRepoErr(err, "", "sceneCode 已存在")
+	}
+}
+
+func (u *SceneUsecase) Update(ctx context.Context, id int64, name, description string) (*domain.Scene, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, apperr.BadRequest("name 不能为空")
+	}
+	s, err := u.repo.Update(ctx, id, name, description)
+	return s, mapRepoErr(err, "Scene 不存在", "")
+}
+
+func (u *SceneUsecase) Delete(ctx context.Context, id int64) error {
+	s, err := u.repo.Get(ctx, id)
+	if err != nil {
+		return mapRepoErr(err, "Scene 不存在", "")
+	}
+	if err := u.repo.Delete(ctx, id); err != nil {
+		return mapRepoErr(err, "Scene 不存在", "")
+	}
+	u.invalidate(ctx, s.Code)
+	return nil
+}
+
+func (u *SceneUsecase) usableModel(ctx context.Context, id int64, label string) error {
+	ok, err := u.repo.ModelUsable(ctx, id)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if !ok {
+		return apperr.BadRequest(label + "不存在或已停用")
+	}
+	return nil
+}
+
+// validateVersion 校验并规整版本输入（新建与修改共用）。
+func (u *SceneUsecase) validateVersion(ctx context.Context, in *VersionInput) error {
+	if err := domain.ValidateTemplate(in.Messages, in.Variables); err != nil {
+		return apperr.BadRequest(err.Error())
+	}
+	if in.TimeoutMS <= 0 {
+		in.TimeoutMS = 60000
+	}
+	if in.RetryTimes < 0 || in.RetryTimes > 5 {
+		return apperr.BadRequest("retryTimes 取值范围 0~5")
+	}
+	if err := u.usableModel(ctx, in.ModelID, "模型"); err != nil {
+		return err
+	}
+	if in.FallbackModelID != nil {
+		if *in.FallbackModelID == in.ModelID {
+			return apperr.BadRequest("降级模型不能与主模型相同")
+		}
+		if err := u.usableModel(ctx, *in.FallbackModelID, "降级模型"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (in VersionInput) toDomain(createdBy string) *domain.SceneVersion {
+	return &domain.SceneVersion{
+		Messages: in.Messages, Variables: in.Variables, Params: in.Params, ModelID: in.ModelID,
+		FallbackModelID: in.FallbackModelID, TimeoutMS: in.TimeoutMS, RetryTimes: in.RetryTimes,
+		Remark: in.Remark, CreatedBy: createdBy,
+	}
+}
+
+// errNoChange 内容与已有版本完全一致时不再生成新版本。
+func errNoChange(versionNo int32) error {
+	return apperr.BadRequest(fmt.Sprintf("配置与 v%d 完全一致，未生成新版本", versionNo))
+}
+
+// CreateVersion 保存即生成新版本；内容与当前最新版本完全一致时拒绝（避免无意义版本）。
+func (u *SceneUsecase) CreateVersion(ctx context.Context, sceneID int64, in VersionInput) (*domain.SceneVersion, error) {
+	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	if err := u.validateVersion(ctx, &in); err != nil {
+		return nil, err
+	}
+	nv := in.toDomain(reqctx.Operator(ctx))
+	existing, err := u.repo.ListVersions(ctx, sceneID) // 按版本号倒序，首项即最新
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if len(existing) > 0 && SameContent(&existing[0], nv) {
+		return nil, errNoChange(existing[0].VersionNo)
+	}
+	v, err := u.repo.CreateVersion(ctx, sceneID, nv, in.ExpectLatestVersionID)
+	return v, mapRepoErr(err, "Scene 不存在", "已有新版本，请刷新后基于最新版本重新编辑")
+}
+
+// UpdateVersion 保存即新增：以 versionID 为基础提交新内容，生成一条新版本（版本号 = 最大值 +1），
+// 原版本保留为历史记录；不自动设为生效，需显式 Activate。
+func (u *SceneUsecase) UpdateVersion(ctx context.Context, sceneID, versionID int64, in VersionInput) (*domain.SceneVersion, error) {
+	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	base, err := u.repo.GetVersion(ctx, sceneID, versionID)
+	if err != nil {
+		return nil, mapRepoErr(err, "版本不存在", "")
+	}
+	if err := u.validateVersion(ctx, &in); err != nil {
+		return nil, err
+	}
+	if SameContent(base, in.toDomain("")) {
+		return nil, errNoChange(base.VersionNo)
+	}
+	return u.CreateVersion(ctx, sceneID, in)
+}
+
+func (u *SceneUsecase) ListVersions(ctx context.Context, sceneID int64) ([]domain.SceneVersion, error) {
+	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	items, err := u.repo.ListVersions(ctx, sceneID)
+	return items, mapRepoErr(err, "", "")
+}
+
+// VersionChanges 为按版本号倒序的版本列表计算"相对上一版本"的变更字段；
+// 返回 map 的 key 为版本 ID，首个版本无记录。
+func VersionChanges(items []domain.SceneVersion) map[int64][]string {
+	out := make(map[int64][]string, len(items))
+	for i := range items {
+		if i+1 < len(items) {
+			out[items[i].ID] = ChangedFields(&items[i+1], &items[i])
+		}
+	}
+	return out
+}
+
+// ListActivations 生效切换历史（最新在前）。
+func (u *SceneUsecase) ListActivations(ctx context.Context, sceneID int64) ([]domain.SceneActivation, error) {
+	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	items, err := u.repo.ListActivations(ctx, sceneID)
+	return items, mapRepoErr(err, "", "")
+}
+
+func (u *SceneUsecase) GetVersion(ctx context.Context, sceneID, versionID int64) (*domain.SceneVersion, error) {
+	v, err := u.repo.GetVersion(ctx, sceneID, versionID)
+	return v, mapRepoErr(err, "版本不存在", "")
+}
+
+// Activate 激活指定版本（新版本上线或切回历史版本均为此操作）：版本必须未归档；
+// 切换事件（from → to、操作人、时间）由仓储在同一事务内追加；立即使缓存失效。
+// 目标已是生效版本时为空操作。
+func (u *SceneUsecase) Activate(ctx context.Context, sceneID, versionID int64) error {
+	s, err := u.repo.Get(ctx, sceneID)
+	if err != nil {
+		return mapRepoErr(err, "Scene 不存在", "")
+	}
+	v, err := u.repo.GetVersion(ctx, sceneID, versionID)
+	if err != nil {
+		return mapRepoErr(err, "版本不存在", "")
+	}
+	if v.Status == domain.VersionArchived {
+		return apperr.Conflict("已归档版本不能设为生效")
+	}
+	if s.ActiveVersionID != nil && *s.ActiveVersionID == versionID {
+		return nil
+	}
+	if err := u.repo.Activate(ctx, sceneID, versionID, reqctx.Operator(ctx)); err != nil {
+		return mapRepoErr(err, "Scene 不存在", "")
+	}
+	u.invalidate(ctx, s.Code)
+	return nil
+}
+
+// Archive 归档版本；当前生效版本不能归档。
+func (u *SceneUsecase) Archive(ctx context.Context, sceneID, versionID int64) error {
+	s, err := u.repo.Get(ctx, sceneID)
+	if err != nil {
+		return mapRepoErr(err, "Scene 不存在", "")
+	}
+	if s.ActiveVersionID != nil && *s.ActiveVersionID == versionID {
+		return apperr.Conflict("当前生效版本不能归档，请先切换生效版本")
+	}
+	err = u.repo.ArchiveVersion(ctx, sceneID, versionID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return apperr.NotFound("版本不存在")
+	}
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
+// VersionDiff 两个版本逐字段对比结果。
+type VersionDiff struct {
+	Field     string `json:"field"`
+	A         any    `json:"a"`
+	B         any    `json:"b"`
+	Different bool   `json:"different"`
+}
+
+// Compare 对比两个版本的配置字段。
+func (u *SceneUsecase) Compare(ctx context.Context, sceneID, a, b int64) (*domain.SceneVersion, *domain.SceneVersion, []VersionDiff, error) {
+	va, err := u.repo.GetVersion(ctx, sceneID, a)
+	if err != nil {
+		return nil, nil, nil, mapRepoErr(err, "版本不存在", "")
+	}
+	vb, err := u.repo.GetVersion(ctx, sceneID, b)
+	if err != nil {
+		return nil, nil, nil, mapRepoErr(err, "版本不存在", "")
+	}
+	return va, vb, DiffVersions(va, vb), nil
+}

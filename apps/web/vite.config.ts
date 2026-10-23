@@ -13,6 +13,9 @@ export default defineConfig({
     // 仅开发环境生效；默认行为为复制代码路径，而不是跳转到编辑器
     codeInspectorPlugin({
       bundler: 'vite',
+      // 显式指定浮层组件注入入口：自动识别会把"第一个被转换的文件"当入口，
+      // 路由懒加载下可能落到某个页面组件上，导致快捷键监听根本没加载
+      injectTo: [path.resolve(__dirname, './src/main.tsx')],
       behavior: {
         copy: true,
         locate: false,
@@ -38,14 +41,15 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: true,
     proxy: {
-      '/api': {
+      // 以 ^ 开头视为正则：避免 /api-keys 这类前端路由被前缀匹配后误转发到后端
+      '^/api(/|$)': {
         target: 'http://127.0.0.1:40001',
         changeOrigin: true,
         secure: false,
       },
-      '/ws': {
-        target: 'ws://127.0.0.1:40001',
-        ws: true,
+      // OpenAI 兼容 / 自有调用入口，便于本地联调
+      '^/v1(/|$)': {
+        target: 'http://127.0.0.1:40001',
         changeOrigin: true,
         secure: false,
       },

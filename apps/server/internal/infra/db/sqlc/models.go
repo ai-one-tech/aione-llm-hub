@@ -10,6 +10,277 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminUser struct {
+	ID           int64
+	Username     string
+	DisplayName  string
+	PasswordHash string
+	Status       string
+	LastLoginAt  pgtype.Timestamptz
+	CreatedBy    string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    pgtype.Timestamptz
+	IsSuper      bool
+}
+
+type ApiKey struct {
+	ID             int64
+	WorkspaceID    int64
+	Name           string
+	Key            string
+	Status         string
+	ExpireAt       pgtype.Timestamptz
+	SceneWhitelist []byte
+	LastUsedAt     pgtype.Timestamptz
+	CreatedBy      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      pgtype.Timestamptz
+}
+
+type CallLog struct {
+	ID               int64
+	WorkspaceID      int64
+	TraceID          string
+	ApiKeyID         int64
+	EntryType        string
+	BizID            string
+	SceneID          int64
+	SceneCode        string
+	SceneVersionID   int64
+	VersionNo        int32
+	ModelID          int64
+	TaskType         string
+	Input            []byte
+	Output           []byte
+	PromptTokens     int32
+	CompletionTokens int32
+	Status           string
+	ErrorMsg         string
+	FallbackUsed     bool
+	UsageEstimated   bool
+	Stream           bool
+	LatencyMs        int64
+	CreatedAt        time.Time
+	Source           string
+}
+
+type EvalCandidate struct {
+	ID                 int64
+	WorkspaceID        int64
+	TaskID             int64
+	Kind               string
+	SceneVersionID     pgtype.Int8
+	Config             []byte
+	CreatedBy          string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	DeletedAt          pgtype.Timestamptz
+	Name               string
+	SortNo             int32
+	PublishedVersionID pgtype.Int8
+}
+
+type EvalDataset struct {
+	ID          int64
+	WorkspaceID int64
+	SceneID     int64
+	Name        string
+	Description string
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   pgtype.Timestamptz
+}
+
+type EvalDatasetItem struct {
+	ID             int64
+	WorkspaceID    int64
+	DatasetID      int64
+	Input          []byte
+	ExpectedOutput []byte
+	Tags           []string
+	InputHash      string
+	SourceLogID    pgtype.Int8
+	CreatedBy      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DeletedAt      pgtype.Timestamptz
+}
+
+type EvalRunResult struct {
+	ID                    int64
+	WorkspaceID           int64
+	TaskID                int64
+	CandidateID           int64
+	ItemID                int64
+	Output                []byte
+	Score                 pgtype.Numeric
+	ScoreDetail           []byte
+	PromptTokens          int32
+	CompletionTokens      int32
+	LatencyMs             int64
+	Status                string
+	ErrorMsg              string
+	CreatedBy             string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	AutoScore             pgtype.Numeric
+	ManualScore           pgtype.Numeric
+	ManualBy              pgtype.Text
+	ManualAt              pgtype.Timestamptz
+	ManualNote            string
+	FormatOk              pgtype.Bool
+	ReusedLogID           pgtype.Int8
+	JudgePromptTokens     int32
+	JudgeCompletionTokens int32
+}
+
+type EvalTask struct {
+	ID          int64
+	WorkspaceID int64
+	DatasetID   int64
+	Name        string
+	Status      string
+	TotalCount  int32
+	DoneCount   int32
+	Config      []byte
+	ErrorMsg    string
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   pgtype.Timestamptz
+	SceneID     pgtype.Int8
+	LockedBy    pgtype.Text
+	HeartbeatAt pgtype.Timestamptz
+	StartedAt   pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
+}
+
+type Model struct {
+	ID            int64
+	ProviderID    int64
+	Name          string
+	ModelID       string
+	TaskType      string
+	ContextLength int32
+	Capabilities  []string
+	Status        string
+	CreatedBy     string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	DeletedAt     pgtype.Timestamptz
+}
+
+type PlaygroundMessage struct {
+	ID               int64
+	SessionID        int64
+	WorkspaceID      int64
+	Role             string
+	Content          string
+	Status           string
+	ErrorMsg         string
+	TraceID          string
+	BizID            string
+	LatencyMs        int64
+	FirstTokenMs     int64
+	PromptTokens     int32
+	CompletionTokens int32
+	Debug            []byte
+	CreatedAt        time.Time
+	RawResponse      string
+}
+
+type PlaygroundSession struct {
+	ID          int64
+	WorkspaceID int64
+	CreatedBy   string
+	Title       string
+	ApiKeyID    int64
+	SceneCode   string
+	InputMode   string
+	Options     []byte
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   pgtype.Timestamptz
+}
+
+type Provider struct {
+	ID         int64
+	Name       string
+	Type       string
+	BaseUrl    string
+	Credential string
+	Status     string
+	CreatedBy  string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	DeletedAt  pgtype.Timestamptz
+}
+
+type Scene struct {
+	ID              int64
+	WorkspaceID     int64
+	SceneCode       string
+	Name            string
+	Description     string
+	TaskType        string
+	Status          string
+	ActiveVersionID pgtype.Int8
+	ActivatedBy     pgtype.Text
+	ActivatedAt     pgtype.Timestamptz
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	DeletedAt       pgtype.Timestamptz
+}
+
+type SceneActivation struct {
+	ID            int64
+	WorkspaceID   int64
+	SceneID       int64
+	FromVersionID pgtype.Int8
+	ToVersionID   int64
+	Operator      string
+	CreatedAt     time.Time
+}
+
+type SceneVersion struct {
+	ID              int64
+	WorkspaceID     int64
+	SceneID         int64
+	VersionNo       int32
+	PromptTemplate  []byte
+	VariableDefs    []byte
+	Params          []byte
+	ModelID         int64
+	FallbackModelID pgtype.Int8
+	TimeoutMs       int32
+	RetryTimes      int32
+	Status          string
+	Remark          string
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type UsageDailyStat struct {
+	StatDate         pgtype.Date
+	WorkspaceID      int64
+	SceneID          int64
+	VersionID        int64
+	ModelID          int64
+	ApiKeyID         int64
+	UnitType         string
+	CallCount        int64
+	FailCount        int64
+	PromptTokens     int64
+	CompletionTokens int64
+	TotalTokens      int64
+	UpdatedAt        time.Time
+}
+
 type Workspace struct {
 	ID        int64
 	Code      string
@@ -18,4 +289,10 @@ type Workspace struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	DeletedAt pgtype.Timestamptz
+}
+
+type WorkspaceMember struct {
+	WorkspaceID int64
+	UserID      int64
+	CreatedAt   time.Time
 }

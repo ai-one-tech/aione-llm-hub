@@ -1,0 +1,30 @@
+# 安装：cp aione-llm-hub.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now aione-llm-hub
+# 默认部署目录 /opt/aione-llm-hub（发布包解压位置），运行用户 aione；可按需修改下列路径。
+[Unit]
+Description=aione LLM Hub
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aione
+Group=aione
+WorkingDirectory=/opt/aione-llm-hub
+# 可选：把 DATABASE_URL / SESSION_SECRET / SETUP_TOKEN 等放在此文件（权限 0600），文件不存在也能启动
+EnvironmentFile=-/etc/aione-llm-hub/hub.env
+Environment=APP_ENV=prod
+Environment=WEB_DIST_DIR=/opt/aione-llm-hub/web
+Environment=MIGRATIONS_DIR=/opt/aione-llm-hub/migrations
+# 向导与「系统设置」页会在此目录写入 settings.<APP_ENV>.json，须对运行用户可写
+Environment=ENV_DIR=/opt/aione-llm-hub/env
+Environment=AUTO_MIGRATE=true
+ExecStart=/opt/aione-llm-hub/hub
+Restart=on-failure
+RestartSec=3
+# 优雅停机会把日志队列落库（最长 10 秒）
+TimeoutStopSec=20
+LimitNOFILE=65536
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

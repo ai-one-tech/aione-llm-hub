@@ -7,34 +7,85 @@ package sqlc
 
 import (
 	"context"
-	"time"
 )
 
+const createWorkspace = `-- name: CreateWorkspace :one
+INSERT INTO workspace (code, name, created_by)
+VALUES ($1, $2, $3)
+RETURNING id, code, name, created_by, created_at, updated_at, deleted_at
+`
+
+type CreateWorkspaceParams struct {
+	Code      string
+	Name      string
+	CreatedBy string
+}
+
+func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error) {
+	row := q.db.QueryRow(ctx, createWorkspace, arg.Code, arg.Name, arg.CreatedBy)
+	var i Workspace
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const deleteWorkspace = `-- name: DeleteWorkspace :execrows
+UPDATE workspace SET deleted_at = now(), updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) DeleteWorkspace(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWorkspace, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getWorkspace = `-- name: GetWorkspace :one
+SELECT id, code, name, created_by, created_at, updated_at, deleted_at
+FROM workspace
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetWorkspace(ctx context.Context, id int64) (Workspace, error) {
+	row := q.db.QueryRow(ctx, getWorkspace, id)
+	var i Workspace
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const listWorkspaces = `-- name: ListWorkspaces :many
-SELECT id, code, name, created_by, created_at, updated_at
+SELECT id, code, name, created_by, created_at, updated_at, deleted_at
 FROM workspace
 WHERE deleted_at IS NULL
 ORDER BY id
 `
 
-type ListWorkspacesRow struct {
-	ID        int64
-	Code      string
-	Name      string
-	CreatedBy string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
-
-func (q *Queries) ListWorkspaces(ctx context.Context) ([]ListWorkspacesRow, error) {
+func (q *Queries) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
 	rows, err := q.db.Query(ctx, listWorkspaces)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListWorkspacesRow
+	var items []Workspace
 	for rows.Next() {
-		var i ListWorkspacesRow
+		var i Workspace
 		if err := rows.Scan(
 			&i.ID,
 			&i.Code,
@@ -42,6 +93,7 @@ func (q *Queries) ListWorkspaces(ctx context.Context) ([]ListWorkspacesRow, erro
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -51,4 +103,30 @@ func (q *Queries) ListWorkspaces(ctx context.Context) ([]ListWorkspacesRow, erro
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateWorkspace = `-- name: UpdateWorkspace :one
+UPDATE workspace SET name = $2, updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING id, code, name, created_by, created_at, updated_at, deleted_at
+`
+
+type UpdateWorkspaceParams struct {
+	ID   int64
+	Name string
+}
+
+func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) (Workspace, error) {
+	row := q.db.QueryRow(ctx, updateWorkspace, arg.ID, arg.Name)
+	var i Workspace
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
 }

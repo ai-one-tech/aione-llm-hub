@@ -1,0 +1,155 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"aione-llm-hub/server/internal/adapter/cache"
+	apihttp "aione-llm-hub/server/internal/adapter/http"
+	"aione-llm-hub/server/internal/adapter/provider"
+	"aione-llm-hub/server/internal/adapter/repository"
+	"aione-llm-hub/server/internal/infra/config"
+	"aione-llm-hub/server/internal/infra/db"
+	"aione-llm-hub/server/internal/infra/runtimecfg"
+	"aione-llm-hub/server/internal/infra/worker"
+	"aione-llm-hub/server/internal/usecase/admin"
+	"aione-llm-hub/server/internal/usecase/eval"
+	"aione-llm-hub/server/internal/usecase/gateway"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// App 正常模式下装配完成的应用：完整路由与停止函数。
+type App struct {
+	Handler http.Handler
+	stop    func()
+}
+
+// Stop 先停后台任务并等待（使日志队列刷出），再关闭连接池。
+func (a *App) Stop() { a.stop() }
+
+// buildApp 基于已连通的连接池装配全部依赖并启动后台任务（组合根）。
+// 失败时已启动的后台任务会被停止；连接池由调用方关闭。
+// sessionSecret 单独传入：安装向导在进程内切换时，密钥由向导生成而非来自启动配置。
+func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, pool *pgxpool.Pool, sessionSecret string) (*App, error) {
+	adminUserRepo := repository.NewAdminUserRepository(pool)
+	authUC := admin.NewAuthUsecase(adminUserRepo)
+	userUC := admin.NewUserUsecase(adminUserRepo)
+	// 首次启动（用户表为空）自动创建初始管理员，随机密码仅在此处输出一次
+	// local-dev 使用固定开发密码 admin123，其余环境生成随机密码
+	fixedPw := ""
+	if cfg.Env == config.EnvLocalDev {
+		fixedPw = "admin123"
+	}
+	if pw, created, err := authUC.EnsureBootstrap(ctx, fixedPw); err != nil {
+		return nil, err
+	} else if created && fixedPw == "" {
+		slog.Warn("已创建初始管理员，请登录后立即修改密码（此密码只显示这一次）",
+			"username", admin.BootstrapUsername, "password", pw)
+	}
+
+	// 依赖装配：repository -> usecase -> http
+	workspaceRepo := repository.NewWorkspaceRepository(pool)
+	workspaceUC := admin.NewWorkspaceUsecase(workspaceRepo)
+	membershipUC := admin.NewMembershipUsecase(repository.NewMembershipRepository(pool), adminUserRepo, workspaceRepo)
+
+	sceneRepo := repository.NewSceneRepository(pool)
+	sceneCache := cache.NewSceneCache(sceneRepo, 60*time.Second)
+	// 供应商/模型变更后清空全部 Scene 缓存
+	providerUC := admin.NewProviderUsecase(
+		repository.NewProviderRepository(pool), repository.NewModelRepository(pool), sceneCache.InvalidateAll)
+	providerUC.SetModelLister(provider.NewFactory())
+	providerUC.SetProviderFactory(provider.NewFactory())
+	sceneUC := admin.NewSceneUsecase(sceneRepo, sceneCache)
+	apiKeyRepo := repository.NewApiKeyRepository(pool)
+	apiKeyCache := cache.NewApiKeyCache(apiKeyRepo, 60*time.Second)
+	apiKeyUC := admin.NewApiKeyUsecase(apiKeyRepo, apiKeyCache)
+	apiKeyUC.SetSceneLister(sceneRepo)
+	playgroundUC := admin.NewPlaygroundUsecase(repository.NewPlaygroundRepository(pool))
+
+	// 后台任务使用独立 context：HTTP 停机完成后才停止，使日志队列有机会刷出。
+	// Stop 的顺序：先停 worker 并等待（先刷日志），再关连接池。
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	runWorker := func(f func(context.Context)) {
+		wg.Add(1)
+		go func() { defer wg.Done(); f(workerCtx) }()
+	}
+	stopAll := func() { stopWorkers(); wg.Wait() }
+
+	lastUsed := worker.NewLastUsedTracker(apiKeyRepo, 10*time.Second)
+	runWorker(lastUsed.Run)
+
+	// 日志分区：启动时同步确保今天及未来分区存在，否则网关写日志会失败
+	partitions := repository.NewPartitionManager(pool)
+	partitionJob := worker.NewPartitionJob(partitions, rt.RetentionDays)
+	if err := partitions.EnsureRange(ctx, time.Now(), time.Now().AddDate(0, 0, 3)); err != nil {
+		stopAll()
+		return nil, err
+	}
+	if err := partitionJob.RunOnce(ctx); err != nil {
+		slog.Error("日志分区清理失败", "err", err)
+	}
+	runWorker(partitionJob.Run)
+
+	callLogRepo := repository.NewCallLogRepository(pool)
+	callLogWorker := worker.NewCallLogWorker(callLogRepo, partitions, cfg.LogQueueSize)
+	runWorker(callLogWorker.Run)
+	callLogUC := admin.NewCallLogUsecase(callLogRepo)
+	usageUC := admin.NewUsageUsecase(repository.NewUsageRepository(pool))
+
+	settingsUC := admin.NewSettingsUsecase(cfg.Settings)
+	settingsUC.SetApplier(rt.Apply)
+	settingsUC.SetDBPinger(db.Ping)
+
+	gatewaySvc := gateway.NewService(
+		gateway.NewAuthenticator(apiKeyCache, lastUsed), sceneCache, sceneRepo,
+		provider.NewFactory(), callLogWorker)
+
+	// 评测：独立执行器，不经网关、不写调用日志与用量
+	evalLimits := eval.Limits{
+		MaxItems: cfg.EvalMaxItems, MaxConcurrency: cfg.EvalMaxConcurrency,
+		MaxCalls: cfg.EvalMaxCalls, MaxCandidates: cfg.EvalMaxCandidates,
+	}
+	evalDatasetRepo := repository.NewEvalDatasetRepository(pool)
+	evalTaskRepo := repository.NewEvalTaskRepository(pool)
+	evalResultRepo := repository.NewEvalResultRepository(pool)
+	evalLogs := repository.NewEvalLogSource(pool)
+	evalDatasetUC := eval.NewDatasetUsecase(evalDatasetRepo, sceneRepo, evalLogs, cfg.EvalMaxItems)
+	evalTaskUC := eval.NewTaskUsecase(evalTaskRepo, evalDatasetRepo, sceneRepo, evalLimits)
+	evalReportUC := eval.NewReportUsecase(evalTaskRepo, evalDatasetRepo, evalResultRepo, admin.NewSceneVersionPublisher(sceneUC))
+	evalInvoker := eval.NewModelInvoker(repository.NewModelRepository(pool), repository.NewProviderRepository(pool), provider.NewFactory())
+	evalRunner := eval.NewRunner(evalTaskRepo, evalDatasetRepo, evalResultRepo, repository.NewEvalLeaseRepository(pool), evalLogs, evalInvoker, evalLimits)
+	runWorker(worker.NewEvalScheduler(repository.NewEvalLeaseRepository(pool), evalRunner).Run)
+
+	handler := apihttp.NewRouter(apihttp.Deps{
+		Env:            cfg.Env,
+		SwaggerEnabled: cfg.SwaggerEnabled,
+		Workspace:      workspaceUC,
+		Auth:           authUC,
+		User:           userUC,
+		Membership:     membershipUC,
+		Provider:       providerUC,
+		Scene:          sceneUC,
+		ApiKey:         apiKeyUC,
+		Playground:     playgroundUC,
+		CallLog:        callLogUC,
+		Usage:          usageUC,
+		Settings:       settingsUC,
+		EvalDataset:    evalDatasetUC,
+		EvalTask:       evalTaskUC,
+		EvalReport:     evalReportUC,
+		Gateway:        gatewaySvc,
+		MaxBodyBytes:   rt.MaxBodyBytes,
+		GlobalDebug:    rt.GlobalDebug,
+		WebDistDir:     cfg.WebDistDir,
+		SessionSecret:  sessionSecret,
+		SessionTTL:     rt.SessionTTL,
+		CookieSecure:   cfg.CookieSecure,
+	})
+
+	return &App{Handler: handler, stop: func() { stopAll(); pool.Close() }}, nil
+}
