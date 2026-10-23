@@ -85,11 +85,12 @@ type OpenAIErrorBody struct {
 type gatewayHandler struct {
 	svc          *gateway.Service
 	maxBodyBytes func() int64 // 每次请求读取，支持运行期调整
-	globalDebug  func() bool  // 每次请求读取；为 true 时忽略请求中的 debug 参数
+	globalDebug  func() bool  // 每次请求读取；为 true 时所有调用记录 debug 日志
 }
 
-// debugOn 本次调用是否按 debug 处理：全局 debug 开启时恒为 true，否则取请求中的 debug 参数。
-func (h *gatewayHandler) debugOn(reqDebug bool) bool {
+// logDebugOn 本次调用是否记录原始请求/响应：全局 debug 开启或请求显式 debug=true。
+// 全局 debug 只影响日志，不改变响应内容（避免流式出现无 choices 的 debug 事件，导致严格 SDK 解析失败）。
+func (h *gatewayHandler) logDebugOn(reqDebug bool) bool {
 	return (h.globalDebug != nil && h.globalDebug()) || reqDebug
 }
 
@@ -327,10 +328,10 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 	}
 	vars, raw := resolveInput(req.Messages)
 	sink := &ginSink{c: c}
-	debug := h.debugOn(req.Debug)
-	ch, cb := clientRequest(c, debug)
+	logDebug := h.logDebugOn(req.Debug)
+	ch, cb := clientRequest(c, logDebug)
 	err = h.svc.Execute(c.Request.Context(), gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: debug, ClientHeaders: ch, ClientBody: cb,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, LogDebug: logDebug, ClientHeaders: ch, ClientBody: cb,
 	}, sink)
 	if err != nil && !sink.started {
 		openAIError(c, err)

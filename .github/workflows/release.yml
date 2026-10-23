@@ -1,0 +1,196 @@
+name: Release
+
+# 推 tag（v*）自动发布；也可在 Actions 页面手动触发：
+#   - "Use workflow from" 选择的分支/tag = 代码来源（构建这个 ref 的最新代码）
+#   - 输入的版本号 = 版本标识（写入程序版本号、镜像标签、Release tag）
+#
+# 前后端只编译一次（build 任务），产物同时用于：
+#   - release 任务：打包 tar.gz 上传到 GitHub Release 附件
+#   - docker 任务：基于同一份产物构建镜像并推送到 Docker Hub（Dockerfile.release，不再重复编译）
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "版本号，例如 v1.2.3（Release tag / 镜像标签 / 程序版本号）；Release 不存在则自动创建，重复使用会覆盖同名产物"
+        required: true
+        type: string
+
+# 同一个版本同时只允许一个发布，避免重试时互相覆盖
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  # Docker Hub 需在仓库 Settings -> Secrets and variables -> Actions 配置：
+  #   secrets.DOCKERHUB_USERNAME / secrets.DOCKERHUB_TOKEN（Docker Hub Access Token）
+  # 可选 vars.DOCKERHUB_IMAGE，默认 <用户名>/aione-llm-hub
+  IMAGE: ${{ vars.DOCKERHUB_IMAGE || format('{0}/aione-llm-hub', secrets.DOCKERHUB_USERNAME) }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      name: ${{ steps.pack.outputs.name }}
+    steps:
+      - name: 解析版本
+        id: ver
+        run: |
+          echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+          echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      # 不指定 ref：tag 触发时检出该 tag；手动触发时检出 "Use workflow from" 所选的分支/tag
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/server/go.mod
+          cache-dependency-path: apps/server/go.sum
+
+      - name: 构建前端
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter @aione/web...
+          pnpm --filter @aione/web build
+
+      - name: 构建后端并整理发布目录
+        id: pack
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          BUILD_TIME: ${{ steps.ver.outputs.time }}
+        run: |
+          NAME="aione-llm-hub-${TAG}-linux-amd64"
+          OUT="dist/${NAME}"
+          mkdir -p "${OUT}"
+
+          PKG=aione-llm-hub/server/internal/pkg/buildinfo
+          LDFLAGS="-s -w -X ${PKG}.Version=${TAG} -X ${PKG}.Commit=${GITHUB_SHA} -X ${PKG}.BuildTime=${BUILD_TIME}"
+
+          (cd apps/server && \
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="${LDFLAGS}" -o "../../${OUT}/hub" ./cmd/hub && \
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "../../${OUT}/migrate" ./cmd/migrate)
+
+          cp -r apps/server/migrations "${OUT}/migrations"
+          cp -r apps/web/dist "${OUT}/web"
+          mkdir "${OUT}/env" && cp -a apps/server/env/.env.* "${OUT}/env/"
+          cp deploy/systemd/aione-llm-hub.service LICENSE README.md "${OUT}/"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+
+      # 用 tar 保留文件权限（artifact 本身不保留可执行位）
+      - name: 打包产物
+        env:
+          NAME: ${{ steps.pack.outputs.name }}
+        run: |
+          tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
+          (cd dist && sha256sum "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-package
+          path: |
+            dist/${{ steps.pack.outputs.name }}.tar.gz
+            dist/${{ steps.pack.outputs.name }}.tar.gz.sha256
+          retention-days: 1
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # 创建 Release、上传附件
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-package
+          path: dist
+
+      - name: 上传到 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }} # 本任务不检出代码，需显式指定仓库
+          TAG: ${{ needs.build.outputs.tag }}
+          NAME: ${{ needs.build.outputs.name }}
+        run: |
+          FILE="dist/${NAME}.tar.gz"
+          # Release 不存在则创建（带 - 的 tag 如 v1.0.0-rc1 标记为预发布）；已存在则复用并覆盖同名附件
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            PRE=""; [[ "${TAG}" == *-* ]] && PRE="--prerelease"
+            gh release create "${TAG}" --target "${GITHUB_SHA}" --title "${TAG}" --generate-notes ${PRE}
+          fi
+          gh release upload "${TAG}" "${FILE}" "${FILE}.sha256" --clobber
+
+  docker:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # 需要 Dockerfile.release 与全部 tag（判断是否最新版本）
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-package
+          path: dist
+
+      - name: 解压产物（作为镜像构建上下文）
+        env:
+          NAME: ${{ needs.build.outputs.name }}
+        run: tar -C dist -xzf "dist/${NAME}.tar.gz"
+
+      - name: 计算镜像标签
+        id: meta
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          TAGS="${IMAGE}:${TAG}"
+
+          # 仅当该版本是正式版（不含 -rc/-beta 等后缀）且是最高版本时，才更新 latest。
+          # 版本号可能尚无对应 git tag（手动触发），所以把它并入比较。
+          HIGHEST=$( (git tag -l 'v*'; echo "${TAG}") | grep -v -- '-' | sort -V | tail -n1)
+          if [[ "${TAG}" != *-* && "${TAG}" == "${HIGHEST}" ]]; then
+            TAGS="${TAGS}"$'\n'"${IMAGE}:latest"
+          fi
+
+          {
+            echo "tags<<EOF"
+            echo "${TAGS}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: dist/${{ needs.build.outputs.name }}
+          file: Dockerfile.release
+          push: true
+          platforms: linux/amd64 # 产物为 linux/amd64 二进制；如需 arm64 需在 build 任务增加对应架构的编译
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.build.outputs.tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: 摘要
+        run: |
+          echo "### 镜像已推送" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.meta.outputs.tags }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

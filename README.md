@@ -329,12 +329,11 @@ pnpm dev:web
 
 ## 发布
 
-仓库内置两个 GitHub Actions 工作流，推送 `v*` tag 即同时触发：
+仓库内置一个 GitHub Actions 发布工作流，推送 `v*` tag 或在 Actions 页面手动触发：
 
 | 工作流 | 产物 |
 |---|---|
-| `docker-publish.yml` | 构建镜像并推送到 Docker Hub（需配置 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`） |
-| `release-binary.yml` | 构建 `linux/amd64` 二进制，打包为 `aione-llm-hub-<tag>-linux-amd64.tar.gz`（附 `.sha256`），上传到该 tag 的 GitHub Release 附件 |
+| `release.yml` | 推 tag（`v*`）或手动触发：前后端只编译一次，并行完成两件事：① 打包 `aione-llm-hub-<tag>-linux-amd64.tar.gz`（附 `.sha256`）上传到该 tag 的 GitHub Release 附件；② 基于同一份产物构建镜像并推送到 Docker Hub（需配置 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`） |
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0

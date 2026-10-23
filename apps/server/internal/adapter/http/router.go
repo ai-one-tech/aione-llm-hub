@@ -34,7 +34,7 @@ type Deps struct {
 	EvalTask       *eval.TaskUsecase
 	EvalReport     *eval.ReportUsecase
 	MaxBodyBytes   func() int64 // 运行期可调
-	GlobalDebug    func() bool  // 运行期可调；为 true 时网关入口忽略请求中的 debug 参数，一律按 debug=true
+	GlobalDebug    func() bool  // 运行期可调；为 true 时网关入口对所有调用记录原始请求/响应日志（不改变响应内容）
 	WebDistDir     string       // 前端构建产物目录，为空则不托管
 	SessionSecret  string
 	SessionTTL     func() time.Duration // 运行期可调
