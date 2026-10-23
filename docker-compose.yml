@@ -1,11 +1,11 @@
 # 一键部署：复制为 docker-compose.yml 后执行 `docker compose up -d`，无需任何配置。
-# 启动后浏览器访问 http://<host>:8080 ，在首次安装向导里设置超级管理员并选择「本地数据库」即可。
+# 启动后浏览器访问 http://<host>:40001 ，在首次安装向导里设置超级管理员并选择「本地数据库」即可。
 #
 # 内置的 PostgreSQL 会在首次启动时自动创建「非超级用户」应用账号与业务库（见 deploy/postgres/init）。
 # 以下变量均有默认值，需要时可在同目录 .env 文件或环境变量中覆盖（须在首次启动前设置；已有数据卷再改不会生效）：
 #   APP_DB_USER / APP_DB_PASSWORD / APP_DB_NAME   应用账号、密码（建议只用字母数字）、库名
 #   POSTGRES_ADMIN_PASSWORD                       数据库超级用户密码（仅用于容器内初始化，应用不使用）
-#   HUB_PORT                                      对外端口，默认 8080
+#   HUB_PORT                                      对外端口，默认 40001
 #   SETUP_TOKEN                                   安装令牌；公网部署务必设置，见 docs/deploy.md
 #
 # 使用已有的外部 PostgreSQL：删除下方 postgres 服务与 hub 的 depends_on / SETUP_LOCAL_DATABASE_URL，
@@ -35,15 +35,16 @@ services:
       retries: 20
       start_period: 10s
 
-  hub:
-    image: aione-llm-hub:latest
+  aione-llm-hub:
+    image: aionetech/aione-llm-hub:latest
     build: .
+    container_name: aione-llm-hub
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - "${HUB_PORT:-40001}:8080"
+      - "${HUB_PORT:-40001}:40001"
     environment:
       APP_ENV: prod
       # 仅供首次安装向导的「本地数据库」选项使用；不设置 DATABASE_URL，应用才会以安装模式启动。
@@ -58,7 +59,7 @@ services:
       # 向导完成后保存连接串与会话密钥的 settings.<APP_ENV>.json；重建容器后无需再次安装
       - hub-config:/app/env
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:40001/healthz"]
       interval: 15s
       timeout: 3s
       retries: 3

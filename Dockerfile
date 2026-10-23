@@ -39,6 +39,6 @@ ENV WEB_DIST_DIR=/app/web \
     ENV_DIR=/app/env \
     TZ=Asia/Shanghai
 USER app
-EXPOSE 8080
+EXPOSE 40001
 # APP_ENV 必须由运行方显式指定（local-dev / local-uat / local-prod / uat / prod），不提供默认值
 ENTRYPOINT ["/app/hub"]

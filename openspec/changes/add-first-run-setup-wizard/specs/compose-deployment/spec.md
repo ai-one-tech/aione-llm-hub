@@ -59,7 +59,7 @@ compose SHALL 为应用服务挂载可写的持久化卷以保存向导生成的
 示例 compose 文件 SHALL 在默认配置下保证通过纯 HTTP 访问时可以登录（会话 Cookie 不带 Secure 属性），并在文档与文件注释中说明启用 HTTPS 后应开启该属性。
 
 #### Scenario: 纯 HTTP 登录
-- **WHEN** 用户使用默认 compose 配置并通过 `http://<host>:8080` 登录
+- **WHEN** 用户使用默认 compose 配置并通过 `http://<host>:40001` 登录
 - **THEN** 登录成功且后续请求保持登录态
 
 ### Requirement: 示例文件移除过时配置

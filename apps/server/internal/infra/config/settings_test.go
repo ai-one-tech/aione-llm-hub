@@ -153,7 +153,7 @@ func TestValidate(t *testing.T) {
 	}
 	bad := map[string]string{
 		"LOG_LEVEL": "trace", "LOG_RETENTION_DAYS": "0", "SESSION_TTL_HOURS": "-1", "MAX_REQUEST_BODY_BYTES": "x",
-		"LOG_QUEUE_SIZE": "0", "DB_MAX_CONNS": "", "HTTP_ADDR": "8080", "SWAGGER_ENABLED": "maybe",
+		"LOG_QUEUE_SIZE": "0", "DB_MAX_CONNS": "", "HTTP_ADDR": "40001", "SWAGGER_ENABLED": "maybe",
 		"DATABASE_URL": "mysql://u:p@h/d", "SESSION_SECRET": "short",
 	}
 	for k, v := range ok {

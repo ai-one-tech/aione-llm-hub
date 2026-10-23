@@ -79,7 +79,7 @@ docker compose up -d --build
 docker compose up -d --build
 ```
 
-- 对外端口默认 `40001`（映射到容器内 8080），数据库端口**不映射**到宿主机。
+- 对外端口默认 `40001`（映射到容器内 40001），数据库端口**不映射**到宿主机。
 - 内置 PostgreSQL 首次启动时自动创建非超级用户应用账号与业务库（见 `deploy/postgres/init`）。
 - 数据持久化在两个命名卷：`pgdata`（数据库）与 `hub-config`（安装向导生成的连接串与会话密钥）。
 
@@ -94,7 +94,7 @@ docker compose up -d --build
 
 ```bash
 # 示例 .env
-HUB_PORT=8080
+HUB_PORT=40001
 SETUP_TOKEN=请换成一串随机字符
 APP_DB_PASSWORD=请换成强密码
 ```
@@ -157,7 +157,7 @@ sudo systemctl enable --now aione-llm-hub
 sudo journalctl -u aione-llm-hub -f
 ```
 
-服务默认监听 `:8080`（可用 `HTTP_ADDR` 修改）。访问 `http://<host>:8080` 进入安装向导，数据库选择「**远程数据库**」，填入第 1 步创建的账号与库。
+服务默认监听 `:40001`（可用 `HTTP_ADDR` 修改）。访问 `http://<host>:40001` 进入安装向导，数据库选择「**远程数据库**」，填入第 1 步创建的账号与库。
 
 > 不想用向导时，在 `hub.env` 中直接配置 `DATABASE_URL`、`SESSION_SECRET`（≥ 32 位随机串）与 `SETUP_COMPLETED=true`，服务以正常模式启动，并通过 `AUTO_MIGRATE=true`（单元已默认开启）自动执行迁移。首次启动会在日志中输出一次随机初始管理员密码。
 
@@ -270,7 +270,7 @@ print(resp.choices[0].message.content)
 | `SETUP_TOKEN` | 安装令牌，公网部署务必设置 |
 | `AUTO_MIGRATE` | 启动时自动执行迁移，默认 `false` |
 | `COOKIE_SECURE` | 会话 Cookie 是否带 Secure，HTTP 访问时设为 `false` |
-| `HTTP_ADDR` | 监听地址，默认 `:8080` |
+| `HTTP_ADDR` | 监听地址，默认 `:40001` |
 | `LOG_RETENTION_DAYS` | 调用日志保留天数，默认 30 |
 
 完整变量表、热生效项与回滚方式见 [docs/deploy.md](docs/deploy.md) §2。

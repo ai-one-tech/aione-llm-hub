@@ -9,7 +9,7 @@ cp docker-compose.example.yml docker-compose.yml
 docker compose up -d
 ```
 
-无需任何配置。启动后访问 `http://<host>:8080`，进入**首次安装向导**：
+无需任何配置。启动后访问 `http://<host>:40001`，进入**首次安装向导**：
 
 1. 设置超级管理员账号、密码，选择数据库：**本地数据库**（compose 内置的 PostgreSQL，无需填写连接信息）或**远程数据库**（地址、端口、用户、密码、库名、SSL 模式）；
 2. 点「下一步」：服务端检测数据库连通性、版本（≥ 13）、账号是否为非超级用户、是否有建表权限、目标库是否已初始化、配置目录是否可写，全部无失败项才能继续；
@@ -32,7 +32,7 @@ docker compose up -d
 docker build -t aione-llm-hub .
 ```
 
-镜像内容：`/app/hub`（服务）、`/app/migrate`（迁移工具）、`/app/migrations`、`/app/web`（前端产物）、`/app/env`（五个环境的 `.env.<APP_ENV>`）。以非 root 用户运行，监听 `:8080`。
+镜像内容：`/app/hub`（服务）、`/app/migrate`（迁移工具）、`/app/migrations`、`/app/web`（前端产物）、`/app/env`（五个环境的 `.env.<APP_ENV>`）。以非 root 用户运行，监听 `:40001`。
 
 ## 2. 配置
 
@@ -60,7 +60,7 @@ docker build -t aione-llm-hub .
 | `SETUP_TOKEN` | 否 | 安装令牌；设置后向导的检测与初始化接口必须携带，公网部署务必设置 |
 | `AUTO_MIGRATE` | 否 | 启动时自动执行未应用的迁移，默认 `false`（迁移落后则拒绝启动）；compose 示例默认 `true` |
 | `COOKIE_SECURE` | 否 | 会话 Cookie 是否带 Secure 属性；未配置时 `prod` / `uat` 为 `true`，其余为 `false` |
-| `HTTP_ADDR` | 否 | 监听地址，默认 `:8080` |
+| `HTTP_ADDR` | 否 | 监听地址，默认 `:40001` |
 | `DB_MAX_CONNS` | 否 | 连接池上限，默认 10 |
 | `LOG_RETENTION_DAYS` | 否 | 调用日志保留天数，默认 30 |
 | `GLOBAL_DEBUG` | 否 | 全局启用 debug，默认 false；开启后忽略请求传入的 debug 参数，一律按 true |
@@ -97,7 +97,7 @@ docker run --rm -e APP_ENV=prod -e DATABASE_URL=... -e SESSION_SECRET=x \
 ## 4. 运行
 
 ```bash
-docker run -d --name aione-llm-hub -p 8080:8080 \
+docker run -d --name aione-llm-hub -p 40001:40001 \
   -e APP_ENV=prod \
   -e DATABASE_URL='postgres://user:***@db-host:5432/aione_llm_hub?sslmode=disable' \
   -e SESSION_SECRET='<随机串>' \
@@ -106,7 +106,7 @@ docker run -d --name aione-llm-hub -p 8080:8080 \
 
 也可参考 `docker-compose.example.yml`。健康检查：`GET /healthz`。
 
-- 管理后台：`http://<host>:8080/`
+- 管理后台：`http://<host>:40001/`
 - 调用入口：`POST /v1/chat/completions`、`POST /v1/responses`、`GET /v1/models`，鉴权为 `Authorization: Bearer <API Key>`
 - 若置于反向代理之后，**务必关闭对 SSE 响应的缓冲**（nginx：`proxy_buffering off;`），并把读超时设得足够长；网关已设置 `X-Accel-Buffering: no`。
 
