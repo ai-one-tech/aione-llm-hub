@@ -15,7 +15,7 @@ import { WorkspaceSwitcher } from './workspace-switcher'
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
   const isSuper = useAuthStore((s) => s.auth.user?.isSuper)
-  // 用户管理仅超级管理员可见
+  // 用户仅超级管理员可见
   const navGroups = sidebarData.navGroups.map((g) => ({
     ...g,
     items: g.items.filter((i) => isSuper || i.url !== '/users'),

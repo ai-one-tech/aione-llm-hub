@@ -40,7 +40,7 @@ export function EvalTasks() {
   return (
     <PageShell
       title='评测任务'
-      description='用候选配置回放评测集，与基线对比质量、通过率、延迟与 token，通过后手动发布为 Scene 新版本。评测调用不写入线上日志与用量统计。'
+      description='用候选配置回放评测集，与基线对比质量、通过率、延迟与 token，通过后手动发布为场景新版本。评测调用不写入线上日志与用量统计。'
       actions={<Button asChild disabled={ws == null}><Link to='/eval-tasks/new' search={{}}><Plus />新建评测任务</Link></Button>}
     >
       <WorkspaceGate>
@@ -49,7 +49,7 @@ export function EvalTasks() {
             <TableHeader>
               <TableRow>
                 <TableHead>名称</TableHead>
-                <TableHead>评测集 / Scene</TableHead>
+                <TableHead>评测集 / 场景</TableHead>
                 <TableHead>状态</TableHead>
                 <TableHead>进度</TableHead>
                 <TableHead>创建人</TableHead>

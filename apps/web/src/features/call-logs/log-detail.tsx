@@ -90,7 +90,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   ['入口', <>{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream && <Badge variant='outline' className='ms-1.5'>流式</Badge>}{data.source === 'playground' && <Badge variant='secondary' className='ms-1.5'>测试</Badge>}</>],
                   ['耗时', <span className='tabular-nums'>{data.latencyMs} ms</span>],
                   ['token（入 / 出）', <span className='tabular-nums'>{data.promptTokens} / {data.completionTokens}{data.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈ 估算</span>}</span>],
-                  ['API Key', <><div>{data.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div><div className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked || '-'}</div></>],
+                  ['虚拟密钥', <><div>{data.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div><div className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked || '-'}</div></>],
                 ].map(([k, v], i) => (
                   <div key={i} className='bg-background px-3 py-2.5'>
                     <div className='text-xs text-muted-foreground'>{k}</div>
@@ -111,7 +111,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   <div className='grid grid-cols-2 gap-x-4 gap-y-1'>
                     <Meta k='sceneCode'><span className='font-mono'>{data.sceneCode}</span></Meta>
                     <Meta k='API 路径'><span className='font-mono'>{data.apiPath || '-'}</span></Meta>
-                    <Meta k='API Key'>{data.apiKeyName || '-'} <span className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked}</span></Meta>
+                    <Meta k='虚拟密钥'>{data.apiKeyName || '-'} <span className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked}</span></Meta>
                     <Meta k='bizId'>{data.bizId || '-'}</Meta>
                   </div>
                   <Panel label='请求地址（Path）' text={clientReq.path} empty={`${debugHint}请求地址`} />

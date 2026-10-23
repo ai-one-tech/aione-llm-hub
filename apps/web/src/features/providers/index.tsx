@@ -124,7 +124,7 @@ export function Providers() {
   return (
     <PageShell
       title='供应商与模型'
-      description='平台级配置，所有工作空间共用；被 Scene 版本引用的模型只能停用，不能删除。'
+      description='平台级配置，所有工作空间共用；被场景版本引用的模型只能停用，不能删除。'
       actions={<Button onClick={() => setProviderTarget('new')}><Plus />新建供应商</Button>}
     >
       <div className='grid items-start gap-4 lg:grid-cols-[300px_1fr]'>

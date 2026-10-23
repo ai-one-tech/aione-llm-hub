@@ -28,7 +28,7 @@ const iso = (s: string) => (s ? new Date(s).toISOString() : undefined)
 
 export function CallLogs({ traceId }: { traceId?: string }) {
   const ws = useWorkspaceId()
-  // 从其他页面（如场景测试）带 traceId 进入时直接按其查询；路由以 key 保证 traceId 变化时重新初始化
+  // 从其他页面（如调试台）带 traceId 进入时直接按其查询；路由以 key 保证 traceId 变化时重新初始化
   const initial: Filters = { ...EMPTY, traceId: traceId ?? '' }
   const [draft, setDraft] = useState<Filters>(initial)
   const [applied, setApplied] = useState<Filters>(initial)
@@ -68,7 +68,7 @@ export function CallLogs({ traceId }: { traceId?: string }) {
   const reset = () => { setDraft(EMPTY); setApplied(EMPTY); setPage(1) }
 
   return (
-    <PageShell title='调用日志' description='默认展示最近 24 小时，时间跨度最大 30 天；日志按保留期自动清理。'>
+    <PageShell title='请求日志' description='默认展示最近 24 小时，时间跨度最大 30 天；日志按保留期自动清理。'>
       <WorkspaceGate>
         <div className='mb-4 grid gap-3 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-4'>
           <Field label='开始时间'><Input type='datetime-local' value={draft.from} onChange={(e) => set({ from: e.target.value })} /></Field>
@@ -99,11 +99,11 @@ export function CallLogs({ traceId }: { traceId?: string }) {
               <SelectContent>
                 <SelectItem value={ALL}>全部</SelectItem>
                 <SelectItem value='api'>业务调用</SelectItem>
-                <SelectItem value='playground'>场景测试</SelectItem>
+                <SelectItem value='playground'>调试台</SelectItem>
               </SelectContent>
             </Select>
           </Field>
-          <Field label='API Key'>
+          <Field label='虚拟密钥'>
             <SearchSelect
               value={draft.apiKeyId}
               onChange={(v) => set({ apiKeyId: v })}
@@ -126,7 +126,7 @@ export function CallLogs({ traceId }: { traceId?: string }) {
               <TableRow>
                 <TableHead>时间 / traceId</TableHead>
 <TableHead>场景 / bizId</TableHead>
-<TableHead>API Key</TableHead>
+<TableHead>虚拟密钥</TableHead>
 <TableHead>模型 / 入口</TableHead>
 <TableHead>状态</TableHead>
 <TableHead className='text-end'>token（入/出）</TableHead>

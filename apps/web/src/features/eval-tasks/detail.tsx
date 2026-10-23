@@ -222,9 +222,9 @@ function PublishDialog({ task, cand, onClose, onDone }: { task: EvalTask; cand: 
     <Dialog open={!!cand} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className='sm:max-w-md'>
         <DialogHeader>
-          <DialogTitle>{existing ? '设为生效' : '发布为 Scene 新版本'}：{cand?.name}</DialogTitle>
+          <DialogTitle>{existing ? '设为生效' : '发布为场景新版本'}：{cand?.name}</DialogTitle>
           <DialogDescription>
-            {existing ? '该候选对应已有版本，不会重复创建版本，仅切换生效版本。' : '将候选配置保存为 Scene 新版本（不可变），版本备注注明来源评测任务。'}
+            {existing ? '该候选对应已有版本，不会重复创建版本，仅切换生效版本。' : '将候选配置保存为场景新版本（不可变），版本备注注明来源评测任务。'}
           </DialogDescription>
         </DialogHeader>
         {!existing && (

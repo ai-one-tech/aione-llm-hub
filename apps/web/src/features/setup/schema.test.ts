@@ -24,7 +24,7 @@ describe('setup schema', () => {
     expect(issues(base({ confirmPassword: 'different1' }))).toContain('confirmPassword')
   })
 
-  it('用户名规则与用户管理一致', () => {
+  it('用户名规则与用户一致', () => {
     expect(issues(base({ adminUsername: '-bad' }))).toContain('adminUsername')
     expect(issues(base({ adminUsername: 'a' }))).toContain('adminUsername')
     expect(issues(base({ adminUsername: 'ops.admin@x' }))).toEqual([])

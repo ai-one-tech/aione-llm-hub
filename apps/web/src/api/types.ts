@@ -62,7 +62,7 @@ export type SceneVersionInput = {
   expectedLatestVersionId?: number
 }
 
-// ---------- 场景测试 ----------
+// ---------- 调试台 ----------
 
 export type PlaygroundInputMode = 'form' | 'json' | 'text'
 export type PlaygroundOptions = { protocol?: 'chat_completions' | 'responses'; stream?: boolean; debug?: boolean; bizId?: string }
@@ -97,7 +97,7 @@ export type CallLogQuery = {
   modelId?: number
   status?: string
   entryType?: string
-  /** 调用来源：api / playground（场景测试） */
+  /** 调用来源：api / playground（调试台） */
   source?: string
   apiKeyId?: number
   traceId?: string

@@ -43,7 +43,7 @@ function SceneDialog({ target, onClose, onSaved }: { target: Scene | 'new' | nul
   return (
     <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className='sm:max-w-md'>
-        <DialogHeader><DialogTitle>{editing ? '编辑 Scene' : '新建 Scene'}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{editing ? '编辑场景' : '新建场景'}</DialogTitle></DialogHeader>
         <form id='scene-form' onSubmit={handleSubmit((v) => save.mutate(v))} className='space-y-4'>
           <Field label='名称' required error={errors.name?.message}><Input {...register('name')} /></Field>
           <Field label='场景编码' error={errors.sceneCode?.message} hint={editing ? '创建后不可修改' : '选填，业务调用时使用，如 summary.news；留空则自动生成 10 位小写字母'}>
@@ -74,9 +74,9 @@ export function Scenes() {
 
   return (
     <PageShell
-      title='Scene 场景'
+      title='场景'
       description='业务只认 sceneCode；提示词、模型与参数以不可变版本管理，可随时激活任一历史版本，每次切换都会留下记录。'
-      actions={<Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />新建 Scene</Button>}
+      actions={<Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />新建场景</Button>}
     >
       <WorkspaceGate>
         <div className='rounded-md border'>
@@ -93,7 +93,7 @@ export function Scenes() {
             </TableHeader>
             <TableBody>
               {isLoading && <TableRow><TableCell colSpan={6} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
-              {data?.length === 0 && <TableRow><TableCell colSpan={6} className='h-24 text-center text-muted-foreground'>暂无 Scene</TableCell></TableRow>}
+              {data?.length === 0 && <TableRow><TableCell colSpan={6} className='h-24 text-center text-muted-foreground'>暂无场景</TableCell></TableRow>}
               {data?.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell className='font-mono text-sm'>{s.sceneCode}</TableCell>
@@ -129,7 +129,7 @@ export function Scenes() {
         <ConfirmDialog
           open={!!removing}
           onOpenChange={(o) => !o && setRemoving(null)}
-          title='删除 Scene'
+          title='删除场景'
           desc={`确定删除「${removing?.sceneCode}」吗？删除后调用该 sceneCode 将返回 404。`}
           confirmText='删除'
           cancelBtnText='取消'

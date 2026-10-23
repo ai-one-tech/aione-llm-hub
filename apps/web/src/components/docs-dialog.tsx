@@ -19,11 +19,11 @@ type Endpoint = {
   desc: string
 }
 
-// 调用入口（API Key 鉴权），按协议分组
+// 调用入口（虚拟密钥鉴权），按协议分组
 const OPENAI_ENDPOINTS: Endpoint[] = [
   { method: 'POST', path: '/v1/chat/completions', desc: '对话调用：model 填 sceneCode，兼容 OpenAI 格式' },
   { method: 'POST', path: '/v1/responses', desc: '对话调用（OpenAI 新版 Responses 协议）：model 填 sceneCode，input 传文本或消息数组' },
-  { method: 'GET', path: '/v1/models', desc: '当前 API Key 可调用的 sceneCode 列表' },
+  { method: 'GET', path: '/v1/models', desc: '当前虚拟密钥可调用的 sceneCode 列表' },
 ]
 
 const ANTHROPIC_ENDPOINTS: Endpoint[] = [
@@ -143,7 +143,7 @@ export function DocsDialog() {
           <DialogHeader>
             <DialogTitle>使用说明</DialogTitle>
             <DialogDescription>
-              通过 API Key 调用 Scene 场景。以下端点域名取自当前访问地址。
+              通过虚拟密钥调用场景。以下端点域名取自当前访问地址。
             </DialogDescription>
           </DialogHeader>
           <div className='max-h-[65vh] overflow-y-auto pe-3'>
@@ -156,7 +156,7 @@ export function DocsDialog() {
               <TabsContent value='openai' className='space-y-5'>
                 <Section title='1. 鉴权'>
                   <p className='text-sm text-muted-foreground'>
-                    在「<Link to='/api-keys' className='text-primary underline underline-offset-4' onClick={() => setOpen(false)}>API Key</Link>」页面创建密钥，调用时放入请求头：
+                    在「<Link to='/api-keys' className='text-primary underline underline-offset-4' onClick={() => setOpen(false)}>虚拟密钥</Link>」页面创建密钥，调用时放入请求头：
                   </p>
                   <CodeBlock code='Authorization: Bearer <API_KEY>' />
                 </Section>
@@ -169,7 +169,7 @@ export function DocsDialog() {
                   </div>
                   <p className='text-xs text-muted-foreground'>
                     设置 stream=true 时以 SSE 流式返回；traceId 见响应头 X-Trace-Id。
-                    对话端点与 Anthropic 端点共用同一套鉴权、Scene 渲染与重试/降级逻辑，仅请求/响应格式不同。
+                    对话端点与 Anthropic 端点共用同一套鉴权、场景渲染与重试/降级逻辑，仅请求/响应格式不同。
                   </p>
                 </Section>
 
@@ -209,7 +209,7 @@ export function DocsDialog() {
               <TabsContent value='anthropic' className='space-y-5'>
                 <Section title='1. 鉴权'>
                   <p className='text-sm text-muted-foreground'>
-                    在「<Link to='/api-keys' className='text-primary underline underline-offset-4' onClick={() => setOpen(false)}>API Key</Link>」页面创建密钥，调用时放入请求头（官方 SDK 默认）：
+                    在「<Link to='/api-keys' className='text-primary underline underline-offset-4' onClick={() => setOpen(false)}>虚拟密钥</Link>」页面创建密钥，调用时放入请求头（官方 SDK 默认）：
                   </p>
                   <CodeBlock code='x-api-key: <API_KEY>' />
                   <p className='text-xs text-muted-foreground'>

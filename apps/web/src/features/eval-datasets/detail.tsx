@@ -61,7 +61,7 @@ function ItemDialog({ datasetId, target, onClose, onSaved }: { datasetId: number
       <DialogContent className='sm:max-w-xl'>
         <DialogHeader><DialogTitle>{editing ? '编辑条目' : '新增条目'}</DialogTitle></DialogHeader>
         <div className='space-y-4'>
-          <Field label='输入变量（JSON 对象）' required hint='键为 Scene 的变量名，如 {"text": "..."}'>
+          <Field label='输入变量（JSON 对象）' required hint='键为场景的变量名，如 {"text": "..."}'>
             <Textarea rows={7} className='font-mono text-xs' value={input} onChange={(e) => setInput(e.target.value)} />
           </Field>
           <Field label='期望输出' hint='可选；合法 JSON 按 JSON 保存，否则按文本'>
@@ -78,7 +78,7 @@ function ItemDialog({ datasetId, target, onClose, onSaved }: { datasetId: number
   )
 }
 
-// ---- 从调用日志创建 ----
+// ---- 从请求日志创建 ----
 const ALL = '__all__'
 type LogFilters = { from: string; to: string; status: string; apiKeyId: string; modelId: string; traceId: string; bizId: string; limit: string }
 const EMPTY_FILTERS: LogFilters = { from: '', to: '', status: 'success', apiKeyId: '', modelId: '', traceId: '', bizId: '', limit: '100' }
@@ -116,8 +116,8 @@ function FromLogsDialog({ datasetId, open, onClose, onSaved }: { datasetId: numb
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className='sm:max-w-2xl' key={ws}>
         <DialogHeader>
-          <DialogTitle>从调用日志创建条目</DialogTitle>
-          <DialogDescription>仅限当前工作空间内、该评测集所绑 Scene 的历史调用；复制其输入变量并记录来源日志。时间留空默认最近 30 天。</DialogDescription>
+          <DialogTitle>从请求日志创建条目</DialogTitle>
+          <DialogDescription>仅限当前工作空间内、该评测集所绑场景的历史调用；复制其输入变量并记录来源日志。时间留空默认最近 30 天。</DialogDescription>
         </DialogHeader>
         <div className='grid gap-3 sm:grid-cols-2'>
           <Field label='开始时间'><Input type='datetime-local' value={f.from} onChange={(e) => set({ from: e.target.value })} /></Field>
@@ -142,7 +142,7 @@ function FromLogsDialog({ datasetId, open, onClose, onSaved }: { datasetId: numb
               options={(models.data ?? []).map((m) => ({ value: String(m.id), label: m.name }))}
             />
           </Field>
-          <Field label='API Key'>
+          <Field label='虚拟密钥'>
             <SearchSelect
               value={f.apiKeyId}
               onChange={(v) => set({ apiKeyId: v })}
@@ -199,7 +199,7 @@ function ImportDialog({ datasetId, open, onClose, onSaved }: { datasetId: number
       <DialogContent className='sm:max-w-lg'>
         <DialogHeader>
           <DialogTitle>导入 Excel</DialogTitle>
-          <DialogDescription>列 = Scene 变量 + 可选「期望输出」+ 可选「标签」。任一行校验失败则整体不导入。</DialogDescription>
+          <DialogDescription>列 = 场景变量 + 可选「期望输出」+ 可选「标签」。任一行校验失败则整体不导入。</DialogDescription>
         </DialogHeader>
         <div className='flex items-center gap-2'>
           <Button variant='outline' onClick={tpl}><Download />下载模板</Button>
@@ -251,11 +251,11 @@ export function EvalDatasetDetail({ datasetId }: { datasetId: number }) {
     <PageShell
       backTo='/eval-datasets'
       title={ds.data?.name ?? '评测集'}
-      description={ds.data && <>绑定 Scene：<span className='font-mono'>{ds.data.sceneCode}</span> · 共 {ds.data.itemCount} 条</>}
+      description={ds.data && <>绑定场景：<span className='font-mono'>{ds.data.sceneCode}</span> · 共 {ds.data.itemCount} 条</>}
       actions={
         <>
           <Button variant='outline' onClick={() => setImportOpen(true)}><FileUp />导入 Excel</Button>
-          <Button variant='outline' onClick={() => setLogsOpen(true)}><History />从调用日志创建</Button>
+          <Button variant='outline' onClick={() => setLogsOpen(true)}><History />从请求日志创建</Button>
           <Button onClick={() => setTarget('new')}><Plus />新增条目</Button>
         </>
       }

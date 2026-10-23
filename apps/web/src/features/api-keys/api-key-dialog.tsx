@@ -58,7 +58,7 @@ export function ApiKeyDialog({
       return editing ? apiKeyApi.update(editing.id, body) : apiKeyApi.create(body)
     },
     onSuccess: (r) => {
-      toast.success(editing ? '已保存' : 'API Key 已创建')
+      toast.success(editing ? '已保存' : '虚拟密钥已创建')
       onSaved(editing ? undefined : r.id)
       onClose()
     },
@@ -66,7 +66,7 @@ export function ApiKeyDialog({
   return (
     <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className='sm:max-w-md'>
-        <DialogHeader><DialogTitle>{editing ? '编辑 API Key' : '创建 API Key'}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{editing ? '编辑虚拟密钥' : '创建虚拟密钥'}</DialogTitle></DialogHeader>
         <form id='key-form' onSubmit={handleSubmit((v) => save.mutate(v))} className='space-y-4'>
           <Field label='名称' required error={errors.name?.message}>
             <Input placeholder='如 订单系统' {...register('name')} />
@@ -112,7 +112,7 @@ export function KeyRevealDialog({ id, onClose }: { id: number | null; onClose: (
     <Dialog open={id != null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className='sm:max-w-lg'>
         <DialogHeader>
-          <DialogTitle>API Key</DialogTitle>
+          <DialogTitle>虚拟密钥</DialogTitle>
           <DialogDescription>请妥善保管。调用时放在请求头 <code>Authorization: Bearer &lt;Key&gt;</code>。</DialogDescription>
         </DialogHeader>
         <div className='flex items-center gap-2'>

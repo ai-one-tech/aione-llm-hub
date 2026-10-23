@@ -17,7 +17,7 @@ const Item = ({ k, children }: { k: string; children: React.ReactNode }) => (
 
 const Title = ({ children }: { children: React.ReactNode }) => <h4 className='text-sm font-medium'>{children}</h4>
 
-// 展示该次调用实际使用的 Scene 版本配置（按日志记录的 sceneVersionId 取，而非当前生效版本）
+// 展示该次调用实际使用的场景版本配置（按日志记录的 sceneVersionId 取，而非当前生效版本）
 export function SceneConfigSheet({ open, onClose, sceneId, versionId, sceneCode, modelName }: {
   open: boolean; onClose: () => void; sceneId: number; versionId: number; sceneCode: string; modelName: (id: number) => string
 }) {

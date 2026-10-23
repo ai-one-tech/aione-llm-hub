@@ -87,7 +87,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   })
   const client = useMemo(() => (keyDetail.data ? makeClient(keyDetail.data.key) : null), [keyDetail.data])
 
-  // 默认列出工作空间内全部场景；勾选「只显示 API Key 关联的场景」时改用对外模型列表接口（受 Key 白名单约束）
+  // 默认列出工作空间内全部场景；勾选「只显示虚拟密钥关联的场景」时改用对外模型列表接口（受 Key 白名单约束）
   // 明文 Key 不放进 queryKey（会暴露在缓存/开发工具中），以 keyId 区分即可
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
   const keyScenes = useQuery({
@@ -199,7 +199,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
     try {
       let sid = activeId
       if (sid == null) {
-        // 标题 = API Key 描述 + 场景描述 + 表单值（会话列表里一眼分辨是谁、测什么、传了什么）
+        // 标题 = 虚拟密钥描述 + 场景描述 + 表单值（会话列表里一眼分辨是谁、测什么、传了什么）
         const keyName = keys.data?.find((k) => String(k.id) === keyId)?.name ?? ''
                 const title = [keyName, sceneName, valuesPreview(content, input.mode)].filter(Boolean).join(' · ')
         sid = (await playgroundApi.create({ ...sync, title })).id
@@ -228,8 +228,8 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
 
   return (
     <PageShell
-      title='场景测试'
-      description='选择 API Key 后，以标准 OpenAI SDK 调用本系统的对外接口，测试场景效果与连通性；会话仅自己可见。'
+      title='调试台'
+      description='选择虚拟密钥后，以标准 OpenAI SDK 调用本系统的对外接口，测试场景效果与连通性；会话仅自己可见。'
     >
       <WorkspaceGate>
         <div className='grid gap-4 lg:grid-cols-[260px_1fr]'>
@@ -263,8 +263,8 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
           <section className='min-w-0 space-y-4'>
             <div className='space-y-4 rounded-md border p-4'>
             <div className='grid gap-3 sm:grid-cols-2'>
-              <Field label='API Key' required>
-                <SearchSelect value={keyId} onChange={changeKey} allLabel='请选择 API Key' placeholder='搜索 Key 备注' options={keyOptions} />
+              <Field label='虚拟密钥' required>
+                <SearchSelect value={keyId} onChange={changeKey} allLabel='请选择虚拟密钥' placeholder='搜索 Key 备注' options={keyOptions} />
               </Field>
               <Field label='场景' required>
                 <div className='flex items-center gap-3'>
@@ -272,23 +272,23 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
                     <SearchSelect
                       value={scene}
                       onChange={changeScene}
-                      allLabel={onlyKey && !keyId ? '请先选择 API Key' : sceneLoading ? '加载中…' : '请选择场景'}
+                      allLabel={onlyKey && !keyId ? '请先选择虚拟密钥' : sceneLoading ? '加载中…' : '请选择场景'}
                       placeholder='搜索 sceneCode 或描述'
                       options={sceneOptions}
                     />
                   </div>
                   <label className='flex shrink-0 items-center gap-1.5 text-sm'>
                     <Checkbox checked={onlyKey} onCheckedChange={(v) => { setOnlyKey(v === true); setScene('') }} />
-                    只显示 API Key 关联的场景
+                    只显示虚拟密钥关联的场景
                   </label>
                 </div>
               </Field>
             </div>
 
             {keyLost && !keyId && (
-              <Alert variant='destructive'><AlertDescription>该会话使用的 API Key 已被删除，历史内容仍可查看；继续发送请重新选择 API Key。</AlertDescription></Alert>
+              <Alert variant='destructive'><AlertDescription>该会话使用的虚拟密钥已被删除，历史内容仍可查看；继续发送请重新选择虚拟密钥。</AlertDescription></Alert>
             )}
-            {keyDetail.isError && <Alert variant='destructive'><AlertDescription>读取 API Key 失败：{errorText(keyDetail.error)}</AlertDescription></Alert>}
+            {keyDetail.isError && <Alert variant='destructive'><AlertDescription>读取虚拟密钥失败：{errorText(keyDetail.error)}</AlertDescription></Alert>}
             {onlyKey && keyScenes.isError && <Alert variant='destructive'><AlertDescription>该 Key 不可用：{errorText(keyScenes.error)}</AlertDescription></Alert>}
             {onlyKey && keyScenes.data?.length === 0 && <Alert><AlertDescription>该 Key 当前没有可调用的场景（场景需有生效版本，且在 Key 白名单内）。</AlertDescription></Alert>}
 

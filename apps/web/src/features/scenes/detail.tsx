@@ -76,7 +76,7 @@ export function SceneDetail({ sceneId }: { sceneId: number }) {
   return (
     <PageShell
       backTo='/scenes'
-      title={scene.data ? `${scene.data.name}` : 'Scene'}
+      title={scene.data ? `${scene.data.name}` : '场景'}
       description={scene.data ? <span className='font-mono'>{scene.data.sceneCode}</span> : undefined}
       actions={
         <>
@@ -214,7 +214,7 @@ export function SceneDetail({ sceneId }: { sceneId: number }) {
           desc={
             confirm?.kind === 'activate'
               ? `激活 v${confirm.v.versionNo}，之后新的调用立即使用该版本，并记录一条切换事件。`
-              : `归档 v${confirm?.v.versionNo} 后不能再设为生效。已被调用日志引用的版本只能归档，不能删除。`
+              : `归档 v${confirm?.v.versionNo} 后不能再设为生效。已被请求日志引用的版本只能归档，不能删除。`
           }
           confirmText='确定'
           cancelBtnText='取消'

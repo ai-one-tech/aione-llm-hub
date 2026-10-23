@@ -44,7 +44,7 @@ function DatasetDialog({ target, onClose, onSaved }: { target: EvalDataset | 'ne
     onSuccess: () => { toast.success('已保存'); onSaved(); onClose() },
   })
   const submit = (v: Values) => {
-    if (!editing && !sceneId) { toast.error('请选择绑定的 Scene'); return }
+    if (!editing && !sceneId) { toast.error('请选择绑定的场景'); return }
     save.mutate(v)
   }
   return (
@@ -53,10 +53,10 @@ function DatasetDialog({ target, onClose, onSaved }: { target: EvalDataset | 'ne
         <DialogHeader><DialogTitle>{editing ? '编辑评测集' : '新建评测集'}</DialogTitle></DialogHeader>
         <form id='dataset-form' onSubmit={handleSubmit(submit)} className='space-y-4'>
           <Field label='名称' required error={errors.name?.message}><Input {...register('name')} /></Field>
-          <Field label='绑定 Scene' required hint={editing ? '创建后不可修改' : '评测集的输入变量按该 Scene 的变量定义校验'}>
+          <Field label='绑定场景' required hint={editing ? '创建后不可修改' : '评测集的输入变量按该场景的变量定义校验'}>
             {editing
               ? <Input disabled value={editing.sceneCode} />
-              : <SearchSelect value={sceneId} onChange={setSceneId} allLabel='请选择 Scene'
+              : <SearchSelect value={sceneId} onChange={setSceneId} allLabel='请选择场景'
                   options={(scenes.data ?? []).map((s) => ({ value: String(s.id), label: s.name, hint: s.sceneCode }))} />}
           </Field>
           <Field label='描述'><Textarea rows={3} {...register('description')} /></Field>
@@ -85,7 +85,7 @@ export function EvalDatasets() {
   return (
     <PageShell
       title='评测集'
-      description='一组固化的输入样本（可含期望输出），独立于调用日志存在；可由历史调用筛选或 Excel 导入创建，用于回放评测。'
+      description='一组固化的输入样本（可含期望输出），独立于请求日志存在；可由历史调用筛选或 Excel 导入创建，用于回放评测。'
       actions={<Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />新建评测集</Button>}
     >
       <WorkspaceGate>
@@ -94,7 +94,7 @@ export function EvalDatasets() {
             <TableHeader>
               <TableRow>
                 <TableHead>名称</TableHead>
-                <TableHead>绑定 Scene</TableHead>
+                <TableHead>绑定场景</TableHead>
                 <TableHead className='text-end'>条目数</TableHead>
                 <TableHead>创建人</TableHead>
                 <TableHead>创建时间</TableHead>
