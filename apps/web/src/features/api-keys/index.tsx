@@ -124,7 +124,7 @@ export function ApiKeys() {
 
         <ApiKeyDialog
           target={target}
-          sceneCodes={scenes.data?.map((s) => s.sceneCode) ?? []}
+          scenes={scenes.data ?? []}
           onClose={() => setTarget(null)}
           onSaved={(created) => { refresh(); if (created) setRevealId(created) }}
         />

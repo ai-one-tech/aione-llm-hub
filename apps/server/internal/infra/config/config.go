@@ -21,6 +21,11 @@ const (
 	EnvProd      = "prod"
 )
 
+// DefaultLocalDatabaseURL 安装向导「本地数据库」的默认连接串：对应 docker-compose.example.yml 里
+// 内置 PostgreSQL 服务（服务名 postgres）及其默认的应用账号、库名与密码。部署方改了这些默认值时，
+// 需同步设置 SETUP_LOCAL_DATABASE_URL（compose 示例已自动拼好）。
+const DefaultLocalDatabaseURL = "postgres://aione:aione_llm_hub@postgres:5432/aione_llm_hub?sslmode=disable"
+
 var validEnvs = []string{EnvLocalDev, EnvLocalUAT, EnvLocalProd, EnvUAT, EnvProd}
 
 type Config struct {
@@ -32,6 +37,7 @@ type Config struct {
 	SessionSecret    string
 	LogLevel         string
 	SwaggerEnabled   bool
+	GlobalDebug      bool // 全局启用 debug：开启后忽略请求中的 debug 参数
 
 	SessionTTLHours     int
 	LogQueueSize        int
@@ -44,6 +50,19 @@ type Config struct {
 	EvalMaxConcurrency int
 	EvalMaxCalls       int
 	EvalMaxCandidates  int
+
+	// SetupMode 为真时服务以安装模式启动，由首次安装向导完成配置。
+	// 仅由 SETUP_COMPLETED 控制：未设置或为 false 即安装模式，为 true 才是正常模式。
+	SetupMode bool
+	// SetupLocalDatabaseURL 内置数据库连接串，仅供安装向导的「本地数据库」选项使用，不返回给浏览器；
+	// 未配置时默认指向 docker-compose 里的 postgres 服务（见 DefaultLocalDatabaseURL）。
+	SetupLocalDatabaseURL string
+	// SetupToken 非空时，安装向导的数据库测试与初始化接口必须携带该令牌。
+	SetupToken string
+	// AutoMigrate 为真时，正常模式启动前自动执行未应用的迁移。
+	AutoMigrate bool
+	// CookieSecure 会话 Cookie 是否带 Secure 属性；未配置时 prod/uat 为真。
+	CookieSecure bool
 
 	// Settings 参数合并视图与覆盖文件持久化，供系统设置页面使用。
 	Settings *Store
@@ -132,17 +151,39 @@ func Load() (*Config, error) {
 			*e.dst = int(v)
 		}
 	}
+	// 模式只由 SETUP_COMPLETED 决定，未设置视为 false（安装模式）；已配置的 DATABASE_URL 仅用于向导页面回填
+	c.SetupMode = true
+	if v := get("SETUP_COMPLETED"); v != "" {
+		completed, perr := strconv.ParseBool(v)
+		switch {
+		case perr != nil:
+			errs = append(errs, fmt.Errorf("SETUP_COMPLETED 不是合法布尔值: %w", perr))
+		case completed && c.DatabaseURL == "":
+			errs = append(errs, errors.New("SETUP_COMPLETED=true 但未配置 DATABASE_URL"))
+		default:
+			c.SetupMode = !completed
+		}
+	}
+	c.SetupLocalDatabaseURL = getString(get, "SETUP_LOCAL_DATABASE_URL", DefaultLocalDatabaseURL)
+	c.SetupToken = get("SETUP_TOKEN")
+	if c.AutoMigrate, err = getBool(get, "AUTO_MIGRATE", false); err != nil {
+		errs = append(errs, err)
+	}
+	if c.CookieSecure, err = getBool(get, "COOKIE_SECURE", env == EnvProd || env == EnvUAT); err != nil {
+		errs = append(errs, err)
+	}
 	c.MigrationsDir = getString(get, "MIGRATIONS_DIR", "migrations")
 	c.WebDistDir = get("WEB_DIST_DIR") // 可选：由本服务托管前端静态资源
+	if c.GlobalDebug, err = getBool(get, "GLOBAL_DEBUG", false); err != nil {
+		errs = append(errs, err)
+	}
 	// Swagger 默认：生产类环境关闭，其余开启，可由环境变量显式覆盖
 	if c.SwaggerEnabled, err = getBool(get, "SWAGGER_ENABLED", !c.IsProdLike()); err != nil {
 		errs = append(errs, err)
 	}
 
-	if c.DatabaseURL == "" {
-		errs = append(errs, errors.New("DATABASE_URL 必填"))
-	}
-	if c.SessionSecret == "" {
+	// 安装模式（无数据库连接串）不要求会话密钥，由安装向导在初始化时生成并持久化
+	if !c.SetupMode && c.SessionSecret == "" {
 		errs = append(errs, errors.New("SESSION_SECRET 必填"))
 	}
 	if c.LogRetentionDays <= 0 {
@@ -171,7 +212,12 @@ func (c *Config) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("env", c.Env),
 		slog.String("http_addr", c.HTTPAddr),
+		slog.Bool("setup_mode", c.SetupMode),
 		slog.Bool("database_url_set", c.DatabaseURL != ""),
+		slog.Bool("setup_local_database_set", c.SetupLocalDatabaseURL != ""),
+		slog.Bool("setup_token_set", c.SetupToken != ""),
+		slog.Bool("auto_migrate", c.AutoMigrate),
+		slog.Bool("cookie_secure", c.CookieSecure),
 		slog.Int("db_max_conns", int(c.DBMaxConns)),
 		slog.Int("log_retention_days", c.LogRetentionDays),
 		slog.Bool("session_secret_set", c.SessionSecret != ""),

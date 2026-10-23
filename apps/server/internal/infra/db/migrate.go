@@ -38,6 +38,49 @@ func MigrateUp(dsn, dir string) error {
 	return nil
 }
 
+// ErrDirty 迁移记录处于 dirty 状态，需要人工修复；不会自动强制修复版本。
+var ErrDirty = errors.New("数据库迁移处于 dirty 状态，需要人工修复")
+
+// MigrateUpWithProgress 逐个迁移执行并回调进度：applied 为已应用步数，total 为本次需要应用的总步数。
+// dirty 状态直接返回 ErrDirty，不做 Force。
+func MigrateUpWithProgress(dsn, dir string, cb func(applied, total int)) error {
+	want, err := LatestVersion(dir)
+	if err != nil {
+		return fmt.Errorf("读取迁移目录失败: %w", err)
+	}
+	m, err := newMigrator(dsn, dir)
+	if err != nil {
+		return err
+	}
+	defer m.Close()
+	cur, dirty, err := m.Version()
+	if err != nil && !errors.Is(err, migrate.ErrNilVersion) {
+		return err
+	}
+	if dirty {
+		return fmt.Errorf("%w（版本 %d）", ErrDirty, cur)
+	}
+	total := int(want) - int(cur) // 迁移版本号连续递增（由 migrate new 保证）
+	if total < 0 {
+		total = 0
+	}
+	if cb != nil {
+		cb(0, total)
+	}
+	for i := 1; i <= total; i++ {
+		if err := m.Steps(1); err != nil {
+			if errors.Is(err, migrate.ErrNoChange) {
+				break
+			}
+			return err
+		}
+		if cb != nil {
+			cb(i, total)
+		}
+	}
+	return nil
+}
+
 // MigrateDown 回退 steps 步迁移（steps<=0 视为 1）。
 func MigrateDown(dsn, dir string, steps int) error {
 	if steps <= 0 {

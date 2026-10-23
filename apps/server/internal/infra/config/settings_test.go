@@ -179,3 +179,23 @@ func contains2(s, sub string) bool {
 	}
 	return false
 }
+
+func TestMarkAppliedClearsPendingRestart(t *testing.T) {
+	c := loadWith(t, "", "")
+	must(t, c.Settings.Save(map[string]string{"DB_MAX_CONNS": "20"}))
+	if v := find(t, c.Settings, "DB_MAX_CONNS"); v.Running == v.Value {
+		t.Fatalf("保存后未标记时应为待重启: %+v", v)
+	}
+	c.Settings.MarkApplied("DB_MAX_CONNS")
+	if v := find(t, c.Settings, "DB_MAX_CONNS"); v.Running != "20" || v.Value != "20" {
+		t.Fatalf("标记后运行值应等于有效值: %+v", v)
+	}
+}
+
+func TestLookupUnregisteredKeyFromProcessEnv(t *testing.T) {
+	c := loadWith(t, "WEB_DIST_DIR=/from/dotenv\n", "")
+	t.Setenv("WEB_DIST_DIR", "/from/env")
+	if got := c.Settings.Lookup("WEB_DIST_DIR"); got != "/from/env" {
+		t.Fatalf("非登记键应读取进程环境变量: %s", got)
+	}
+}

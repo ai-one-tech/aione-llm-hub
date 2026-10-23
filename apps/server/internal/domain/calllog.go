@@ -59,6 +59,7 @@ type UsagePoint struct {
 type UsageRankItem struct {
 	KeyID            int64
 	Label            string
+	Desc             string // 中文描述（Scene 名称 / 模型供应商 等）
 	CallCount        int64
 	FailCount        int64
 	PromptTokens     int64

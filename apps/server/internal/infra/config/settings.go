@@ -29,11 +29,16 @@ type spec struct {
 	port.SettingDef
 	Default  func(env string) string
 	Validate func(string) error
+	// Hidden 不出现在系统设置页（页面无法查看或修改），但可被服务内部读写并持久化到覆盖文件。
+	Hidden bool
 }
 
 func constDefault(v string) func(string) string { return func(string) string { return v } }
 
 var specs = []spec{
+	// 是否已完成首次安装：显式 false 强制进入安装模式，显式 true 走正常模式，未设置则按是否配置了数据库推断。
+	{SettingDef: port.SettingDef{Key: "SETUP_COMPLETED", Group: groupService, Label: "是否已完成初始化", Kind: "bool", Mode: port.SettingRestart},
+		Default: constDefault(""), Validate: validBool, Hidden: true},
 	{SettingDef: port.SettingDef{Key: "HTTP_ADDR", Group: groupService, Label: "HTTP 监听地址", Kind: "string", Mode: port.SettingRestart},
 		Default: constDefault(":8080"), Validate: validAddr},
 	{SettingDef: port.SettingDef{Key: "SWAGGER_ENABLED", Group: groupService, Label: "启用 Swagger 文档", Kind: "bool", Mode: port.SettingRestart},
@@ -45,6 +50,8 @@ var specs = []spec{
 	{SettingDef: port.SettingDef{Key: "LOG_LEVEL", Group: groupLog, Label: "日志级别", Kind: "enum", Mode: port.SettingHot,
 		Options: []string{"debug", "info", "warn", "error"}},
 		Default: constDefault("info"), Validate: validLogLevel},
+	{SettingDef: port.SettingDef{Key: "GLOBAL_DEBUG", Group: groupLog, Label: "全局启用 debug（开启：忽略请求的 debug 参数，一律按 true；关闭：以请求的 debug 参数为准）", Kind: "bool", Mode: port.SettingHot},
+		Default: constDefault("false"), Validate: validBool},
 	{SettingDef: port.SettingDef{Key: "LOG_RETENTION_DAYS", Group: groupLog, Label: "调用日志保留天数（下一轮分区维护起生效）", Kind: "int", Mode: port.SettingHot},
 		Default: constDefault("30"), Validate: validPositiveInt},
 	{SettingDef: port.SettingDef{Key: "LOG_QUEUE_SIZE", Group: groupLog, Label: "调用日志队列长度", Kind: "int", Mode: port.SettingRestart},
@@ -189,6 +196,12 @@ func (s *Store) lookup(key string) string {
 	if v, ok := s.procEnv[key]; ok {
 		return v
 	}
+	// 非「系统设置」登记的键（如 WEB_DIST_DIR、SETUP_TOKEN）不进入覆盖文件，仍须能从进程环境变量读取
+	if _, registered := findSpec(key); !registered {
+		if v, ok := os.LookupEnv(key); ok {
+			return v
+		}
+	}
 	if v, ok := s.file[key]; ok {
 		return v
 	}
@@ -221,6 +234,9 @@ func (s *Store) List() []port.SettingValue {
 	defer s.mu.RUnlock()
 	out := make([]port.SettingValue, 0, len(specs))
 	for _, sp := range specs {
+		if sp.Hidden {
+			continue
+		}
 		v, src := s.value(sp)
 		_, locked := s.procEnv[sp.Key]
 		out = append(out, port.SettingValue{
@@ -229,6 +245,41 @@ func (s *Store) List() []port.SettingValue {
 		})
 	}
 	return out
+}
+
+// LockedByEnv 返回键是否被进程环境变量占用（此时无法由服务保存新值）。
+func (s *Store) LockedByEnv(key string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.procEnv[key]
+	return ok
+}
+
+// CheckWritable 探测设置文件所在目录是否可写（创建并删除临时文件），不改动设置文件本身。
+func (s *Store) CheckWritable() error {
+	dir := filepath.Dir(s.path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".writable-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	_ = f.Close()
+	return os.Remove(name)
+}
+
+// MarkApplied 把指定键当前的有效值记为「进程已采用的值」，使其不再显示为待重启。
+// 用于在进程内热应用了新值（如安装向导在线切换数据库）之后。
+func (s *Store) MarkApplied(keys ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, k := range keys {
+		if sp, ok := findSpec(k); ok {
+			s.startup[k], _ = s.value(sp)
+		}
+	}
 }
 
 func (s *Store) Validate(key, value string) error {

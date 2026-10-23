@@ -46,12 +46,13 @@ func (q *Queries) ApiKeyLabels(ctx context.Context, arg ApiKeyLabelsParams) ([]A
 }
 
 const modelLabels = `-- name: ModelLabels :many
-SELECT id, name FROM model WHERE id = ANY($1::bigint[])
+SELECT m.id, m.name, p.name AS provider_name FROM model m JOIN provider p ON p.id = m.provider_id WHERE m.id = ANY($1::bigint[])
 `
 
 type ModelLabelsRow struct {
-	ID   int64
-	Name string
+	ID           int64
+	Name         string
+	ProviderName string
 }
 
 func (q *Queries) ModelLabels(ctx context.Context, dollar_1 []int64) ([]ModelLabelsRow, error) {
@@ -63,7 +64,7 @@ func (q *Queries) ModelLabels(ctx context.Context, dollar_1 []int64) ([]ModelLab
 	var items []ModelLabelsRow
 	for rows.Next() {
 		var i ModelLabelsRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.ProviderName); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -75,7 +76,7 @@ func (q *Queries) ModelLabels(ctx context.Context, dollar_1 []int64) ([]ModelLab
 }
 
 const sceneLabels = `-- name: SceneLabels :many
-SELECT id, scene_code FROM scene WHERE workspace_id = $1 AND id = ANY($2::bigint[])
+SELECT id, scene_code, name FROM scene WHERE workspace_id = $1 AND id = ANY($2::bigint[])
 `
 
 type SceneLabelsParams struct {
@@ -86,6 +87,7 @@ type SceneLabelsParams struct {
 type SceneLabelsRow struct {
 	ID        int64
 	SceneCode string
+	Name      string
 }
 
 func (q *Queries) SceneLabels(ctx context.Context, arg SceneLabelsParams) ([]SceneLabelsRow, error) {
@@ -97,7 +99,7 @@ func (q *Queries) SceneLabels(ctx context.Context, arg SceneLabelsParams) ([]Sce
 	var items []SceneLabelsRow
 	for rows.Next() {
 		var i SceneLabelsRow
-		if err := rows.Scan(&i.ID, &i.SceneCode); err != nil {
+		if err := rows.Scan(&i.ID, &i.SceneCode, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -233,7 +235,7 @@ func (q *Queries) UsageTrend(ctx context.Context, arg UsageTrendParams) ([]Usage
 }
 
 const versionLabels = `-- name: VersionLabels :many
-SELECT v.id, v.version_no, s.scene_code FROM scene_version v JOIN scene s ON s.id = v.scene_id
+SELECT v.id, v.version_no, s.scene_code, s.name AS scene_name, v.remark FROM scene_version v JOIN scene s ON s.id = v.scene_id
 WHERE v.workspace_id = $1 AND v.id = ANY($2::bigint[])
 `
 
@@ -246,6 +248,8 @@ type VersionLabelsRow struct {
 	ID        int64
 	VersionNo int32
 	SceneCode string
+	SceneName string
+	Remark    string
 }
 
 func (q *Queries) VersionLabels(ctx context.Context, arg VersionLabelsParams) ([]VersionLabelsRow, error) {
@@ -257,7 +261,13 @@ func (q *Queries) VersionLabels(ctx context.Context, arg VersionLabelsParams) ([
 	var items []VersionLabelsRow
 	for rows.Next() {
 		var i VersionLabelsRow
-		if err := rows.Scan(&i.ID, &i.VersionNo, &i.SceneCode); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.VersionNo,
+			&i.SceneCode,
+			&i.SceneName,
+			&i.Remark,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

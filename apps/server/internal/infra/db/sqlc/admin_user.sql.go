@@ -32,9 +32,9 @@ func (q *Queries) CountAdminUsers(ctx context.Context) (int64, error) {
 }
 
 const createAdminUser = `-- name: CreateAdminUser :one
-INSERT INTO admin_user (username, display_name, password_hash, created_by)
-VALUES ($1, $2, $3, $4)
-RETURNING id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at
+INSERT INTO admin_user (username, display_name, password_hash, created_by, is_super)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at, is_super
 `
 
 type CreateAdminUserParams struct {
@@ -42,6 +42,7 @@ type CreateAdminUserParams struct {
 	DisplayName  string
 	PasswordHash string
 	CreatedBy    string
+	IsSuper      bool
 }
 
 func (q *Queries) CreateAdminUser(ctx context.Context, arg CreateAdminUserParams) (AdminUser, error) {
@@ -50,6 +51,7 @@ func (q *Queries) CreateAdminUser(ctx context.Context, arg CreateAdminUserParams
 		arg.DisplayName,
 		arg.PasswordHash,
 		arg.CreatedBy,
+		arg.IsSuper,
 	)
 	var i AdminUser
 	err := row.Scan(
@@ -63,6 +65,7 @@ func (q *Queries) CreateAdminUser(ctx context.Context, arg CreateAdminUserParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.IsSuper,
 	)
 	return i, err
 }
@@ -81,7 +84,7 @@ func (q *Queries) DeleteAdminUser(ctx context.Context, id int64) (int64, error) 
 }
 
 const getAdminUser = `-- name: GetAdminUser :one
-SELECT id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at FROM admin_user WHERE id = $1 AND deleted_at IS NULL
+SELECT id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at, is_super FROM admin_user WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetAdminUser(ctx context.Context, id int64) (AdminUser, error) {
@@ -98,12 +101,13 @@ func (q *Queries) GetAdminUser(ctx context.Context, id int64) (AdminUser, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.IsSuper,
 	)
 	return i, err
 }
 
 const getAdminUserByUsername = `-- name: GetAdminUserByUsername :one
-SELECT id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at FROM admin_user WHERE username = $1 AND deleted_at IS NULL
+SELECT id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at, is_super FROM admin_user WHERE username = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetAdminUserByUsername(ctx context.Context, username string) (AdminUser, error) {
@@ -120,12 +124,13 @@ func (q *Queries) GetAdminUserByUsername(ctx context.Context, username string) (
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.IsSuper,
 	)
 	return i, err
 }
 
 const listAdminUsers = `-- name: ListAdminUsers :many
-SELECT id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at FROM admin_user WHERE deleted_at IS NULL ORDER BY id
+SELECT id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at, is_super FROM admin_user WHERE deleted_at IS NULL ORDER BY id
 `
 
 func (q *Queries) ListAdminUsers(ctx context.Context) ([]AdminUser, error) {
@@ -148,6 +153,7 @@ func (q *Queries) ListAdminUsers(ctx context.Context) ([]AdminUser, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.IsSuper,
 		); err != nil {
 			return nil, err
 		}
@@ -207,7 +213,7 @@ func (q *Queries) TouchAdminUserLogin(ctx context.Context, id int64) error {
 const updateAdminUser = `-- name: UpdateAdminUser :one
 UPDATE admin_user SET display_name = $2, updated_at = now()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at
+RETURNING id, username, display_name, password_hash, status, last_login_at, created_by, created_at, updated_at, deleted_at, is_super
 `
 
 type UpdateAdminUserParams struct {
@@ -229,6 +235,7 @@ func (q *Queries) UpdateAdminUser(ctx context.Context, arg UpdateAdminUserParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.IsSuper,
 	)
 	return i, err
 }

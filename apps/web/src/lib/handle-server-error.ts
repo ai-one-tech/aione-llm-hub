@@ -12,7 +12,17 @@ export function errorMessage(error: unknown): string {
   return '操作失败，请重试'
 }
 
+// 服务处于安装模式时，业务接口返回 503 + SETUP_REQUIRED
+export function isSetupRequired(error: unknown): boolean {
+  return (
+    error instanceof AxiosError &&
+    error.response?.status === 503 &&
+    error.response.data?.code === 'SETUP_REQUIRED'
+  )
+}
+
 export function handleServerError(error: unknown) {
+  if (isSetupRequired(error)) return // 由全局逻辑引导到安装向导
   if (error instanceof AxiosError && error.response?.status === 401) return // 由全局会话过期逻辑处理
   toast.error(errorMessage(error))
 }

@@ -24,18 +24,10 @@ import (
 
 	_ "aione-llm-hub/server/docs" // swag 生成的 OpenAPI 文档
 
-	"aione-llm-hub/server/internal/adapter/cache"
 	apihttp "aione-llm-hub/server/internal/adapter/http"
-	"aione-llm-hub/server/internal/adapter/provider"
-	"aione-llm-hub/server/internal/adapter/repository"
 	"aione-llm-hub/server/internal/infra/config"
-	"aione-llm-hub/server/internal/infra/db"
 	"aione-llm-hub/server/internal/infra/logger"
 	"aione-llm-hub/server/internal/infra/runtimecfg"
-	"aione-llm-hub/server/internal/infra/worker"
-	"aione-llm-hub/server/internal/usecase/admin"
-	"aione-llm-hub/server/internal/usecase/eval"
-	"aione-llm-hub/server/internal/usecase/gateway"
 )
 
 func main() {
@@ -60,129 +52,26 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := db.CheckMigrated(cfg.DatabaseURL, cfg.MigrationsDir); err != nil {
-		return err
+	sw := apihttp.NewSwitchable()
+	var holder appHolder
+	defer holder.Stop()
+
+	if cfg.SetupMode {
+		slog.Warn("未配置数据库，进入安装模式，请在浏览器打开首页完成初始化")
+		if cfg.SetupToken == "" {
+			slog.Warn("安装窗口已开放且未设置 SETUP_TOKEN：任何能访问本服务的人都可以完成安装，公网部署请先设置令牌或限制访问来源")
+		}
+		sw.Set(newSetupHandler(cfg, rt, sw, holder.Set))
+	} else {
+		app, err := startNormal(ctx, cfg, rt)
+		if err != nil {
+			return err
+		}
+		holder.Set(app)
+		sw.Set(app.Handler)
 	}
 
-	pool, err := db.NewPool(ctx, cfg.DatabaseURL, cfg.DBMaxConns)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-
-	adminUserRepo := repository.NewAdminUserRepository(pool)
-	authUC := admin.NewAuthUsecase(adminUserRepo)
-	userUC := admin.NewUserUsecase(adminUserRepo)
-	// 首次启动（用户表为空）自动创建初始管理员，随机密码仅在此处输出一次
-	// local-dev 使用固定开发密码 admin123，其余环境生成随机密码
-	fixedPw := ""
-	if cfg.Env == config.EnvLocalDev {
-		fixedPw = "admin123"
-	}
-	if pw, created, err := authUC.EnsureBootstrap(ctx, fixedPw); err != nil {
-		return err
-	} else if created && fixedPw == "" {
-		slog.Warn("已创建初始管理员，请登录后立即修改密码（此密码只显示这一次）",
-			"username", admin.BootstrapUsername, "password", pw)
-	}
-
-	// 依赖装配：repository -> usecase -> http
-	workspaceRepo := repository.NewWorkspaceRepository(pool)
-	workspaceUC := admin.NewWorkspaceUsecase(workspaceRepo)
-
-	sceneRepo := repository.NewSceneRepository(pool)
-	sceneCache := cache.NewSceneCache(sceneRepo, 60*time.Second)
-	// 供应商/模型变更后清空全部 Scene 缓存
-	providerUC := admin.NewProviderUsecase(
-		repository.NewProviderRepository(pool), repository.NewModelRepository(pool), sceneCache.InvalidateAll)
-	providerUC.SetModelLister(provider.NewFactory())
-	providerUC.SetProviderFactory(provider.NewFactory())
-	sceneUC := admin.NewSceneUsecase(sceneRepo, sceneCache)
-	apiKeyRepo := repository.NewApiKeyRepository(pool)
-	apiKeyCache := cache.NewApiKeyCache(apiKeyRepo, 60*time.Second)
-	apiKeyUC := admin.NewApiKeyUsecase(apiKeyRepo, apiKeyCache)
-	playgroundUC := admin.NewPlaygroundUsecase(repository.NewPlaygroundRepository(pool))
-
-	// 后台任务使用独立 context：HTTP 停机完成后才停止，使日志队列有机会刷出。
-	// defer 顺序：本 defer 晚于 pool.Close 注册，因此先执行（先刷日志，再关连接池）。
-	workerCtx, stopWorkers := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	runWorker := func(f func(context.Context)) {
-		wg.Add(1)
-		go func() { defer wg.Done(); f(workerCtx) }()
-	}
-	defer func() { stopWorkers(); wg.Wait() }()
-
-	lastUsed := worker.NewLastUsedTracker(apiKeyRepo, 10*time.Second)
-	runWorker(lastUsed.Run)
-
-	// 日志分区：启动时同步确保今天及未来分区存在，否则网关写日志会失败
-	partitions := repository.NewPartitionManager(pool)
-	partitionJob := worker.NewPartitionJob(partitions, rt.RetentionDays)
-	if err := partitions.EnsureRange(ctx, time.Now(), time.Now().AddDate(0, 0, 3)); err != nil {
-		return err
-	}
-	if err := partitionJob.RunOnce(ctx); err != nil {
-		slog.Error("日志分区清理失败", "err", err)
-	}
-	runWorker(partitionJob.Run)
-
-	callLogRepo := repository.NewCallLogRepository(pool)
-	callLogWorker := worker.NewCallLogWorker(callLogRepo, partitions, cfg.LogQueueSize)
-	runWorker(callLogWorker.Run)
-	callLogUC := admin.NewCallLogUsecase(callLogRepo)
-	usageUC := admin.NewUsageUsecase(repository.NewUsageRepository(pool))
-
-	settingsUC := admin.NewSettingsUsecase(cfg.Settings)
-	settingsUC.SetApplier(rt.Apply)
-	settingsUC.SetDBPinger(db.Ping)
-
-	gatewaySvc := gateway.NewService(
-		gateway.NewAuthenticator(apiKeyCache, lastUsed), sceneCache, sceneRepo,
-		provider.NewFactory(), callLogWorker)
-
-	// 评测：独立执行器，不经网关、不写调用日志与用量
-	evalLimits := eval.Limits{
-		MaxItems: cfg.EvalMaxItems, MaxConcurrency: cfg.EvalMaxConcurrency,
-		MaxCalls: cfg.EvalMaxCalls, MaxCandidates: cfg.EvalMaxCandidates,
-	}
-	evalDatasetRepo := repository.NewEvalDatasetRepository(pool)
-	evalTaskRepo := repository.NewEvalTaskRepository(pool)
-	evalResultRepo := repository.NewEvalResultRepository(pool)
-	evalLogs := repository.NewEvalLogSource(pool)
-	evalDatasetUC := eval.NewDatasetUsecase(evalDatasetRepo, sceneRepo, evalLogs, cfg.EvalMaxItems)
-	evalTaskUC := eval.NewTaskUsecase(evalTaskRepo, evalDatasetRepo, sceneRepo, evalLimits)
-	evalReportUC := eval.NewReportUsecase(evalTaskRepo, evalDatasetRepo, evalResultRepo, admin.NewSceneVersionPublisher(sceneUC))
-	evalInvoker := eval.NewModelInvoker(repository.NewModelRepository(pool), repository.NewProviderRepository(pool), provider.NewFactory())
-	evalRunner := eval.NewRunner(evalTaskRepo, evalDatasetRepo, evalResultRepo, repository.NewEvalLeaseRepository(pool), evalLogs, evalInvoker, evalLimits)
-	runWorker(worker.NewEvalScheduler(repository.NewEvalLeaseRepository(pool), evalRunner).Run)
-
-	srv := &http.Server{
-		Addr: cfg.HTTPAddr,
-		Handler: apihttp.NewRouter(apihttp.Deps{
-			Env:            cfg.Env,
-			SwaggerEnabled: cfg.SwaggerEnabled,
-			Workspace:      workspaceUC,
-			Auth:           authUC,
-			User:           userUC,
-			Provider:       providerUC,
-			Scene:          sceneUC,
-			ApiKey:         apiKeyUC,
-			Playground:     playgroundUC,
-			CallLog:        callLogUC,
-			Usage:          usageUC,
-			Settings:       settingsUC,
-			EvalDataset:    evalDatasetUC,
-			EvalTask:       evalTaskUC,
-			EvalReport:     evalReportUC,
-			Gateway:        gatewaySvc,
-			MaxBodyBytes:   rt.MaxBodyBytes,
-			WebDistDir:     cfg.WebDistDir,
-			SessionSecret:  cfg.SessionSecret,
-			SessionTTL:     rt.SessionTTL,
-		}),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: sw, ReadHeaderTimeout: 10 * time.Second}
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -201,4 +90,25 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// appHolder 持有当前运行的 App：安装向导在后台 goroutine 里切换时写入，退出时读取。
+type appHolder struct {
+	mu  sync.Mutex
+	app *App
+}
+
+func (h *appHolder) Set(a *App) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.app = a
+}
+
+func (h *appHolder) Stop() {
+	h.mu.Lock()
+	a := h.app
+	h.mu.Unlock()
+	if a != nil {
+		a.Stop()
+	}
 }

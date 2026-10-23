@@ -12,14 +12,16 @@ import (
 
 // UserDTO 管理端用户（不含密码）。
 type UserDTO struct {
-	ID          int64      `json:"id"`
-	Username    string     `json:"username"`
-	DisplayName string     `json:"displayName"`
-	Status      string     `json:"status"`
-	LastLoginAt *time.Time `json:"lastLoginAt"`
-	CreatedBy   string     `json:"createdBy"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	ID          int64          `json:"id"`
+	Username    string         `json:"username"`
+	DisplayName string         `json:"displayName"`
+	IsSuper     bool           `json:"isSuper"`
+	Workspaces  []WorkspaceRef `json:"workspaces"` // 拥有的工作空间；超级管理员为全部，此处为空
+	Status      string         `json:"status"`
+	LastLoginAt *time.Time     `json:"lastLoginAt"`
+	CreatedBy   string         `json:"createdBy"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	UpdatedAt   time.Time      `json:"updatedAt"`
 }
 
 // CreateUserRequest 创建用户。
@@ -39,15 +41,32 @@ type ResetPasswordRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
-func toUserDTO(u *domain.AdminUser) UserDTO {
+// WorkspaceRef 工作空间简要引用（用户列表展示用）。
+type WorkspaceRef struct {
+	ID   int64  `json:"id"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// SetWorkspacesRequest 整体替换用户可访问的工作空间。
+type SetWorkspacesRequest struct {
+	WorkspaceIDs []int64 `json:"workspaceIds"`
+}
+
+func toUserDTO(u *domain.AdminUser, ws []domain.Workspace) UserDTO {
+	refs := make([]WorkspaceRef, 0, len(ws))
+	for _, w := range ws {
+		refs = append(refs, WorkspaceRef{ID: w.ID, Code: w.Code, Name: w.Name})
+	}
 	return UserDTO{
-		ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Status: u.Status,
+		ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, IsSuper: u.IsSuper, Workspaces: refs, Status: u.Status,
 		LastLoginAt: u.LastLoginAt, CreatedBy: u.CreatedBy, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
 	}
 }
 
 type userHandler struct {
-	uc *admin.UserUsecase
+	uc  *admin.UserUsecase
+	mem *admin.MembershipUsecase
 }
 
 // list 用户列表
@@ -63,9 +82,14 @@ func (h *userHandler) list(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	byUser, err := h.mem.WorkspacesByUser(c.Request.Context())
+	if err != nil {
+		fail(c, err)
+		return
+	}
 	out := make([]UserDTO, 0, len(items))
 	for i := range items {
-		out = append(out, toUserDTO(&items[i]))
+		out = append(out, toUserDTO(&items[i], byUser[items[i].ID]))
 	}
 	c.JSON(200, out)
 }
@@ -92,7 +116,7 @@ func (h *userHandler) create(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(201, toUserDTO(u))
+	c.JSON(201, toUserDTO(u, nil))
 }
 
 // update 修改用户
@@ -121,7 +145,7 @@ func (h *userHandler) update(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(200, toUserDTO(u))
+	c.JSON(200, toUserDTO(u, nil))
 }
 
 // resetPassword 重置密码
@@ -192,6 +216,34 @@ func (h *userHandler) remove(c *gin.Context) {
 		return
 	}
 	if err := h.uc.Delete(c.Request.Context(), id); err != nil {
+		fail(c, err)
+		return
+	}
+	c.Status(204)
+}
+
+// setWorkspaces 设置用户可访问的工作空间
+//
+//	@Summary	设置用户拥有的工作空间（整体替换）
+//	@Tags		admin-user
+//	@Accept		json
+//	@Param		id		path	int						true	"用户 ID"
+//	@Param		body	body	SetWorkspacesRequest	true	"工作空间 ID 列表"
+//	@Success	204
+//	@Failure	400	{object}	ErrorResponse
+//	@Failure	404	{object}	ErrorResponse
+//	@Router		/api/admin/users/{id}/workspaces [put]
+func (h *userHandler) setWorkspaces(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	var req SetWorkspacesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("workspaceIds 非法"))
+		return
+	}
+	if err := h.mem.SetUserWorkspaces(c.Request.Context(), id, req.WorkspaceIDs); err != nil {
 		fail(c, err)
 		return
 	}

@@ -14,9 +14,42 @@ import (
 
 // ApiKeyUsecase API Key 管理用例（工作空间取自 ctx）。
 type ApiKeyUsecase struct {
-	repo  port.ApiKeyRepository
-	cache port.ApiKeyInvalidator
-	now   func() time.Time
+	repo   port.ApiKeyRepository
+	cache  port.ApiKeyInvalidator
+	scenes sceneLister
+	now    func() time.Time
+}
+
+// sceneLister 校验白名单场景是否存在（工作空间取自 ctx）。
+type sceneLister interface {
+	List(ctx context.Context) ([]domain.Scene, error)
+}
+
+// SetSceneLister 注入场景查询；未注入时不校验场景是否存在。
+func (u *ApiKeyUsecase) SetSceneLister(l sceneLister) { u.scenes = l }
+
+// checkScenes 白名单只能选当前工作空间已有的场景；Key 已持有的历史场景允许保留，以便清理。
+func (u *ApiKeyUsecase) checkScenes(ctx context.Context, codes, keep []string) error {
+	if u.scenes == nil || len(codes) == 0 {
+		return nil
+	}
+	scenes, err := u.scenes.List(ctx)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	ok := map[string]bool{}
+	for _, s := range scenes {
+		ok[s.Code] = true
+	}
+	for _, s := range keep {
+		ok[s] = true
+	}
+	for _, c := range codes {
+		if !ok[c] {
+			return apperr.BadRequest("场景不存在：" + c)
+		}
+	}
+	return nil
 }
 
 func NewApiKeyUsecase(repo port.ApiKeyRepository, cache port.ApiKeyInvalidator) *ApiKeyUsecase {
@@ -54,13 +87,17 @@ func (u *ApiKeyUsecase) Create(ctx context.Context, name string, expireAt *time.
 	if expireAt != nil && !expireAt.After(u.now()) {
 		return nil, apperr.BadRequest("过期时间必须晚于当前时间")
 	}
+	whitelist = cleanWhitelist(whitelist)
+	if err := u.checkScenes(ctx, whitelist, nil); err != nil {
+		return nil, err
+	}
 	raw, err := secret.RandomHex(24)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
 	k, err := u.repo.Create(ctx, &domain.ApiKey{
 		Name: name, Key: domain.ApiKeyPrefix + raw, ExpireAt: expireAt,
-		SceneWhitelist: cleanWhitelist(whitelist), CreatedBy: reqctx.Operator(ctx),
+		SceneWhitelist: whitelist, CreatedBy: reqctx.Operator(ctx),
 	})
 	return k, mapRepoErr(err, "", "API Key 冲突，请重试")
 }
@@ -70,7 +107,15 @@ func (u *ApiKeyUsecase) Update(ctx context.Context, id int64, name string, expir
 	if name == "" {
 		return nil, apperr.BadRequest("name 不能为空")
 	}
-	k, err := u.repo.Update(ctx, id, name, expireAt, cleanWhitelist(whitelist))
+	whitelist = cleanWhitelist(whitelist)
+	cur, err := u.repo.Get(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err, "API Key 不存在", "")
+	}
+	if err := u.checkScenes(ctx, whitelist, cur.SceneWhitelist); err != nil {
+		return nil, err
+	}
+	k, err := u.repo.Update(ctx, id, name, expireAt, whitelist)
 	if err != nil {
 		return nil, mapRepoErr(err, "API Key 不存在", "")
 	}

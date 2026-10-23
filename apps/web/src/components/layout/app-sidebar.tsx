@@ -1,4 +1,5 @@
 import { useLayout } from '@/context/layout-provider'
+import { useAuthStore } from '@/stores/auth-store'
 import {
   Sidebar,
   SidebarContent,
@@ -13,13 +14,19 @@ import { WorkspaceSwitcher } from './workspace-switcher'
 
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
+  const isSuper = useAuthStore((s) => s.auth.user?.isSuper)
+  // 用户管理仅超级管理员可见
+  const navGroups = sidebarData.navGroups.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => isSuper || i.url !== '/users'),
+  }))
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
       <SidebarHeader>
         <WorkspaceSwitcher />
       </SidebarHeader>
       <SidebarContent>
-        {sidebarData.navGroups.map((props) => (
+        {navGroups.map((props) => (
           <NavGroup key={props.title} {...props} />
         ))}
       </SidebarContent>

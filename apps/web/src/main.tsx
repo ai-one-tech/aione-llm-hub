@@ -10,7 +10,8 @@ import {
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth-store'
-import { handleServerError } from '@/lib/handle-server-error'
+import { handleServerError, isSetupRequired } from '@/lib/handle-server-error'
+import { markSetupRequired } from '@/lib/setup-status'
 import { DirectionProvider } from './context/direction-provider'
 import { FontProvider } from './context/font-provider'
 import { ThemeProvider } from './context/theme-provider'
@@ -31,6 +32,12 @@ function handleUnauthorized() {
   })
 }
 
+// 服务处于安装模式：业务接口返回 SETUP_REQUIRED，引导到安装向导（不提示登录过期）
+function handleSetupRequired() {
+  markSetupRequired()
+  if (router.history.location.pathname !== '/setup') router.navigate({ to: '/setup' })
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -47,6 +54,10 @@ const queryClient = new QueryClient({
   },
   queryCache: new QueryCache({
     onError: (error) => {
+      if (isSetupRequired(error)) {
+        handleSetupRequired()
+        return
+      }
       if (error instanceof AxiosError) {
         if (error.response?.status === 401) handleUnauthorized()
         else handleServerError(error)
@@ -55,6 +66,10 @@ const queryClient = new QueryClient({
   }),
   mutationCache: new MutationCache({
     onError: (error) => {
+      if (isSetupRequired(error)) {
+        handleSetupRequired()
+        return
+      }
       if (error instanceof AxiosError && error.response?.status === 401) {
         handleUnauthorized()
       } else {

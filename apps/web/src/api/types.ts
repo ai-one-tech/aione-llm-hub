@@ -12,8 +12,13 @@ export type VariableDef = {
   description?: string
 }
 
-export type Workspace = Req<S['http.WorkspaceDTO']>
-export type AdminUser = Omit<Req<S['http.UserDTO']>, 'lastLoginAt'> & { lastLoginAt: string | null }
+export type WorkspaceRef = Req<S['http.WorkspaceRef']>
+export type MemberRef = Req<S['http.MemberRef']>
+export type Workspace = Omit<Req<S['http.WorkspaceDTO']>, 'members'> & { members: MemberRef[] }
+export type AdminUser = Omit<Req<S['http.UserDTO']>, 'lastLoginAt' | 'workspaces'> & {
+  lastLoginAt: string | null
+  workspaces: WorkspaceRef[]
+}
 export type Setting = Req<S['http.SettingDTO']>
 export type SettingsResponse = Omit<Req<S['http.SettingsResponse']>, 'items'> & { items: Setting[] }
 export type Provider = Req<S['http.ProviderDTO']>
@@ -256,3 +261,26 @@ export type EvalResult = {
 export type EvalCompareRow = { item: EvalItem; results: EvalResult[] }
 export type EvalComparePage = { total: number; page: number; pageSize: number; items: EvalCompareRow[] }
 export type EvalPublishResult = { versionId: number; versionNo: number; created: boolean; activated: boolean }
+
+// 首次安装向导
+export type SetupPrefill = Req<S['http.SetupPrefillDTO']>
+export type SetupStatus = Omit<Req<S['http.SetupStatusResponse']>, 'databasePrefill'> & { databasePrefill?: SetupPrefill }
+export type SetupCheck = Req<S['http.SetupCheckDTO']>
+export type SetupTestResult = Omit<Req<S['http.SetupTestResponse']>, 'checks'> & { checks: SetupCheck[] }
+export type SetupDatabaseInput = {
+  dbType: 'local' | 'remote'
+  host?: string
+  port?: number
+  user?: string
+  password?: string
+  database?: string
+  sslMode?: string
+}
+export type ExistingDataAction = 'reset' | 'skip'
+export type SetupInitializeInput = SetupDatabaseInput & {
+  adminUsername: string
+  adminPassword: string
+  sessionSecret?: string
+  existingDataAction?: ExistingDataAction
+  resetConfirm?: string
+}

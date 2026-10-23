@@ -75,3 +75,28 @@ func HasURLPlaceholder(raw string) bool {
 	}
 	return strings.Contains(u.Hostname(), hostMask)
 }
+
+// RedactError 把错误文本里出现的已知敏感值（密码、令牌等）替换为 ******，
+// 并脱敏文本中可能内嵌的 postgres 连接串。空值被忽略。
+func RedactError(err error, secrets ...string) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	for _, s := range secrets {
+		if s != "" {
+			msg = strings.ReplaceAll(msg, s, pwdMask)
+			// 连接串里的密码可能被 URL 编码
+			if esc := url.QueryEscape(s); esc != s {
+				msg = strings.ReplaceAll(msg, esc, pwdMask)
+			}
+		}
+	}
+	fields := strings.Fields(msg)
+	for i, f := range fields {
+		if strings.HasPrefix(f, "postgres://") || strings.HasPrefix(f, "postgresql://") {
+			fields[i] = DatabaseURL(f)
+		}
+	}
+	return strings.Join(fields, " ")
+}

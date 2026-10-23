@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Loader2, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { Copy, Loader2, MoreHorizontal, Plus, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyText } from '@/lib/clipboard'
 import { modelApi, providerApi } from '@/api/client'
@@ -8,6 +8,7 @@ import type { Model, Provider } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -46,6 +47,8 @@ export function Providers() {
   const [providerTarget, setProviderTarget] = useState<Provider | 'new' | null>(null)
   const [modelTarget, setModelTarget] = useState<Model | 'new' | null>(null)
   const [removing, setRemoving] = useState<Removing>(null)
+  const [keyword, setKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled'>('all')
   const [testResults, setTestResults] = useState<Record<number, { ok: boolean; latencyMs?: number }>>({})
 
   const selected =
@@ -54,6 +57,15 @@ export function Providers() {
   const selectedModels = (models.data?.filter((m) => m.providerId === selected?.id) ?? []).sort(
     (a, b) => Number(b.status === 'active') - Number(a.status === 'active'),
   )
+
+  // 搜索（名称 / 上游标识 / 能力）+ 状态筛选；批量启停只作用于筛选后看到的模型
+  const kw = keyword.trim().toLowerCase()
+  const filteredModels = selectedModels.filter(
+    (m) =>
+      (statusFilter === 'all' || m.status === statusFilter) &&
+      (!kw || `${m.name} ${m.modelId} ${m.capabilities.join(' ')}`.toLowerCase().includes(kw)),
+  )
+  const filtering = kw !== '' || statusFilter !== 'all'
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: providersKey })
@@ -67,11 +79,11 @@ export function Providers() {
     mutationFn: (m: Model) => modelApi.setStatus(m.id, m.status === 'active' ? 'disabled' : 'active'),
     onSuccess: () => { toast.success('状态已更新'); refresh() },
   })
-  const allActive = selectedModels.length > 0 && selectedModels.every((m) => m.status === 'active')
-  const someActive = selectedModels.some((m) => m.status === 'active')
+  const allActive = filteredModels.length > 0 && filteredModels.every((m) => m.status === 'active')
+  const someActive = filteredModels.some((m) => m.status === 'active')
   const toggleAll = useMutation({
     mutationFn: async (target: 'active' | 'disabled') => {
-      const list = selectedModels.filter((m) => m.status !== target)
+      const list = filteredModels.filter((m) => m.status !== target)
       await Promise.all(list.map((m) => modelApi.setStatus(m.id, target)))
       return { target, count: list.length }
     },
@@ -115,7 +127,7 @@ export function Providers() {
       description='平台级配置，所有工作空间共用；被 Scene 版本引用的模型只能停用，不能删除。'
       actions={<Button onClick={() => setProviderTarget('new')}><Plus />新建供应商</Button>}
     >
-      <div className='grid items-start gap-4 lg:grid-cols-[400px_1fr]'>
+      <div className='grid items-start gap-4 lg:grid-cols-[300px_1fr]'>
         <Card className='h-fit gap-2 self-start py-3'>
           <CardHeader className='px-3'><CardTitle className='text-sm'>供应商</CardTitle></CardHeader>
           <CardContent className='space-y-1 px-2'>
@@ -124,7 +136,7 @@ export function Providers() {
               <button
                 key={p.id}
                 type='button'
-                onClick={() => setSelectedId(p.id)}
+                onClick={() => { setSelectedId(p.id); setKeyword(''); setStatusFilter('all') }}
                 className={cn(
                   'w-full rounded-md border border-transparent px-2.5 py-1.5 text-start transition-colors hover:bg-accent',
                   selected?.id === p.id && 'border-primary bg-accent'
@@ -172,6 +184,29 @@ export function Providers() {
             )}
           </CardHeader>
           <CardContent>
+            {selected && selectedModels.length > 0 && (
+              <div className='mb-3 flex flex-wrap items-center gap-2'>
+                <div className='relative min-w-48 flex-1'>
+                  <Search className='pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
+                  <Input
+                    className='ps-8'
+                    placeholder='搜索模型名称 / 上游标识 / 能力…'
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                  />
+                </div>
+                <div className='flex items-center gap-1'>
+                  {([['all', '全部'], ['active', '启用'], ['disabled', '停用']] as const).map(([v, label]) => (
+                    <Button key={v} size='sm' variant={statusFilter === v ? 'secondary' : 'ghost'} onClick={() => setStatusFilter(v)}>
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+                <span className='text-xs text-muted-foreground'>
+                  {filtering ? `${filteredModels.length} / ${selectedModels.length}` : `共 ${selectedModels.length}`} 个
+                </span>
+              </div>
+            )}
             <Table>
               <TableHeader>
                 <TableRow>
@@ -184,10 +219,10 @@ export function Providers() {
                       <Switch
                         checked={allActive}
                         className={!allActive && someActive ? 'opacity-60' : undefined}
-                        disabled={selectedModels.length === 0 || toggleAll.isPending}
+                        disabled={filteredModels.length === 0 || toggleAll.isPending}
                         onCheckedChange={(v) => toggleAll.mutate(v ? 'active' : 'disabled')}
-                        aria-label={allActive ? '停用全部模型' : '启用全部模型'}
-                        title={allActive ? '一键停用全部' : '一键启用全部'}
+                        aria-label={allActive ? '停用当前列表模型' : '启用当前列表模型'}
+                        title={filtering ? (allActive ? '一键停用当前筛选结果' : '一键启用当前筛选结果') : allActive ? '一键停用全部' : '一键启用全部'}
                       />
                     </div>
                   </TableHead>
@@ -201,7 +236,10 @@ export function Providers() {
                 {selected && selectedModels.length === 0 && (
                   <TableRow><TableCell colSpan={5} className='h-20 text-center text-muted-foreground'>该供应商下暂无模型</TableCell></TableRow>
                 )}
-                {selectedModels.map((m) => (
+                {selectedModels.length > 0 && filteredModels.length === 0 && (
+                  <TableRow><TableCell colSpan={5} className='h-20 text-center text-muted-foreground'>没有匹配的模型</TableCell></TableRow>
+                )}
+                {filteredModels.map((m) => (
                   <TableRow key={m.id}>
                     <TableCell>
                       <div className='font-medium'>{m.name}</div>

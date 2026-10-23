@@ -14,12 +14,25 @@ import (
 
 // WorkspaceDTO 工作空间响应对象（与领域实体解耦）。
 type WorkspaceDTO struct {
-	ID        int64     `json:"id"`
-	Code      string    `json:"code"`
-	Name      string    `json:"name"`
-	CreatedBy string    `json:"createdBy"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID        int64       `json:"id"`
+	Code      string      `json:"code"`
+	Name      string      `json:"name"`
+	CreatedBy string      `json:"createdBy"`
+	CreatedAt time.Time   `json:"createdAt"`
+	UpdatedAt time.Time   `json:"updatedAt"`
+	Members   []MemberRef `json:"members"` // 拥有该空间的用户（不含天然拥有全部空间的超级管理员）
+}
+
+// MemberRef 工作空间成员简要引用。
+type MemberRef struct {
+	ID          int64  `json:"id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+}
+
+// SetMembersRequest 整体替换工作空间成员。
+type SetMembersRequest struct {
+	UserIDs []int64 `json:"userIds"`
 }
 
 // CreateWorkspaceRequest 创建工作空间。
@@ -33,12 +46,17 @@ type UpdateWorkspaceRequest struct {
 	Name string `json:"name" binding:"required"`
 }
 
-func toWorkspaceDTO(w *domain.Workspace) WorkspaceDTO {
-	return WorkspaceDTO{ID: w.ID, Code: w.Code, Name: w.Name, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
+func toWorkspaceDTO(w *domain.Workspace, members []domain.AdminUser) WorkspaceDTO {
+	refs := make([]MemberRef, 0, len(members))
+	for _, m := range members {
+		refs = append(refs, MemberRef{ID: m.ID, Username: m.Username, DisplayName: m.DisplayName})
+	}
+	return WorkspaceDTO{ID: w.ID, Code: w.Code, Name: w.Name, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt, Members: refs}
 }
 
 type workspaceHandler struct {
-	uc *admin.WorkspaceUsecase
+	uc  *admin.WorkspaceUsecase
+	mem *admin.MembershipUsecase
 }
 
 func pathID(c *gin.Context) (int64, bool) {
@@ -59,14 +77,21 @@ func pathID(c *gin.Context) (int64, bool) {
 //	@Failure	401	{object}	ErrorResponse
 //	@Router		/api/admin/workspaces [get]
 func (h *workspaceHandler) list(c *gin.Context) {
-	items, err := h.uc.List(c.Request.Context())
+	items, err := h.mem.ListWorkspaces(c.Request.Context(), callerID(c), callerIsSuper(c))
 	if err != nil {
 		fail(c, err)
 		return
 	}
+	members := map[int64][]domain.AdminUser{}
+	if callerIsSuper(c) { // 成员信息仅管理者可见
+		if members, err = h.mem.MembersByWorkspace(c.Request.Context()); err != nil {
+			fail(c, err)
+			return
+		}
+	}
 	out := make([]WorkspaceDTO, 0, len(items))
 	for i := range items {
-		out = append(out, toWorkspaceDTO(&items[i]))
+		out = append(out, toWorkspaceDTO(&items[i], members[items[i].ID]))
 	}
 	c.JSON(200, out)
 }
@@ -90,7 +115,7 @@ func (h *workspaceHandler) get(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(200, toWorkspaceDTO(w))
+	c.JSON(200, toWorkspaceDTO(w, nil))
 }
 
 // create 创建工作空间
@@ -115,7 +140,7 @@ func (h *workspaceHandler) create(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(201, toWorkspaceDTO(w))
+	c.JSON(201, toWorkspaceDTO(w, nil))
 }
 
 // update 修改工作空间
@@ -144,7 +169,7 @@ func (h *workspaceHandler) update(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	c.JSON(200, toWorkspaceDTO(w))
+	c.JSON(200, toWorkspaceDTO(w, nil))
 }
 
 // remove 删除工作空间（逻辑删除）
@@ -184,7 +209,44 @@ func (h *workspaceHandler) requireWorkspace() gin.HandlerFunc {
 			fail(c, err)
 			return
 		}
+		ok, err := h.mem.CanAccess(c.Request.Context(), callerID(c), callerIsSuper(c), id)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		if !ok {
+			fail(c, apperr.Forbidden("无权访问该工作空间"))
+			return
+		}
 		c.Request = c.Request.WithContext(reqctx.WithWorkspace(c.Request.Context(), id))
 		c.Next()
 	}
+}
+
+// setMembers 设置工作空间成员
+//
+//	@Summary	设置工作空间拥有的用户（整体替换）
+//	@Tags		admin-workspace
+//	@Accept		json
+//	@Param		id		path	int					true	"工作空间 ID"
+//	@Param		body	body	SetMembersRequest	true	"用户 ID 列表"
+//	@Success	204
+//	@Failure	400	{object}	ErrorResponse
+//	@Failure	404	{object}	ErrorResponse
+//	@Router		/api/admin/workspaces/{id}/members [put]
+func (h *workspaceHandler) setMembers(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	var req SetMembersRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("userIds 非法"))
+		return
+	}
+	if err := h.mem.SetWorkspaceMembers(c.Request.Context(), id, req.UserIDs); err != nil {
+		fail(c, err)
+		return
+	}
+	c.Status(204)
 }

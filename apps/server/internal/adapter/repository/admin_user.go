@@ -20,7 +20,7 @@ func NewAdminUserRepository(pool *pgxpool.Pool) port.AdminUserRepository {
 func toAdminUser(r sqlc.AdminUser) domain.AdminUser {
 	return domain.AdminUser{
 		ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, PasswordHash: r.PasswordHash,
-		Status: r.Status, LastLoginAt: tsPtr(r.LastLoginAt), CreatedBy: r.CreatedBy,
+		IsSuper: r.IsSuper, Status: r.Status, LastLoginAt: tsPtr(r.LastLoginAt), CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
@@ -65,9 +65,9 @@ func (r *adminUserRepository) CountActive(ctx context.Context) (int64, error) {
 	return n, mapErr(err)
 }
 
-func (r *adminUserRepository) Create(ctx context.Context, username, displayName, passwordHash, createdBy string) (*domain.AdminUser, error) {
+func (r *adminUserRepository) Create(ctx context.Context, username, displayName, passwordHash, createdBy string, isSuper bool) (*domain.AdminUser, error) {
 	row, err := r.q.CreateAdminUser(ctx, sqlc.CreateAdminUserParams{
-		Username: username, DisplayName: displayName, PasswordHash: passwordHash, CreatedBy: createdBy,
+		Username: username, DisplayName: displayName, PasswordHash: passwordHash, CreatedBy: createdBy, IsSuper: isSuper,
 	})
 	return r.one(row, err)
 }

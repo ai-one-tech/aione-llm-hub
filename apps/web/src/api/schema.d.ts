@@ -3104,6 +3104,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{id}/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置用户拥有的工作空间（整体替换） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 用户 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description 工作空间 ID 列表 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.SetWorkspacesRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/workspaces": {
         parameters: {
             query?: never;
@@ -3302,6 +3362,253 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/workspaces/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置工作空间拥有的用户（整体替换） */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 工作空间 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description 用户 ID 列表 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.SetMembersRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/initialize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开始初始化（异步，经状态接口轮询进度；仅安装模式） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description 安装令牌（配置了 SETUP_TOKEN 时必填） */
+                    "X-Setup-Token"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 管理员与数据库信息 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.SetupInitializeRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.SetupStatusResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 安装状态（安装模式） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.SetupStatusResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/setup/test-database": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 检测数据库连通性与权限（仅安装模式） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description 安装令牌（配置了 SETUP_TOKEN 时必填） */
+                    "X-Setup-Token"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 数据库信息 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.SetupTestRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.SetupTestResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Too Many Requests */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3991,6 +4298,12 @@ export interface components {
             username: string;
         };
         "http.MeResponse": {
+            isSuper?: boolean;
+            username?: string;
+        };
+        "http.MemberRef": {
+            displayName?: string;
+            id?: number;
             username?: string;
         };
         "http.ModelDTO": {
@@ -4217,6 +4530,12 @@ export interface components {
             timeoutMs?: number;
             variableDefs?: components["schemas"]["domain.VariableDef"][];
         };
+        "http.SetMembersRequest": {
+            userIds?: number[];
+        };
+        "http.SetWorkspacesRequest": {
+            workspaceIds?: number[];
+        };
         "http.SettingDTO": {
             default?: string;
             group?: string;
@@ -4239,6 +4558,84 @@ export interface components {
             items?: components["schemas"]["http.SettingDTO"][];
             notices?: string[];
             pendingRestart?: string[];
+        };
+        "http.SetupCheckDTO": {
+            message?: string;
+            name?: string;
+            /** @enum {string} */
+            status?: "pass" | "fail" | "warn";
+        };
+        "http.SetupInitializeRequest": {
+            adminPassword: string;
+            adminUsername: string;
+            database?: string;
+            /** @enum {string} */
+            dbType: "local" | "remote";
+            /**
+             * @description ExistingDataAction 目标库已初始化时的处理方式：reset 清空所有数据重新初始化，skip 跳过数据库初始化
+             * @enum {string}
+             */
+            existingDataAction?: "reset" | "skip";
+            host?: string;
+            password?: string;
+            port?: number;
+            /** @description ResetConfirm 选择 reset 时必须输入的数据库名（不可恢复操作的二次确认） */
+            resetConfirm?: string;
+            /** @description SessionSecret 会话密钥：留空沿用已有值或自动生成 */
+            sessionSecret?: string;
+            /** @enum {string} */
+            sslMode?: "disable" | "allow" | "prefer" | "require" | "verify-ca" | "verify-full";
+            user?: string;
+        };
+        "http.SetupPrefillDTO": {
+            database?: string;
+            host?: string;
+            password?: string;
+            port?: number;
+            sslMode?: string;
+            user?: string;
+        };
+        "http.SetupStatusResponse": {
+            /** @description DatabasePrefill 已配置 DATABASE_URL 时用于回填页面（含明文密码） */
+            databasePrefill?: components["schemas"]["http.SetupPrefillDTO"];
+            initialized?: boolean;
+            localDatabaseAvailable?: boolean;
+            message?: string;
+            migrationApplied?: number;
+            migrationTotal?: number;
+            /** @enum {string} */
+            phase?: "validating" | "connecting" | "migrating" | "seeding" | "persisting" | "activating";
+            /** @description SessionSecret 已存在的会话密钥（回填用） */
+            sessionSecret?: string;
+            /** @enum {string} */
+            state?: "idle" | "running" | "done" | "failed";
+            tokenRequired?: boolean;
+        };
+        "http.SetupTestRequest": {
+            database?: string;
+            /** @enum {string} */
+            dbType: "local" | "remote";
+            /**
+             * @description ExistingDataAction 已选择的处理方式（可选），用于让检测结果反映该选择
+             * @enum {string}
+             */
+            existingDataAction?: "reset" | "skip";
+            host?: string;
+            password?: string;
+            port?: number;
+            /** @enum {string} */
+            sslMode?: "disable" | "allow" | "prefer" | "require" | "verify-ca" | "verify-full";
+            user?: string;
+        };
+        "http.SetupTestResponse": {
+            checks?: components["schemas"]["http.SetupCheckDTO"][];
+            /** @description DatabaseName 目标库名（仅 existingData 时给出），用于清空前的二次确认 */
+            databaseName?: string;
+            /** @description ExistingData 目标库已初始化，需要用户选择清空重来或跳过 */
+            existingData?: boolean;
+            /** @description MigrationDirty 迁移处于 dirty 状态：不允许跳过，只能清空 */
+            migrationDirty?: boolean;
+            ok?: boolean;
         };
         "http.StatusRequest": {
             status: string;
@@ -4274,6 +4671,8 @@ export interface components {
         "http.UsageRankDTO": {
             callCount?: number;
             completionTokens?: number;
+            /** @description 中文描述：Scene 名称 / 模型所属供应商 */
+            desc?: string;
             failCount?: number;
             id?: number;
             label?: string;
@@ -4285,10 +4684,13 @@ export interface components {
             createdBy?: string;
             displayName?: string;
             id?: number;
+            isSuper?: boolean;
             lastLoginAt?: string;
             status?: string;
             updatedAt?: string;
             username?: string;
+            /** @description 拥有的工作空间；超级管理员为全部，此处为空 */
+            workspaces?: components["schemas"]["http.WorkspaceRef"][];
         };
         "http.VersionCompareResponse": {
             a?: components["schemas"]["http.SceneVersionDTO"];
@@ -4300,8 +4702,15 @@ export interface components {
             createdAt?: string;
             createdBy?: string;
             id?: number;
+            /** @description 拥有该空间的用户（不含天然拥有全部空间的超级管理员） */
+            members?: components["schemas"]["http.MemberRef"][];
             name?: string;
             updatedAt?: string;
+        };
+        "http.WorkspaceRef": {
+            code?: string;
+            id?: number;
+            name?: string;
         };
     };
     responses: never;

@@ -14,8 +14,8 @@ SELECT count(*) FROM admin_user WHERE deleted_at IS NULL;
 SELECT count(*) FROM admin_user WHERE deleted_at IS NULL AND status = 'active';
 
 -- name: CreateAdminUser :one
-INSERT INTO admin_user (username, display_name, password_hash, created_by)
-VALUES ($1, $2, $3, $4)
+INSERT INTO admin_user (username, display_name, password_hash, created_by, is_super)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: UpdateAdminUser :one

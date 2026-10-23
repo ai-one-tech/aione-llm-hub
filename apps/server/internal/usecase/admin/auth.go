@@ -28,42 +28,42 @@ func NewAuthUsecase(repo port.AdminUserRepository) *AuthUsecase {
 	return &AuthUsecase{repo: repo}
 }
 
-// Login 校验凭据；不区分「用户不存在」与「密码错误」，停用状态仅在密码正确后提示。
-func (u *AuthUsecase) Login(ctx context.Context, username, password string) error {
+// Login 校验凭据并返回该用户是否为超级管理员；不区分「用户不存在」与「密码错误」，停用状态仅在密码正确后提示。
+func (u *AuthUsecase) Login(ctx context.Context, username, password string) (bool, error) {
 	user, err := u.repo.GetByUsername(ctx, username)
 	if errors.Is(err, domain.ErrNotFound) {
 		_ = bcrypt.CompareHashAndPassword([]byte(dummyHash), []byte(password))
-		return apperr.Unauthorized("用户名或密码错误")
+		return false, apperr.Unauthorized("用户名或密码错误")
 	}
 	if err != nil {
-		return apperr.Internal(err)
+		return false, apperr.Internal(err)
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
-		return apperr.Unauthorized("用户名或密码错误")
+		return false, apperr.Unauthorized("用户名或密码错误")
 	}
 	if user.Status != domain.StatusActive {
-		return apperr.Forbidden("账号已停用")
+		return false, apperr.Forbidden("账号已停用")
 	}
 	_ = u.repo.TouchLogin(ctx, user.ID) // 最近登录时间仅作展示，失败不影响登录
-	return nil
+	return user.IsSuper, nil
 }
 
-// CheckActive 校验会话对应的用户仍存在且启用（删除/停用后已签发的会话立即失效）。
-func (u *AuthUsecase) CheckActive(ctx context.Context, username string) error {
+// CheckActive 校验会话对应的用户仍存在且启用（删除/停用后已签发的会话立即失效），并返回该用户。
+func (u *AuthUsecase) CheckActive(ctx context.Context, username string) (*domain.AdminUser, error) {
 	user, err := u.repo.GetByUsername(ctx, username)
 	if errors.Is(err, domain.ErrNotFound) {
-		return apperr.Unauthorized("会话无效或已过期")
+		return nil, apperr.Unauthorized("会话无效或已过期")
 	}
 	if err != nil {
-		return apperr.Internal(err)
+		return nil, apperr.Internal(err)
 	}
 	if user.Status != domain.StatusActive {
-		return apperr.Unauthorized("账号已停用")
+		return nil, apperr.Unauthorized("账号已停用")
 	}
-	return nil
+	return user, nil
 }
 
-// EnsureBootstrap 用户表为空时创建初始管理员 admin；已有用户则不做任何事。
+// EnsureBootstrap 用户表为空时创建初始管理员 admin（超级管理员）；已有用户则不做任何事。
 // fixedPassword 非空时作为初始密码（仅供本地开发），为空则生成随机密码并返回，由调用方输出一次。
 func (u *AuthUsecase) EnsureBootstrap(ctx context.Context, fixedPassword string) (password string, created bool, err error) {
 	n, err := u.repo.Count(ctx)
@@ -83,7 +83,7 @@ func (u *AuthUsecase) EnsureBootstrap(ctx context.Context, fixedPassword string)
 	if err != nil {
 		return "", false, err
 	}
-	if _, err := u.repo.Create(ctx, BootstrapUsername, "管理员", string(hash), "system"); err != nil {
+	if _, err := u.repo.Create(ctx, BootstrapUsername, "管理员", string(hash), "system", true); err != nil {
 		if errors.Is(err, domain.ErrConflict) { // 多实例同时启动，别的实例已创建
 			return "", false, nil
 		}

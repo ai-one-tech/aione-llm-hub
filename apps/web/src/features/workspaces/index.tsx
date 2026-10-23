@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { workspaceApi } from '@/api/client'
+import { userApi, workspaceApi } from '@/api/client'
 import type { Workspace } from '@/api/types'
 import { useWorkspaces, workspacesKey } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -28,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { AssignDialog } from '@/components/assign-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { PageShell } from '@/components/page-shell'
@@ -91,6 +93,19 @@ export function Workspaces() {
   const { workspaceId, setWorkspaceId } = useWorkspaceStore()
   const [target, setTarget] = useState<Workspace | 'new' | null>(null)
   const [removing, setRemoving] = useState<Workspace | null>(null)
+  const [assigning, setAssigning] = useState<Workspace | null>(null)
+  const isSuper = useAuthStore((s) => !!s.auth.user?.isSuper)
+  // 成员分配只需要非超级管理员账号；用户列表仅超级管理员可取
+  const users = useQuery({ queryKey: ['admin-users'], queryFn: userApi.list, enabled: isSuper })
+  const assign = useMutation({
+    mutationFn: (ids: number[]) => workspaceApi.setMembers(assigning!.id, ids),
+    onSuccess: () => {
+      toast.success('成员已更新')
+      qc.invalidateQueries({ queryKey: workspacesKey })
+      qc.invalidateQueries({ queryKey: ['admin-users'] })
+      setAssigning(null)
+    },
+  })
 
   const remove = useMutation({
     mutationFn: (id: number) => workspaceApi.remove(id),
@@ -105,7 +120,7 @@ export function Workspaces() {
     <PageShell
       title='工作空间管理'
       description='工作空间是数据隔离的最小单元，Scene、API Key、日志与用量都归属于某个工作空间。'
-      actions={<Button onClick={() => setTarget('new')}><Plus />新建工作空间</Button>}
+      actions={isSuper ? <Button onClick={() => setTarget('new')}><Plus />新建工作空间</Button> : undefined}
     >
       <div className='rounded-md border'>
         <Table>
@@ -113,6 +128,7 @@ export function Workspaces() {
             <TableRow>
               <TableHead>名称</TableHead>
               <TableHead>编码</TableHead>
+              {isSuper && <TableHead>拥有的用户</TableHead>}
               <TableHead>创建人</TableHead>
               <TableHead>创建时间</TableHead>
               <TableHead className='text-end'>操作</TableHead>
@@ -120,10 +136,10 @@ export function Workspaces() {
           </TableHeader>
           <TableBody>
             {isLoading && (
-              <TableRow><TableCell colSpan={5} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>
+              <TableRow><TableCell colSpan={isSuper ? 6 : 5} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>
             )}
             {data?.length === 0 && (
-              <TableRow><TableCell colSpan={5} className='h-24 text-center text-muted-foreground'>暂无工作空间，请先新建</TableCell></TableRow>
+              <TableRow><TableCell colSpan={isSuper ? 6 : 5} className='h-24 text-center text-muted-foreground'>暂无工作空间，请先新建</TableCell></TableRow>
             )}
             {data?.map((w) => (
               <TableRow key={w.id}>
@@ -131,14 +147,30 @@ export function Workspaces() {
                   {w.name} {w.id === workspaceId && <Badge className='ms-2'>当前</Badge>}
                 </TableCell>
                 <TableCell className='font-mono text-sm'>{w.code}</TableCell>
+                {isSuper && (
+                  <TableCell>
+                    {w.members.length === 0 ? (
+                      <span className='text-muted-foreground'>-</span>
+                    ) : (
+                      <div className='flex flex-wrap gap-1'>
+                        {w.members.map((m) => <Badge key={m.id} variant='outline'>{m.displayName || m.username}</Badge>)}
+                      </div>
+                    )}
+                  </TableCell>
+                )}
                 <TableCell>{w.createdBy}</TableCell>
                 <TableCell>{fmtTime(w.createdAt)}</TableCell>
                 <TableCell className='space-x-1 text-end'>
                   {w.id !== workspaceId && (
                     <Button variant='ghost' size='sm' onClick={() => setWorkspaceId(w.id)}>切换到此</Button>
                   )}
-                  <Button variant='ghost' size='sm' onClick={() => setTarget(w)}>编辑</Button>
-                  <Button variant='ghost' size='sm' className='text-destructive' onClick={() => setRemoving(w)}>删除</Button>
+                  {isSuper && (
+                    <>
+                      <Button variant='ghost' size='sm' onClick={() => setAssigning(w)}>分配用户</Button>
+                      <Button variant='ghost' size='sm' onClick={() => setTarget(w)}>编辑</Button>
+                      <Button variant='ghost' size='sm' className='text-destructive' onClick={() => setRemoving(w)}>删除</Button>
+                    </>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
@@ -146,6 +178,19 @@ export function Workspaces() {
         </Table>
       </div>
 
+      {assigning && (
+        <AssignDialog
+          key={assigning.id}
+          open
+          title={`分配用户：${assigning.name}`}
+          options={(users.data ?? []).filter((u) => !u.isSuper).map((u) => ({ id: u.id, label: u.displayName || u.username, sub: u.username }))}
+          initial={assigning.members.map((m) => m.id)}
+          emptyText='暂无可分配的用户（超级管理员无需分配）'
+          isPending={assign.isPending}
+          onSave={(ids) => assign.mutate(ids)}
+          onClose={() => setAssigning(null)}
+        />
+      )}
       <WorkspaceDialog target={target} onClose={() => setTarget(null)} />
       <ConfirmDialog
         open={!!removing}

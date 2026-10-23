@@ -224,6 +224,7 @@ type UsagePointDTO struct {
 type UsageRankDTO struct {
 	ID               int64  `json:"id"`
 	Label            string `json:"label"`
+	Desc             string `json:"desc"` // 中文描述：Scene 名称 / 模型所属供应商
 	CallCount        int64  `json:"callCount"`
 	FailCount        int64  `json:"failCount"`
 	PromptTokens     int64  `json:"promptTokens"`
@@ -315,7 +316,7 @@ func (h *usageHandler) rank(c *gin.Context) {
 	}
 	out := make([]UsageRankDTO, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, UsageRankDTO{ID: r.KeyID, Label: r.Label, CallCount: r.CallCount, FailCount: r.FailCount,
+		out = append(out, UsageRankDTO{ID: r.KeyID, Label: r.Label, Desc: r.Desc, CallCount: r.CallCount, FailCount: r.FailCount,
 			PromptTokens: r.PromptTokens, CompletionTokens: r.CompletionTokens, TotalTokens: r.TotalTokens})
 	}
 	c.JSON(200, out)

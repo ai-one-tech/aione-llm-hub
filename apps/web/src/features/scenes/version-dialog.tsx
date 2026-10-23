@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { modelApi, providerApi, sceneApi } from '@/api/client'
+import { sceneApi } from '@/api/client'
 import type { PromptMessage, SceneVersion, VariableDef } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Field } from '@/components/form-field'
+import { ModelSelect } from '@/components/model-select'
 
 const NONE = '__none__'
 /** 新建版本时内置的全部常用调用参数（Anthropic 通道仅识别 temperature / top_p / max_tokens / stop，其余自动忽略）。 */
@@ -103,8 +104,6 @@ function VersionForm({
   const base = state.mode === 'create' ? null : state.base
   const readOnly = state.mode === 'view'
   const editing = state.mode === 'edit'
-  const models = useQuery({ queryKey: ['models'], queryFn: () => modelApi.list() })
-  const providers = useQuery({ queryKey: ['providers'], queryFn: providerApi.list })
 
   const [messages, setMessages] = useState<PromptMessage[]>(
     base?.promptTemplate ?? [{ role: 'system', content: '' }, { role: 'user', content: '{{input}}' }]
@@ -121,14 +120,6 @@ function VersionForm({
   const [retryTimes, setRetryTimes] = useState(String(base?.retryTimes ?? 3))
   const [remark, setRemark] = useState(editing ? (base?.remark ?? '') : state.mode === 'view' ? (base?.remark ?? '') : '')
   const [error, setError] = useState('')
-
-  // 只允许选择启用中的模型（供应商也需启用）
-  const options = useMemo(() => {
-    const active = new Set(providers.data?.filter((p) => p.status === 'active').map((p) => p.id))
-    return (models.data ?? [])
-      .filter((m) => m.status === 'active' && active.has(m.providerId))
-      .map((m) => ({ id: m.id, label: `${providers.data?.find((p) => p.id === m.providerId)?.name} / ${m.name}` }))
-  }, [models.data, providers.data])
 
   const used = useMemo(() => extractVars(messages), [messages])
   const declared = new Set(vars.map((v) => v.name))
@@ -236,19 +227,15 @@ function VersionForm({
           <div className='min-w-0 space-y-5 lg:border-l lg:pl-6'>
           <section className='grid gap-4 sm:grid-cols-2'>
             <Field label='主模型' required>
-              <Select value={modelId} onValueChange={setModelId}>
-                <SelectTrigger className='w-full'><SelectValue placeholder='选择模型' /></SelectTrigger>
-                <SelectContent>{options.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.label}</SelectItem>)}</SelectContent>
-              </Select>
+              <ModelSelect value={modelId} onChange={setModelId} emptyLabel='选择模型' allowEmpty={false} />
             </Field>
             <Field label='降级模型' hint='主模型在首字节前失败时切换'>
-              <Select value={fallbackId} onValueChange={setFallbackId}>
-                <SelectTrigger className='w-full'><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>不降级</SelectItem>
-                  {options.filter((o) => String(o.id) !== modelId).map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <ModelSelect
+                value={fallbackId === NONE ? '' : fallbackId}
+                onChange={(v) => setFallbackId(v || NONE)}
+                emptyLabel='不降级'
+                exclude={modelId ? [modelId] : undefined}
+              />
             </Field>
             <Field label='超时（ms）' hint='非流式为整体超时；流式为相邻数据块的空闲超时'>
               <Input inputMode='numeric' value={timeoutMs} onChange={(e) => setTimeoutMs(e.target.value)} />

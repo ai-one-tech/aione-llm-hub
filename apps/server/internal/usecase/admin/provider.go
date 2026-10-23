@@ -3,6 +3,8 @@ package admin
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -73,7 +75,24 @@ func (u *ProviderUsecase) CreateProvider(ctx context.Context, name, typ, baseURL
 	p, err := u.providers.Create(ctx, &domain.Provider{
 		Name: name, Type: typ, BaseURL: baseURL, Credential: credential, CreatedBy: reqctx.Operator(ctx),
 	})
-	return p, mapRepoErr(err, "", "供应商名称已存在")
+	if err != nil {
+		return nil, mapRepoErr(err, "", "供应商名称已存在")
+	}
+	u.autoSyncModels(ctx, p, "创建")
+	return p, nil
+}
+
+// autoSyncModels 供应商创建/更新后尽力加载一次远端模型；失败不影响主操作，用户可稍后手动重试。
+func (u *ProviderUsecase) autoSyncModels(ctx context.Context, p *domain.Provider, action string) {
+	if u.lister == nil || p == nil || p.Status != domain.StatusActive {
+		return
+	}
+	res, err := u.SyncRemoteModels(ctx, p.ID)
+	if err != nil {
+		slog.Warn("供应商"+action+"后加载远端模型失败", "provider", p.Name, "err", err)
+		return
+	}
+	slog.Info("供应商"+action+"后已加载远端模型", "provider", p.Name, "added", res.Added)
 }
 
 // UpdateProvider credential 为空表示保持原值。
@@ -87,10 +106,12 @@ func (u *ProviderUsecase) UpdateProvider(ctx context.Context, id int64, name, ba
 		return nil, apperr.BadRequest("baseUrl 需为 http(s) 地址")
 	}
 	p, err := u.providers.Update(ctx, id, name, baseURL, credential)
-	if err == nil {
-		u.onChange()
+	if err != nil {
+		return p, mapRepoErr(err, "供应商不存在", "供应商名称已存在")
 	}
-	return p, mapRepoErr(err, "供应商不存在", "供应商名称已存在")
+	u.onChange()
+	u.autoSyncModels(ctx, p, "更新")
+	return p, nil
 }
 
 func (u *ProviderUsecase) SetProviderStatus(ctx context.Context, id int64, status string) error {
@@ -226,7 +247,7 @@ func (u *ProviderUsecase) SyncRemoteModels(ctx context.Context, providerID int64
 	}
 	remote, err := u.lister.ListModels(ctx, p.Type, p.BaseURL, p.Credential)
 	if err != nil {
-		return nil, apperr.New(502, "upstream_error", "加载远端模型失败，请检查 baseUrl 与凭证").Wrap(err)
+		return nil, apperr.New(502, "upstream_error", remoteListFailMsg(err)).Wrap(err)
 	}
 	local, err := u.models.List(ctx, &providerID)
 	if err != nil {
@@ -298,4 +319,22 @@ func (u *ProviderUsecase) DeleteModel(ctx context.Context, id int64) error {
 		u.onChange()
 	}
 	return mapRepoErr(err, "模型不存在", "")
+}
+
+// remoteListFailMsg 将上游失败原因转为可操作的提示（管理员可见，不含响应体）。
+func remoteListFailMsg(err error) string {
+	var ue *port.UpstreamError
+	if !errors.As(err, &ue) {
+		return "加载远端模型失败，请检查 baseUrl 与凭证"
+	}
+	switch {
+	case ue.Status == 401 || ue.Status == 403:
+		return fmt.Sprintf("加载远端模型失败（上游 %d）：凭证无效或无权限", ue.Status)
+	case ue.Status == 404 || ue.Status == 405:
+		return fmt.Sprintf("加载远端模型失败（上游 %d）：该上游可能未提供模型列表接口，或 baseUrl 路径有误；可手动注册模型", ue.Status)
+	case ue.Status != 0:
+		return fmt.Sprintf("加载远端模型失败（上游 %d），请检查 baseUrl 与凭证", ue.Status)
+	default:
+		return "加载远端模型失败：无法连接上游，请检查 baseUrl 与网络"
+	}
 }

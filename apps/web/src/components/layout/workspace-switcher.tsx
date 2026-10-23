@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Building2, ChevronsUpDown, Settings2 } from 'lucide-react'
 import { useCurrentWorkspace, useWorkspaces } from '@/hooks/use-workspace'
+import { useAuthStore } from '@/stores/auth-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import {
   DropdownMenu,
@@ -21,6 +22,7 @@ import {
 // 侧边栏顶部的工作空间切换器；切换后写入本地存储，各页面查询 key 带 workspaceId 自动刷新。
 export function WorkspaceSwitcher() {
   const { isMobile } = useSidebar()
+  const isSuper = !!useAuthStore((s) => s.auth.user?.isSuper)
   const { data: workspaces } = useWorkspaces()
   const current = useCurrentWorkspace()
   const { workspaceId, setWorkspaceId } = useWorkspaceStore()
@@ -79,7 +81,7 @@ export function WorkspaceSwitcher() {
             ))}
             {workspaces?.length === 0 && (
               <div className='px-2 py-1.5 text-sm text-muted-foreground'>
-                暂无工作空间
+                {isSuper ? '暂无工作空间' : '暂无可访问的工作空间，请联系管理员分配'}
               </div>
             )}
             <DropdownMenuSeparator />

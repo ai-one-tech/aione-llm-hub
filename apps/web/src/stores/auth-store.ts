@@ -2,13 +2,13 @@ import { create } from 'zustand'
 
 interface AuthState {
   auth: {
-    user: { username: string } | null
-    setUser: (user: { username: string } | null) => void
+    user: { username: string; isSuper?: boolean } | null
+    setUser: (user: { username: string; isSuper?: boolean } | null) => void
     reset: () => void
   }
 }
 
-// 会话由后端 HttpOnly Cookie 维护；这里只缓存当前账号名用于展示。
+// 会话由后端 HttpOnly Cookie 维护；这里只缓存当前账号名与是否超级管理员。
 export const useAuthStore = create<AuthState>()((set) => ({
   auth: {
     user: null,

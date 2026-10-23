@@ -13,7 +13,7 @@ type AdminUserRepository interface {
 	GetByUsername(ctx context.Context, username string) (*domain.AdminUser, error)
 	Count(ctx context.Context) (int64, error)
 	CountActive(ctx context.Context) (int64, error)
-	Create(ctx context.Context, username, displayName, passwordHash, createdBy string) (*domain.AdminUser, error)
+	Create(ctx context.Context, username, displayName, passwordHash, createdBy string, isSuper bool) (*domain.AdminUser, error)
 	Update(ctx context.Context, id int64, displayName string) (*domain.AdminUser, error)
 	SetPassword(ctx context.Context, id int64, passwordHash string) error
 	SetStatus(ctx context.Context, id int64, status string) error

@@ -21,6 +21,7 @@ type AdminUser struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	DeletedAt    pgtype.Timestamptz
+	IsSuper      bool
 }
 
 type ApiKey struct {
@@ -288,4 +289,10 @@ type Workspace struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	DeletedAt pgtype.Timestamptz
+}
+
+type WorkspaceMember struct {
+	WorkspaceID int64
+	UserID      int64
+	CreatedAt   time.Time
 }

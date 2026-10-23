@@ -118,7 +118,10 @@ export function Dashboard() {
                 {rank.data?.map((r, i) => (
                   <TableRow key={r.id}>
                     <TableCell>{i + 1}</TableCell>
-                    <TableCell className='font-medium'>{r.label}</TableCell>
+                    <TableCell>
+                      <div className='font-medium'>{r.label}</div>
+                      {r.desc && <div className='text-xs text-muted-foreground'>{dim === 'model' ? `供应商：${r.desc}` : r.desc}</div>}
+                    </TableCell>
                     <TableCell className='text-end tabular-nums'>{fmtNum(r.callCount)}</TableCell>
                     <TableCell className='text-end tabular-nums'>{fmtNum(r.failCount)}</TableCell>
                     <TableCell className='text-end tabular-nums'>{fmtNum(r.promptTokens)}</TableCell>

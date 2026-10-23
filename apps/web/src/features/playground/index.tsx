@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { MoreHorizontal, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { apiKeyApi, playgroundApi } from '@/api/client'
+import { apiKeyApi, playgroundApi, sceneApi } from '@/api/client'
 import type { PlaygroundInputMode, PlaygroundMessage, PlaygroundMessageInput, PlaygroundSession } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -32,9 +33,9 @@ const MODE_LABEL: Record<PlaygroundInputMode, string> = { form: '变量表单', 
 let localId = 0 // 保存失败时本地展示用的临时消息 ID（负数，避免与库内 ID 冲突）
 
 /** 切换工作空间时整体重建，使上次的选择按各自工作空间恢复 */
-export function Playground() {
+export function Playground({ scene }: { scene?: string }) {
   const ws = useWorkspaceId()
-  return <PlaygroundInner key={ws ?? 0} />
+  return <PlaygroundInner key={ws ?? 0} initialScene={scene} />
 }
 
 /** 变量表单/JSON 取各字段的值，纯文本取原文；压缩空白并截断。 */
@@ -50,7 +51,7 @@ function valuesPreview(content: string, mode: PlaygroundInputMode): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, 30)
 }
 
-function PlaygroundInner() {
+function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   const ws = useWorkspaceId()
   const [prefs] = useState(() => loadPrefs(ws))
   const qc = useQueryClient()
@@ -59,7 +60,9 @@ function PlaygroundInner() {
   const [activeId, setActiveId] = useState<number | null>(null)
   const [messages, setMessages] = useState<PlaygroundMessage[]>([])
   const [rawKeyId, setKeyId] = useState(prefs.keyId)
-  const [rawScene, setScene] = useState(prefs.scene)
+  const [rawScene, setScene] = useState(initialScene ?? prefs.scene)
+  // 从场景列表跳转进来时要能选到所有场景，故强制不按 Key 过滤
+  const [onlyKey, setOnlyKey] = useState(initialScene ? false : prefs.onlyKeyScenes)
   const [input, setInput] = useState<InputValues>({ mode: prefs.mode, form: {}, json: '{}', text: '' })
   const [opt, setOpt] = useState<CallOptions>({ protocol: prefs.protocol, stream: prefs.stream, debug: prefs.debug, bizId: '' })
   const [live, setLive] = useState<{ user: string; content: string } | null>(null)
@@ -84,29 +87,51 @@ function PlaygroundInner() {
   })
   const client = useMemo(() => (keyDetail.data ? makeClient(keyDetail.data.key) : null), [keyDetail.data])
 
-  // 场景完全来自对外的模型列表接口；变量定义来自模型检索接口
+  // 默认列出工作空间内全部场景；勾选「只显示 API Key 关联的场景」时改用对外模型列表接口（受 Key 白名单约束）
   // 明文 Key 不放进 queryKey（会暴露在缓存/开发工具中），以 keyId 区分即可
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  const scenes = useQuery({
+  const keyScenes = useQuery({
     queryKey: ['playground-scenes', keyId],
     queryFn: () => listScenes(client!),
-    enabled: !!client,
+    enabled: onlyKey && !!client,
     retry: false,
     gcTime: 0,
   })
-  const scene = scenes.data && !scenes.data.some((x) => x.id === rawScene) ? '' : rawScene
-  const info = scenes.data?.find((x) => x.id === scene)
-  const vars = info?.variables ?? []
+  const allScenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null && !onlyKey })
+
+  const sceneOptions = onlyKey
+    ? (keyScenes.data ?? []).map((c) => ({ value: c.id, label: c.description || c.id, hint: c.description ? c.id : undefined }))
+    : (allScenes.data ?? []).map((c) => ({
+        value: c.sceneCode,
+        label: `${c.name}${c.activeVersionId ? '' : '（未生效）'}`,
+        hint: c.sceneCode,
+        keywords: c.description,
+      }))
+  const sceneLoaded = onlyKey ? keyScenes.data : allScenes.data
+  const scene = sceneLoaded && !sceneOptions.some((x) => x.value === rawScene) ? '' : rawScene
+  const keyInfo = keyScenes.data?.find((x) => x.id === scene)
+  const picked = allScenes.data?.find((x) => x.sceneCode === scene)
+
+  // 不按 Key 过滤时，变量定义取该场景生效版本
+  const activeVersion = useQuery({
+    queryKey: ['playground-scene-vars', ws, picked?.id, picked?.activeVersionId],
+    queryFn: async () => (await sceneApi.versions(picked!.id)).find((v) => v.id === picked!.activeVersionId),
+    enabled: !onlyKey && !!picked?.activeVersionId,
+  })
+  const vars = onlyKey ? (keyInfo?.variables ?? []) : (activeVersion.data?.variableDefs ?? [])
+  const sceneReady = onlyKey ? !!keyInfo : !!picked
+  const sceneName = onlyKey ? keyInfo?.description || scene : picked?.name || scene
+  const sceneLoading = onlyKey ? keyScenes.isLoading : allScenes.isLoading
 
   // 记住最后一次的选择（keys/scenes 未加载完时 keyId/scene 保持原值，不会误清）
   useEffect(() => {
-    savePrefs(ws, { keyId, scene: keyId ? scene : '', mode: input.mode, protocol: opt.protocol, stream: opt.stream, debug: opt.debug })
-  }, [ws, keyId, scene, input.mode, opt.protocol, opt.stream, opt.debug])
+    savePrefs(ws, { keyId, scene: onlyKey && !keyId ? '' : scene, mode: input.mode, protocol: opt.protocol, stream: opt.stream, debug: opt.debug, onlyKeyScenes: onlyKey })
+  }, [ws, keyId, scene, onlyKey, input.mode, opt.protocol, opt.stream, opt.debug])
 
 
   const changeKey = (v: string) => {
     setKeyId(v)
-    setScene('')
+    if (onlyKey) setScene('')
     setInput((s) => ({ ...s, form: {} }))
     setKeyLost(false)
   }
@@ -149,7 +174,7 @@ function PlaygroundInner() {
   // 每次发送固定追加「用户输入 + 调用结果」两条消息，按此成对分组为一次调用
   const rounds = useMemo(() => groupRounds(messages), [messages])
 
-  const canSend = !!client && !!scene && !scenes.isError && !live
+  const canSend = !!client && !!scene && !(onlyKey && keyScenes.isError) && !live
 
   const send = async () => {
     if (!client || !scene) return
@@ -176,8 +201,7 @@ function PlaygroundInner() {
       if (sid == null) {
         // 标题 = API Key 描述 + 场景描述 + 表单值（会话列表里一眼分辨是谁、测什么、传了什么）
         const keyName = keys.data?.find((k) => String(k.id) === keyId)?.name ?? ''
-        const sceneName = info?.description || scene
-        const title = [keyName, sceneName, valuesPreview(content, input.mode)].filter(Boolean).join(' · ')
+                const title = [keyName, sceneName, valuesPreview(content, input.mode)].filter(Boolean).join(' · ')
         sid = (await playgroundApi.create({ ...sync, title })).id
         setActiveId(sid)
       }
@@ -243,13 +267,21 @@ function PlaygroundInner() {
                 <SearchSelect value={keyId} onChange={changeKey} allLabel='请选择 API Key' placeholder='搜索 Key 备注' options={keyOptions} />
               </Field>
               <Field label='场景' required>
-                <SearchSelect
-                  value={scene}
-                  onChange={changeScene}
-                  allLabel={keyId ? (scenes.isLoading ? '加载中…' : '请选择场景') : '请先选择 API Key'}
-                  placeholder='搜索 sceneCode 或描述'
-                  options={(scenes.data ?? []).map((c) => ({ value: c.id, label: c.description || c.id, hint: c.description ? c.id : undefined }))}
-                />
+                <div className='flex items-center gap-3'>
+                  <div className='min-w-0 flex-1'>
+                    <SearchSelect
+                      value={scene}
+                      onChange={changeScene}
+                      allLabel={onlyKey && !keyId ? '请先选择 API Key' : sceneLoading ? '加载中…' : '请选择场景'}
+                      placeholder='搜索 sceneCode 或描述'
+                      options={sceneOptions}
+                    />
+                  </div>
+                  <label className='flex shrink-0 items-center gap-1.5 text-sm'>
+                    <Checkbox checked={onlyKey} onCheckedChange={(v) => { setOnlyKey(v === true); setScene('') }} />
+                    只显示 API Key 关联的场景
+                  </label>
+                </div>
               </Field>
             </div>
 
@@ -257,8 +289,8 @@ function PlaygroundInner() {
               <Alert variant='destructive'><AlertDescription>该会话使用的 API Key 已被删除，历史内容仍可查看；继续发送请重新选择 API Key。</AlertDescription></Alert>
             )}
             {keyDetail.isError && <Alert variant='destructive'><AlertDescription>读取 API Key 失败：{errorText(keyDetail.error)}</AlertDescription></Alert>}
-            {scenes.isError && <Alert variant='destructive'><AlertDescription>该 Key 不可用：{errorText(scenes.error)}</AlertDescription></Alert>}
-            {scenes.data?.length === 0 && <Alert><AlertDescription>该 Key 当前没有可调用的场景（场景需有生效版本，且在 Key 白名单内）。</AlertDescription></Alert>}
+            {onlyKey && keyScenes.isError && <Alert variant='destructive'><AlertDescription>该 Key 不可用：{errorText(keyScenes.error)}</AlertDescription></Alert>}
+            {onlyKey && keyScenes.data?.length === 0 && <Alert><AlertDescription>该 Key 当前没有可调用的场景（场景需有生效版本，且在 Key 白名单内）。</AlertDescription></Alert>}
 
             <div className='space-y-3'>
               <Tabs value={input.mode} onValueChange={(v) => setInput((s) => ({ ...s, mode: v as PlaygroundInputMode }))}>
@@ -270,7 +302,7 @@ function PlaygroundInner() {
               {input.mode === 'form' && (
                 <div className='space-y-3'>
                   {!scene && <p className='text-sm text-muted-foreground'>请先选择场景</p>}
-                  {info && vars.length === 0 && <p className='text-sm text-muted-foreground'>该场景无变量，直接发送即可（按场景模板渲染）。</p>}
+                  {sceneReady && !activeVersion.isLoading && vars.length === 0 && <p className='text-sm text-muted-foreground'>该场景无变量，直接发送即可（按场景模板渲染）。</p>}
                   <div className='grid gap-3 sm:grid-cols-2'>
                     {vars.map((v) => (
                       <Field key={v.name} label={v.name} required={v.required && !v.default} desc={v.description || undefined}>

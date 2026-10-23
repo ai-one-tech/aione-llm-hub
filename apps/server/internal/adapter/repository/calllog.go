@@ -329,11 +329,13 @@ func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, 
 			})
 		}
 		labels := map[int64]string{}
+		descs := map[int64]string{}
 		switch dim {
 		case "scene":
 			ls, err := q.SceneLabels(ctx, sqlc.SceneLabelsParams{WorkspaceID: ws, Column2: ids})
 			for _, l := range ls {
 				labels[l.ID] = l.SceneCode
+				descs[l.ID] = l.Name
 			}
 			if err != nil {
 				return err
@@ -342,6 +344,10 @@ func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, 
 			ls, err := q.VersionLabels(ctx, sqlc.VersionLabelsParams{WorkspaceID: ws, Column2: ids})
 			for _, l := range ls {
 				labels[l.ID] = fmt.Sprintf("%s v%d", l.SceneCode, l.VersionNo)
+				descs[l.ID] = l.SceneName
+				if l.Remark != "" {
+					descs[l.ID] += " · " + l.Remark
+				}
 			}
 			if err != nil {
 				return err
@@ -350,6 +356,7 @@ func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, 
 			ls, err := q.ModelLabels(ctx, ids)
 			for _, l := range ls {
 				labels[l.ID] = l.Name
+				descs[l.ID] = l.ProviderName
 			}
 			if err != nil {
 				return err
@@ -365,6 +372,7 @@ func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, 
 		}
 		for i := range out {
 			out[i].Label = labels[out[i].KeyID]
+			out[i].Desc = descs[out[i].KeyID]
 			if out[i].Label == "" {
 				out[i].Label = fmt.Sprintf("#%d", out[i].KeyID)
 			}

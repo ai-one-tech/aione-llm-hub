@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
@@ -11,11 +11,12 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/form-field'
+import { MultiSelect } from '@/components/multi-select'
 
 const schema = z.object({
   name: z.string().trim().min(1, '请输入名称'),
   expireAt: z.string(), // datetime-local，空表示永久
-  whitelist: z.string(),
+  whitelist: z.array(z.string()),
 })
 type Values = z.infer<typeof schema>
 
@@ -29,22 +30,22 @@ const toLocalInput = (t?: string | null) => {
 
 export function ApiKeyDialog({
   target,
-  sceneCodes,
+  scenes,
   onClose,
   onSaved,
 }: {
   target: ApiKey | 'new' | null
-  sceneCodes: string[]
+  scenes: { sceneCode: string; name: string }[]
   onClose: () => void
   onSaved: (createdId?: number) => void
 }) {
   const editing = target && target !== 'new' ? target : null
-  const { register, handleSubmit, formState: { errors } } = useForm<Values>({
+  const { register, control, handleSubmit, formState: { errors } } = useForm<Values>({
     resolver: zodResolver(schema),
     values: {
       name: editing?.name ?? '',
       expireAt: toLocalInput(editing?.expireAt),
-      whitelist: editing?.sceneWhitelist.join(', ') ?? '',
+      whitelist: editing?.sceneWhitelist ?? [],
     },
   })
   const save = useMutation({
@@ -52,7 +53,7 @@ export function ApiKeyDialog({
       const body = {
         name: v.name,
         expireAt: v.expireAt ? new Date(v.expireAt).toISOString() : null,
-        sceneWhitelist: v.whitelist.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean),
+        sceneWhitelist: v.whitelist,
       }
       return editing ? apiKeyApi.update(editing.id, body) : apiKeyApi.create(body)
     },
@@ -73,11 +74,20 @@ export function ApiKeyDialog({
           <Field label='过期时间' hint='留空表示永久有效'>
             <Input type='datetime-local' {...register('expireAt')} />
           </Field>
-          <Field
-            label='场景白名单'
-            hint={`逗号分隔 sceneCode，留空表示不限制。${sceneCodes.length ? `现有：${sceneCodes.join(', ')}` : ''}`}
-          >
-            <Input placeholder='如 summary.news, qa.faq' {...register('whitelist')} />
+          <Field label='可调用场景' hint='只能从现有场景中选择；不选表示不限制，可调用工作空间内全部场景'>
+            <Controller
+              control={control}
+              name='whitelist'
+              render={({ field }) => (
+                <MultiSelect
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={scenes.map((s) => ({ value: s.sceneCode, label: s.name, hint: s.sceneCode }))}
+                  emptyLabel='不限制（全部场景）'
+                  placeholder='搜索场景名称或编码…'
+                />
+              )}
+            />
           </Field>
         </form>
         <DialogFooter>

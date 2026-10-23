@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { evalDatasetApi, evalTaskApi, modelApi, sceneApi } from '@/api/client'
+import { evalDatasetApi, evalTaskApi, sceneApi } from '@/api/client'
 import type { EvalCandidateInput, EvalEstimate, EvalRule, EvalTask, EvalTaskInput } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Field } from '@/components/form-field'
+import { ModelSelect } from '@/components/model-select'
 import { PageShell } from '@/components/page-shell'
 import { WorkspaceGate } from '@/components/workspace-gate'
 
@@ -45,7 +46,6 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
   const ws = useWorkspaceId()
   const nav = useNavigate()
   const datasets = useQuery({ queryKey: ['eval-datasets', ws], queryFn: () => evalDatasetApi.list(), enabled: ws != null })
-  const models = useQuery({ queryKey: ['models'], queryFn: () => modelApi.list() })
 
   const [name, setName] = useState('')
   const [dsId, setDsId] = useState(datasetId ? String(datasetId) : '')
@@ -165,10 +165,7 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
                       </select>
                     </Field>
                     <Field label='覆盖模型' hint='留空则不改'>
-                      <select className={sel} value={c.modelId} onChange={(e) => setCand(i, { modelId: e.target.value })}>
-                        <option value=''>不覆盖</option>
-                        {models.data?.filter((m) => m.status === 'active').map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                      </select>
+                      <ModelSelect value={c.modelId} onChange={(v) => setCand(i, { modelId: v })} emptyLabel='不覆盖' />
                     </Field>
                   </div>
                   <div className='grid gap-3 sm:grid-cols-2'>
@@ -207,10 +204,7 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
                   <div className='space-y-3 rounded-md border p-3'>
                     <div className='grid gap-3 sm:grid-cols-3'>
                       <Field label='评审模型' required hint='须与被测配置所用模型不同'>
-                        <select className={sel} value={judgeModel} onChange={(e) => { setJudgeModel(e.target.value); setEstimate(null) }}>
-                          <option value=''>请选择</option>
-                          {models.data?.filter((m) => m.status === 'active').map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                        </select>
+                        <ModelSelect value={judgeModel} onChange={(v) => { setJudgeModel(v); setEstimate(null) }} emptyLabel='请选择' />
                       </Field>
                       <Field label='评审权重'><Input type='number' step='0.1' min={0} value={judgeWeight} onChange={(e) => setJudgeWeight(e.target.value)} /></Field>
                       <Field label='规则权重' hint='与规则校验组合时生效'><Input type='number' step='0.1' min={0} value={ruleWeight} onChange={(e) => setRuleWeight(e.target.value)} /></Field>

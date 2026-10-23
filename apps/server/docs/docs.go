@@ -3060,6 +3060,52 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/admin/users/{id}/workspaces": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-user"
+                ],
+                "summary": "设置用户拥有的工作空间（整体替换）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "用户 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "工作空间 ID 列表",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.SetWorkspacesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/workspaces": {
             "get": {
                 "produces": [
@@ -3228,6 +3274,191 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/workspaces/{id}/members": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-workspace"
+                ],
+                "summary": "设置工作空间拥有的用户（整体替换）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "工作空间 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "用户 ID 列表",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.SetMembersRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/setup/initialize": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "summary": "开始初始化（异步，经状态接口轮询进度；仅安装模式）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "安装令牌（配置了 SETUP_TOKEN 时必填）",
+                        "name": "X-Setup-Token",
+                        "in": "header"
+                    },
+                    {
+                        "description": "管理员与数据库信息",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.SetupInitializeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/http.SetupStatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/setup/status": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "summary": "安装状态（安装模式）",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.SetupStatusResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/setup/test-database": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "setup"
+                ],
+                "summary": "检测数据库连通性与权限（仅安装模式）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "安装令牌（配置了 SETUP_TOKEN 时必填）",
+                        "name": "X-Setup-Token",
+                        "in": "header"
+                    },
+                    {
+                        "description": "数据库信息",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.SetupTestRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.SetupTestResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
                         "schema": {
                             "$ref": "#/definitions/http.ErrorResponse"
                         }
@@ -4665,6 +4896,23 @@ const docTemplate = `{
         "http.MeResponse": {
             "type": "object",
             "properties": {
+                "isSuper": {
+                    "type": "boolean"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.MemberRef": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
                 "username": {
                     "type": "string"
                 }
@@ -5336,6 +5584,28 @@ const docTemplate = `{
                 }
             }
         },
+        "http.SetMembersRequest": {
+            "type": "object",
+            "properties": {
+                "userIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "http.SetWorkspacesRequest": {
+            "type": "object",
+            "properties": {
+                "workspaceIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
         "http.SettingDTO": {
             "type": "object",
             "properties": {
@@ -5421,6 +5691,243 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "http.SetupCheckDTO": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pass",
+                        "fail",
+                        "warn"
+                    ]
+                }
+            }
+        },
+        "http.SetupInitializeRequest": {
+            "type": "object",
+            "required": [
+                "adminPassword",
+                "adminUsername",
+                "dbType"
+            ],
+            "properties": {
+                "adminPassword": {
+                    "type": "string"
+                },
+                "adminUsername": {
+                    "type": "string"
+                },
+                "database": {
+                    "type": "string"
+                },
+                "dbType": {
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "remote"
+                    ]
+                },
+                "existingDataAction": {
+                    "description": "ExistingDataAction 目标库已初始化时的处理方式：reset 清空所有数据重新初始化，skip 跳过数据库初始化",
+                    "type": "string",
+                    "enum": [
+                        "reset",
+                        "skip"
+                    ]
+                },
+                "host": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                },
+                "port": {
+                    "type": "integer"
+                },
+                "resetConfirm": {
+                    "description": "ResetConfirm 选择 reset 时必须输入的数据库名（不可恢复操作的二次确认）",
+                    "type": "string"
+                },
+                "sessionSecret": {
+                    "description": "SessionSecret 会话密钥：留空沿用已有值或自动生成",
+                    "type": "string"
+                },
+                "sslMode": {
+                    "type": "string",
+                    "enum": [
+                        "disable",
+                        "allow",
+                        "prefer",
+                        "require",
+                        "verify-ca",
+                        "verify-full"
+                    ]
+                },
+                "user": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.SetupPrefillDTO": {
+            "type": "object",
+            "properties": {
+                "database": {
+                    "type": "string"
+                },
+                "host": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                },
+                "port": {
+                    "type": "integer"
+                },
+                "sslMode": {
+                    "type": "string"
+                },
+                "user": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.SetupStatusResponse": {
+            "type": "object",
+            "properties": {
+                "databasePrefill": {
+                    "description": "DatabasePrefill 已配置 DATABASE_URL 时用于回填页面（含明文密码）",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/http.SetupPrefillDTO"
+                        }
+                    ]
+                },
+                "initialized": {
+                    "type": "boolean"
+                },
+                "localDatabaseAvailable": {
+                    "type": "boolean"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "migrationApplied": {
+                    "type": "integer"
+                },
+                "migrationTotal": {
+                    "type": "integer"
+                },
+                "phase": {
+                    "type": "string",
+                    "enum": [
+                        "validating",
+                        "connecting",
+                        "migrating",
+                        "seeding",
+                        "persisting",
+                        "activating"
+                    ]
+                },
+                "sessionSecret": {
+                    "description": "SessionSecret 已存在的会话密钥（回填用）",
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "idle",
+                        "running",
+                        "done",
+                        "failed"
+                    ]
+                },
+                "tokenRequired": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "http.SetupTestRequest": {
+            "type": "object",
+            "required": [
+                "dbType"
+            ],
+            "properties": {
+                "database": {
+                    "type": "string"
+                },
+                "dbType": {
+                    "type": "string",
+                    "enum": [
+                        "local",
+                        "remote"
+                    ]
+                },
+                "existingDataAction": {
+                    "description": "ExistingDataAction 已选择的处理方式（可选），用于让检测结果反映该选择",
+                    "type": "string",
+                    "enum": [
+                        "reset",
+                        "skip"
+                    ]
+                },
+                "host": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                },
+                "port": {
+                    "type": "integer"
+                },
+                "sslMode": {
+                    "type": "string",
+                    "enum": [
+                        "disable",
+                        "allow",
+                        "prefer",
+                        "require",
+                        "verify-ca",
+                        "verify-full"
+                    ]
+                },
+                "user": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.SetupTestResponse": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.SetupCheckDTO"
+                    }
+                },
+                "databaseName": {
+                    "description": "DatabaseName 目标库名（仅 existingData 时给出），用于清空前的二次确认",
+                    "type": "string"
+                },
+                "existingData": {
+                    "description": "ExistingData 目标库已初始化，需要用户选择清空重来或跳过",
+                    "type": "boolean"
+                },
+                "migrationDirty": {
+                    "description": "MigrationDirty 迁移处于 dirty 状态：不允许跳过，只能清空",
+                    "type": "boolean"
+                },
+                "ok": {
+                    "type": "boolean"
                 }
             }
         },
@@ -5528,6 +6035,10 @@ const docTemplate = `{
                 "completionTokens": {
                     "type": "integer"
                 },
+                "desc": {
+                    "description": "中文描述：Scene 名称 / 模型所属供应商",
+                    "type": "string"
+                },
                 "failCount": {
                     "type": "integer"
                 },
@@ -5560,6 +6071,9 @@ const docTemplate = `{
                 "id": {
                     "type": "integer"
                 },
+                "isSuper": {
+                    "type": "boolean"
+                },
                 "lastLoginAt": {
                     "type": "string"
                 },
@@ -5571,6 +6085,13 @@ const docTemplate = `{
                 },
                 "username": {
                     "type": "string"
+                },
+                "workspaces": {
+                    "description": "拥有的工作空间；超级管理员为全部，此处为空",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.WorkspaceRef"
+                    }
                 }
             }
         },
@@ -5606,10 +6127,31 @@ const docTemplate = `{
                 "id": {
                     "type": "integer"
                 },
+                "members": {
+                    "description": "拥有该空间的用户（不含天然拥有全部空间的超级管理员）",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.MemberRef"
+                    }
+                },
                 "name": {
                     "type": "string"
                 },
                 "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.WorkspaceRef": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
                     "type": "string"
                 }
             }

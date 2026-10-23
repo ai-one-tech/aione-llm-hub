@@ -1,6 +1,10 @@
 package mask
 
-import "testing"
+import (
+	"errors"
+	"strings"
+	"testing"
+)
 
 func TestSecret(t *testing.T) {
 	cases := map[string]string{
@@ -44,5 +48,19 @@ func TestPlaceholder(t *testing.T) {
 	}
 	if !HasSecretPlaceholder("ab****op") || HasSecretPlaceholder("abcdefghijklmnop") {
 		t.Error("Secret 占位识别错误")
+	}
+}
+
+func TestRedactError(t *testing.T) {
+	err := errors.New(`failed to connect to host=db user=app password=Pa$$w0rd: dial error postgres://app:Pa$$w0rd@db:5432/x`)
+	got := RedactError(err, "Pa$$w0rd")
+	if strings.Contains(got, "Pa$$w0rd") {
+		t.Fatalf("不应包含密码: %s", got)
+	}
+	if RedactError(nil) != "" {
+		t.Fatal("nil 应返回空串")
+	}
+	if !strings.Contains(RedactError(errors.New("连接被拒绝")), "连接被拒绝") {
+		t.Fatal("无敏感内容应保持原样")
 	}
 }

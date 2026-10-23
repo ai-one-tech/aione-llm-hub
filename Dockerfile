@@ -1,6 +1,7 @@
 # aione LLM Hub：前端构建 + 后端构建，最终镜像由后端同时托管前端静态资源。
 # 构建：docker build -t aione-llm-hub .
-# 运行见 docs/deploy.md；数据库使用已有的 PostgreSQL，镜像不含数据库。
+# 运行见 docs/deploy.md；镜像不含数据库：一键部署（含内置 PostgreSQL）见 docker-compose.example.yml，
+# 首次访问进入安装向导；也可使用已有的 PostgreSQL。
 
 # ---- 1) 前端 ----
 FROM node:24-alpine AS web
@@ -29,7 +30,8 @@ WORKDIR /app
 COPY --from=server /out/hub /out/migrate /app/
 COPY apps/server/migrations /app/migrations
 COPY apps/server/env /app/env
-# 系统设置页面会在此目录写入 settings.<APP_ENV>.json，需对运行用户可写
+# 系统设置页面与首次安装向导会在此目录写入 settings.<APP_ENV>.json，需对运行用户可写
+# （compose 把命名卷挂在此目录：首次挂载会继承本目录的内容与属主）
 RUN chown app:app /app/env
 COPY --from=web /src/apps/web/dist /app/web
 ENV WEB_DIST_DIR=/app/web \

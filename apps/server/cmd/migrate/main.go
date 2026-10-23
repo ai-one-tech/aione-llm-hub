@@ -28,6 +28,9 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if args[0] != "new" && cfg.DatabaseURL == "" {
+		return fmt.Errorf("DATABASE_URL 未配置，无法执行 %s（可通过环境变量或设置文件提供）", args[0])
+	}
 	switch args[0] {
 	case "up":
 		fmt.Printf("[%s] 执行迁移 up\n", cfg.Env)

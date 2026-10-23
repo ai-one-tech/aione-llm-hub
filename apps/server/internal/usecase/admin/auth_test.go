@@ -52,7 +52,7 @@ func (f *fakeUsers) CountActive(context.Context) (int64, error) {
 	}
 	return n, nil
 }
-func (f *fakeUsers) Create(_ context.Context, username, displayName, hash, by string) (*domain.AdminUser, error) {
+func (f *fakeUsers) Create(_ context.Context, username, displayName, hash, by string, isSuper bool) (*domain.AdminUser, error) {
 	for _, u := range f.items {
 		if u.Username == username {
 			return nil, domain.ErrConflict
@@ -60,7 +60,7 @@ func (f *fakeUsers) Create(_ context.Context, username, displayName, hash, by st
 	}
 	f.nextID++
 	u := &domain.AdminUser{ID: f.nextID, Username: username, DisplayName: displayName, PasswordHash: hash,
-		Status: domain.StatusActive, CreatedBy: by, CreatedAt: time.Now()}
+		IsSuper: isSuper, Status: domain.StatusActive, CreatedBy: by, CreatedAt: time.Now()}
 	f.items[u.ID] = u
 	c := *u
 	return &c, nil
@@ -118,20 +118,22 @@ func TestBootstrapAndLogin(t *testing.T) {
 	if _, created, _ := auth.EnsureBootstrap(ctx, ""); created {
 		t.Fatal("已有用户不应重复创建")
 	}
-	if auth.Login(ctx, BootstrapUsername, pw) != nil {
+	if isSuper, err := auth.Login(ctx, BootstrapUsername, pw); err != nil || !isSuper {
 		t.Fatal("正确凭据应成功")
 	}
-	if statusOf(auth.Login(ctx, BootstrapUsername, "bad")) != 401 || statusOf(auth.Login(ctx, "nobody", pw)) != 401 {
+	if statusOf(login(auth, ctx, BootstrapUsername, "bad")) != 401 || statusOf(login(auth, ctx, "nobody", pw)) != 401 {
 		t.Fatal("错误凭据应 401")
 	}
-	if auth.CheckActive(ctx, BootstrapUsername) != nil {
+	if _, err := auth.CheckActive(ctx, BootstrapUsername); err != nil {
 		t.Fatal("启用用户会话应有效")
 	}
 	repo.items[1].Status = domain.StatusDisabled
-	if statusOf(auth.Login(ctx, BootstrapUsername, pw)) != 403 {
+	if statusOf(login(auth, ctx, BootstrapUsername, pw)) != 403 {
 		t.Fatal("停用用户登录应 403")
 	}
-	if statusOf(auth.CheckActive(ctx, BootstrapUsername)) != 401 || statusOf(auth.CheckActive(ctx, "gone")) != 401 {
+	_, errDisabled := auth.CheckActive(ctx, BootstrapUsername)
+	_, errGone := auth.CheckActive(ctx, "gone")
+	if statusOf(errDisabled) != 401 || statusOf(errGone) != 401 {
 		t.Fatal("停用/不存在用户会话应失效")
 	}
 }
@@ -189,4 +191,9 @@ func TestUserRemovalGuards(t *testing.T) {
 	if err := u.ResetPassword(ctx, other.ID, "newpassword"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func login(a *AuthUsecase, ctx context.Context, user, pw string) error {
+	_, err := a.Login(ctx, user, pw)
+	return err
 }

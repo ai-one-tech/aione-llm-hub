@@ -13,7 +13,11 @@ import (
 )
 
 const sessionCookie = "aione_session"
-const usernameKey = "username"
+const (
+	usernameKey = "username"
+	userIDKey   = "userID"
+	isSuperKey  = "isSuper"
+)
 
 // LoginRequest 登录请求。
 type LoginRequest struct {
@@ -24,6 +28,7 @@ type LoginRequest struct {
 // MeResponse 当前账号信息。
 type MeResponse struct {
 	Username string `json:"username"`
+	IsSuper  bool   `json:"isSuper"`
 }
 
 type authHandler struct {
@@ -54,13 +59,14 @@ func (h *authHandler) login(c *gin.Context) {
 		fail(c, apperr.BadRequest("用户名和密码必填"))
 		return
 	}
-	if err := h.uc.Login(c.Request.Context(), req.Username, req.Password); err != nil {
+	isSuper, err := h.uc.Login(c.Request.Context(), req.Username, req.Password)
+	if err != nil {
 		fail(c, err)
 		return
 	}
 	ttl := h.ttl()
 	h.setCookie(c, h.signer.Issue(req.Username, ttl), int(ttl.Seconds()))
-	c.JSON(200, MeResponse{Username: req.Username})
+	c.JSON(200, MeResponse{Username: req.Username, IsSuper: isSuper})
 }
 
 // logout 登出
@@ -84,7 +90,7 @@ func (h *authHandler) logout(c *gin.Context) {
 //	@Router		/api/admin/auth/me [get]
 func (h *authHandler) me(c *gin.Context) {
 	name, _ := c.Get(usernameKey)
-	c.JSON(200, MeResponse{Username: name.(string)})
+	c.JSON(200, MeResponse{Username: name.(string), IsSuper: callerIsSuper(c)})
 }
 
 // requireSession 校验会话并把操作人注入 context。
@@ -100,12 +106,38 @@ func (h *authHandler) requireSession() gin.HandlerFunc {
 			fail(c, apperr.Unauthorized("会话无效或已过期"))
 			return
 		}
-		if err := h.uc.CheckActive(c.Request.Context(), name); err != nil {
+		user, err := h.uc.CheckActive(c.Request.Context(), name)
+		if err != nil {
 			fail(c, err)
 			return
 		}
 		c.Set(usernameKey, name)
+		c.Set(userIDKey, user.ID)
+		c.Set(isSuperKey, user.IsSuper)
 		c.Request = c.Request.WithContext(reqctx.WithOperator(c.Request.Context(), name))
+		c.Next()
+	}
+}
+
+func callerIsSuper(c *gin.Context) bool {
+	v, _ := c.Get(isSuperKey)
+	b, _ := v.(bool)
+	return b
+}
+
+func callerID(c *gin.Context) int64 {
+	v, _ := c.Get(userIDKey)
+	id, _ := v.(int64)
+	return id
+}
+
+// requireSuper 仅超级管理员可访问（用户管理、工作空间增删改、成员分配）。
+func requireSuper() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !callerIsSuper(c) {
+			fail(c, apperr.Forbidden("仅超级管理员可操作"))
+			return
+		}
 		c.Next()
 	}
 }

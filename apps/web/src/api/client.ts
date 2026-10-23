@@ -32,6 +32,10 @@ import type {
   SceneVersion,
   SceneVersionInput,
   SettingsResponse,
+  SetupDatabaseInput,
+  SetupInitializeInput,
+  SetupStatus,
+  SetupTestResult,
   UsagePoint,
   UsageRank,
   VersionCompare,
@@ -49,9 +53,20 @@ const A = '/api/admin'
 
 export const authApi = {
   login: (username: string, password: string) =>
-    post<{ username: string }>(`${A}/auth/login`, { username, password }),
+    post<{ username: string; isSuper: boolean }>(`${A}/auth/login`, { username, password }),
   logout: () => post<void>(`${A}/auth/logout`),
-  me: () => get<{ username: string }>(`${A}/auth/me`),
+  me: () => get<{ username: string; isSuper: boolean }>(`${A}/auth/me`),
+}
+
+// 首次安装向导接口：无需会话；配置了安装令牌时经 X-Setup-Token 头传递。
+const setupHeaders = (token?: string) => (token ? { 'X-Setup-Token': token } : undefined)
+
+export const setupApi = {
+  status: () => get<SetupStatus>('/api/setup/status'),
+  testDatabase: async (input: SetupDatabaseInput, token?: string) =>
+    (await http.post<SetupTestResult>('/api/setup/test-database', input, { headers: setupHeaders(token) })).data,
+  initialize: async (input: SetupInitializeInput, token?: string) =>
+    (await http.post<SetupStatus>('/api/setup/initialize', input, { headers: setupHeaders(token) })).data,
 }
 
 export const settingsApi = {
@@ -66,6 +81,8 @@ export const userApi = {
   update: (id: number, displayName: string) => put<AdminUser>(`${A}/users/${id}`, { displayName }),
   resetPassword: (id: number, password: string) => put<void>(`${A}/users/${id}/password`, { password }),
   setStatus: (id: number, status: string) => put<void>(`${A}/users/${id}/status`, { status }),
+  setWorkspaces: (id: number, workspaceIds: number[]) =>
+    put<void>(`${A}/users/${id}/workspaces`, { workspaceIds }),
   remove: (id: number) => del(`${A}/users/${id}`),
 }
 
@@ -73,6 +90,8 @@ export const workspaceApi = {
   list: () => get<Workspace[]>(`${A}/workspaces`),
   create: (code: string, name: string) => post<Workspace>(`${A}/workspaces`, { code, name }),
   update: (id: number, name: string) => put<Workspace>(`${A}/workspaces/${id}`, { name }),
+  setMembers: (id: number, userIds: number[]) =>
+    put<void>(`${A}/workspaces/${id}/members`, { userIds }),
   remove: (id: number) => del(`${A}/workspaces/${id}`),
 }
 

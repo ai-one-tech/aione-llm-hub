@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
+import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { sceneApi } from '@/api/client'
 import type { Scene } from '@/api/types'
@@ -13,6 +13,7 @@ import { fmtTime } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
@@ -106,8 +107,18 @@ export function Scenes() {
                     <Button variant='ghost' size='sm' asChild>
                       <Link to='/scenes/$sceneId' params={{ sceneId: String(s.id) }}>版本管理</Link>
                     </Button>
-                    <Button variant='ghost' size='sm' onClick={() => setTarget(s)}>编辑</Button>
-                    <Button variant='ghost' size='sm' className='text-destructive' onClick={() => setRemoving(s)}>删除</Button>
+                    <Button variant='ghost' size='sm' asChild>
+                      <Link to='/playground' search={{ scene: s.sceneCode }}>测试</Link>
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant='ghost' size='icon' className='size-8' aria-label='更多操作'><MoreHorizontal /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align='end'>
+                        <DropdownMenuItem onClick={() => setTarget(s)}><Pencil />编辑</DropdownMenuItem>
+                        <DropdownMenuItem className='text-destructive' onClick={() => setRemoving(s)}><Trash2 />删除</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                 </TableRow>
               ))}

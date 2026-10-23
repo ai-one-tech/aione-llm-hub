@@ -85,6 +85,12 @@ type OpenAIErrorBody struct {
 type gatewayHandler struct {
 	svc          *gateway.Service
 	maxBodyBytes func() int64 // 每次请求读取，支持运行期调整
+	globalDebug  func() bool  // 每次请求读取；为 true 时忽略请求中的 debug 参数
+}
+
+// debugOn 本次调用是否按 debug 处理：全局 debug 开启时恒为 true，否则取请求中的 debug 参数。
+func (h *gatewayHandler) debugOn(reqDebug bool) bool {
+	return (h.globalDebug != nil && h.globalDebug()) || reqDebug
 }
 
 // ---- Sink：流式写出与 Flush 在适配层实现 ----
@@ -321,9 +327,10 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 	}
 	vars, raw := resolveInput(req.Messages)
 	sink := &ginSink{c: c}
-	ch, cb := clientRequest(c, req.Debug)
+	debug := h.debugOn(req.Debug)
+	ch, cb := clientRequest(c, debug)
 	err = h.svc.Execute(c.Request.Context(), gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, ClientHeaders: ch, ClientBody: cb,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: debug, ClientHeaders: ch, ClientBody: cb,
 	}, sink)
 	if err != nil && !sink.started {
 		openAIError(c, err)

@@ -71,7 +71,7 @@ func (u *UserUsecase) Create(ctx context.Context, username, displayName, passwor
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	user, err := u.repo.Create(ctx, username, displayName, string(hash), reqctx.Operator(ctx))
+	user, err := u.repo.Create(ctx, username, displayName, string(hash), reqctx.Operator(ctx), false)
 	if err != nil {
 		return nil, userErr(err)
 	}
@@ -136,6 +136,9 @@ func (u *UserUsecase) guardRemoval(ctx context.Context, id int64, verb string) e
 	if err != nil {
 		return userErr(err)
 	}
+	if user.IsSuper {
+		return apperr.Conflict("超级管理员不能" + verb)
+	}
 	if user.Username == reqctx.Operator(ctx) {
 		return apperr.Conflict("不能" + verb + "当前登录的用户")
 	}
@@ -150,4 +153,12 @@ func (u *UserUsecase) guardRemoval(ctx context.Context, id int64, verb string) e
 		return apperr.Conflict("至少需要保留一个启用的用户")
 	}
 	return nil
+}
+
+// ValidateCredentials 校验管理员用户名与密码的格式（与用户管理一致），供首次安装向导复用。
+func ValidateCredentials(username, password string) error {
+	if !usernameRe.MatchString(username) {
+		return apperr.BadRequest("用户名需以字母或数字开头，仅含字母、数字及 _ . @ -，长度 2~63")
+	}
+	return validPassword(password)
 }

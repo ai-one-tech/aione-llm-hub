@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { authApi, userApi } from '@/api/client'
+import { useWorkspaces } from '@/hooks/use-workspace'
 import type { AdminUser } from '@/api/types'
 import { fmtTime } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
@@ -26,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { AssignDialog } from '@/components/assign-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { PageShell } from '@/components/page-shell'
@@ -137,11 +139,17 @@ export function Users() {
   const [target, setTarget] = useState<AdminUser | 'new' | null>(null)
   const [pwdTarget, setPwdTarget] = useState<AdminUser | null>(null)
   const [removing, setRemoving] = useState<AdminUser | null>(null)
+  const [assigning, setAssigning] = useState<AdminUser | null>(null)
+  const { data: workspaces } = useWorkspaces()
 
   const refresh = () => qc.invalidateQueries({ queryKey: usersKey })
   const toggle = useMutation({
     mutationFn: (u: AdminUser) => userApi.setStatus(u.id, u.status === 'active' ? 'disabled' : 'active'),
     onSuccess: () => { toast.success('状态已更新'); refresh() },
+  })
+  const assign = useMutation({
+    mutationFn: (ids: number[]) => userApi.setWorkspaces(assigning!.id, ids),
+    onSuccess: () => { toast.success('工作空间已更新'); setAssigning(null); refresh() },
   })
   const remove = useMutation({
     mutationFn: (id: number) => userApi.remove(id),
@@ -160,6 +168,7 @@ export function Users() {
             <TableRow>
               <TableHead>账号</TableHead>
               <TableHead>姓名</TableHead>
+              <TableHead>拥有的工作空间</TableHead>
               <TableHead>状态</TableHead>
               <TableHead>最近登录</TableHead>
               <TableHead>创建人</TableHead>
@@ -169,7 +178,7 @@ export function Users() {
           </TableHeader>
           <TableBody>
             {isLoading && (
-              <TableRow><TableCell colSpan={7} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>
+              <TableRow><TableCell colSpan={8} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>
             )}
             {data?.map((u) => {
               const isMe = u.username === me.data?.username
@@ -179,6 +188,17 @@ export function Users() {
                     {u.username} {isMe && <Badge className='ms-2'>当前</Badge>}
                   </TableCell>
                   <TableCell className='font-medium'>{u.displayName}</TableCell>
+                  <TableCell>
+                    {u.isSuper ? (
+                      <Badge variant='secondary'>超级管理员 · 全部空间</Badge>
+                    ) : u.workspaces.length === 0 ? (
+                      <span className='text-muted-foreground'>-</span>
+                    ) : (
+                      <div className='flex flex-wrap gap-1'>
+                        {u.workspaces.map((w) => <Badge key={w.id} variant='outline'>{w.name}</Badge>)}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell><StatusBadge status={u.status} /></TableCell>
                   <TableCell>{fmtTime(u.lastLoginAt)}</TableCell>
                   <TableCell>{u.createdBy || '-'}</TableCell>
@@ -186,7 +206,10 @@ export function Users() {
                   <TableCell className='space-x-1 text-end'>
                     <Button variant='ghost' size='sm' onClick={() => setTarget(u)}>编辑</Button>
                     <Button variant='ghost' size='sm' onClick={() => setPwdTarget(u)}>重置密码</Button>
-                    {!isMe && (
+                    {!u.isSuper && (
+                      <Button variant='ghost' size='sm' onClick={() => setAssigning(u)}>分配空间</Button>
+                    )}
+                    {!isMe && !u.isSuper && (
                       <>
                         <Button variant='ghost' size='sm' onClick={() => toggle.mutate(u)}>
                           {u.status === 'active' ? '停用' : '启用'}
@@ -203,6 +226,19 @@ export function Users() {
       </div>
 
       <UserDialog target={target} onClose={() => setTarget(null)} />
+      {assigning && (
+        <AssignDialog
+          key={assigning.id}
+          open
+          title={`分配工作空间：${assigning.displayName}（${assigning.username}）`}
+          options={(workspaces ?? []).map((w) => ({ id: w.id, label: w.name, sub: w.code }))}
+          initial={assigning.workspaces.map((w) => w.id)}
+          emptyText='暂无工作空间'
+          isPending={assign.isPending}
+          onSave={(ids) => assign.mutate(ids)}
+          onClose={() => setAssigning(null)}
+        />
+      )}
       <PasswordDialog target={pwdTarget} onClose={() => setPwdTarget(null)} />
       <ConfirmDialog
         open={!!removing}

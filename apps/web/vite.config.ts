@@ -41,20 +41,15 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: true,
     proxy: {
-      '/api': {
+      // 以 ^ 开头视为正则：避免 /api-keys 这类前端路由被前缀匹配后误转发到后端
+      '^/api(/|$)': {
         target: 'http://127.0.0.1:40001',
         changeOrigin: true,
         secure: false,
       },
       // OpenAI 兼容 / 自有调用入口，便于本地联调
-      '/v1': {
+      '^/v1(/|$)': {
         target: 'http://127.0.0.1:40001',
-        changeOrigin: true,
-        secure: false,
-      },
-      '/ws': {
-        target: 'ws://127.0.0.1:40001',
-        ws: true,
         changeOrigin: true,
         secure: false,
       },

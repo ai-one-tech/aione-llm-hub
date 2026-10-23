@@ -21,6 +21,7 @@ type Deps struct {
 	Workspace      *admin.WorkspaceUsecase
 	Auth           *admin.AuthUsecase
 	User           *admin.UserUsecase
+	Membership     *admin.MembershipUsecase
 	Provider       *admin.ProviderUsecase
 	Scene          *admin.SceneUsecase
 	ApiKey         *admin.ApiKeyUsecase
@@ -33,9 +34,11 @@ type Deps struct {
 	EvalTask       *eval.TaskUsecase
 	EvalReport     *eval.ReportUsecase
 	MaxBodyBytes   func() int64 // 运行期可调
+	GlobalDebug    func() bool  // 运行期可调；为 true 时网关入口忽略请求中的 debug 参数，一律按 debug=true
 	WebDistDir     string       // 前端构建产物目录，为空则不托管
 	SessionSecret  string
 	SessionTTL     func() time.Duration // 运行期可调
+	CookieSecure   bool                 // 会话 Cookie 是否带 Secure 属性
 }
 
 // NewRouter 构建 gin 引擎。
@@ -47,21 +50,23 @@ func NewRouter(d Deps) *gin.Engine {
 	r.Use(gin.Recovery(), requestID(), accessLog())
 
 	r.GET("/healthz", healthz)
+	r.GET("/api/setup/status", setupStatusInitialized) // 正常模式恒为已初始化；安装接口不在此注册
 
 	if d.SwaggerEnabled {
 		r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	}
 
 	// 调用入口：API Key 鉴权，不使用管理端会话
-	gh := &gatewayHandler{svc: d.Gateway, maxBodyBytes: d.MaxBodyBytes}
+	gh := &gatewayHandler{svc: d.Gateway, maxBodyBytes: d.MaxBodyBytes, globalDebug: d.GlobalDebug}
 	r.POST("/v1/chat/completions", gh.chatCompletions)
 	r.POST("/v1/responses", gh.responses)
+	r.POST("/v1/messages", gh.messages)
 	r.GET("/v1/models", gh.models)
 	r.GET("/v1/models/:model", gh.model)
 
 	ah := &authHandler{
 		uc: d.Auth, signer: session.NewSigner(d.SessionSecret), ttl: d.SessionTTL,
-		secure: d.Env == "prod" || d.Env == "uat",
+		secure: d.CookieSecure,
 	}
 	r.POST("/api/admin/auth/login", ah.login)
 
@@ -69,20 +74,24 @@ func NewRouter(d Deps) *gin.Engine {
 	api.POST("/auth/logout", ah.logout)
 	api.GET("/auth/me", ah.me)
 
-	usrh := &userHandler{uc: d.User}
-	api.GET("/users", usrh.list)
-	api.POST("/users", usrh.create)
-	api.PUT("/users/:id", usrh.update)
-	api.PUT("/users/:id/password", usrh.resetPassword)
-	api.PUT("/users/:id/status", usrh.setStatus)
-	api.DELETE("/users/:id", usrh.remove)
+	// 用户管理、工作空间增删改与成员分配仅超级管理员可用；工作空间列表按归属过滤
+	super := requireSuper()
+	usrh := &userHandler{uc: d.User, mem: d.Membership}
+	api.GET("/users", super, usrh.list)
+	api.POST("/users", super, usrh.create)
+	api.PUT("/users/:id", super, usrh.update)
+	api.PUT("/users/:id/password", super, usrh.resetPassword)
+	api.PUT("/users/:id/status", super, usrh.setStatus)
+	api.PUT("/users/:id/workspaces", super, usrh.setWorkspaces)
+	api.DELETE("/users/:id", super, usrh.remove)
 
-	wh := &workspaceHandler{uc: d.Workspace}
+	wh := &workspaceHandler{uc: d.Workspace, mem: d.Membership}
 	api.GET("/workspaces", wh.list)
-	api.POST("/workspaces", wh.create)
+	api.POST("/workspaces", super, wh.create)
 	api.GET("/workspaces/:id", wh.get)
-	api.PUT("/workspaces/:id", wh.update)
-	api.DELETE("/workspaces/:id", wh.remove)
+	api.PUT("/workspaces/:id", super, wh.update)
+	api.PUT("/workspaces/:id/members", super, wh.setMembers)
+	api.DELETE("/workspaces/:id", super, wh.remove)
 
 	ph := &providerHandler{uc: d.Provider}
 	api.GET("/providers", ph.listProviders)
