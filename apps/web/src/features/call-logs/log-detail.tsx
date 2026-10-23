@@ -126,7 +126,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   <div className='space-y-1.5'>
                     <div className='text-xs text-muted-foreground'>渲染后的提示词（{msgs.length} 条消息）</div>
                     {msgs.length === 0 && <div className='rounded-md bg-muted/50 p-3 text-xs text-muted-foreground'>-</div>}
-                    {msgs.map((m, i) => <MessageCard key={i} role={m.role} content={m.content} />)}
+                    {msgs.map((m, i) => <MessageCard key={i} role={m.role ?? ''} content={m.content ?? ''} />)}
                   </div>
                 </Step>
 

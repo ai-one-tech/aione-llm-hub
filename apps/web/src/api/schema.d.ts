@@ -3714,6 +3714,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Anthropic Messages 兼容入口
+         * @description 与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，system 与 messages 原样传给上游；max_tokens、temperature 等参数被忽略，图片/tool 等非文本块被忽略；鉴权接受 x-api-key 或 Authorization: Bearer；响应为 Anthropic 格式（非流式为 message 对象，stream=true 时为 message_start 等 SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 Anthropic 风格
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description Anthropic Messages 格式请求 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.AnthropicRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.AnthropicErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.AnthropicErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/models": {
         parameters: {
             query?: never;
@@ -3947,6 +4011,27 @@ export interface components {
             field?: string;
             reason?: string;
             row?: number;
+        };
+        "http.AnthropicErrorBody": {
+            message?: string;
+            /** @description 调用日志的 traceId；请求未进入调用链路时为空 */
+            trace_id?: string;
+            type?: string;
+        };
+        "http.AnthropicErrorResponse": {
+            error?: components["schemas"]["http.AnthropicErrorBody"];
+            type?: string;
+        };
+        "http.AnthropicRequest": {
+            /** @description 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id */
+            biz_id?: string;
+            /** @description true 时响应附带发给上游的请求参数（不含凭证） */
+            debug?: boolean;
+            messages?: components["schemas"]["http.ChatMessage"][];
+            model?: string;
+            stream?: boolean;
+            /** @description System 顶层系统提示，字符串或 text 块数组；仅在原样透传（user 消息为非 JSON 文本）时作为首条 system 消息，渲染模板时被忽略。 */
+            system?: unknown;
         };
         "http.ApiKeyDTO": {
             createdAt?: string;
