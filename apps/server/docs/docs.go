@@ -3466,6 +3466,25 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/version": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "版本信息",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.VersionResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/healthz": {
             "get": {
                 "produces": [
@@ -6215,6 +6234,23 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/admin.VersionDiff"
                     }
+                }
+            }
+        },
+        "http.VersionResponse": {
+            "type": "object",
+            "properties": {
+                "buildTime": {
+                    "type": "string",
+                    "example": "2026-01-01T00:00:00Z"
+                },
+                "commit": {
+                    "type": "string",
+                    "example": "abc1234"
+                },
+                "version": {
+                    "type": "string",
+                    "example": "v1.2.3"
                 }
             }
         },

@@ -3614,6 +3614,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 版本信息 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.VersionResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -4781,6 +4817,14 @@ export interface components {
             a?: components["schemas"]["http.SceneVersionDTO"];
             b?: components["schemas"]["http.SceneVersionDTO"];
             diffs?: components["schemas"]["admin.VersionDiff"][];
+        };
+        "http.VersionResponse": {
+            /** @example 2026-01-01T00:00:00Z */
+            buildTime?: string;
+            /** @example abc1234 */
+            commit?: string;
+            /** @example v1.2.3 */
+            version?: string;
         };
         "http.WorkspaceDTO": {
             code?: string;

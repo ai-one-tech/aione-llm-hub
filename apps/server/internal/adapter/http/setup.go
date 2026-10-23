@@ -282,6 +282,7 @@ func NewSetupRouter(d SetupDeps) *gin.Engine {
 	r.Use(gin.Recovery(), requestID(), accessLog())
 
 	r.GET("/healthz", healthz)
+	r.GET("/api/version", version)
 
 	h := &setupHandler{uc: d.Setup}
 	r.GET("/api/setup/status", h.status)

@@ -24,8 +24,16 @@ sqlc:
 tidy:
 	cd $(SERVER) && go mod tidy
 
+# 版本号：默认取 git describe；可覆盖：make build-server VERSION=v1.2.3
+VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v0.0.0)
+COMMIT     ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS    := -X aione-llm-hub/server/internal/pkg/buildinfo.Version=$(VERSION) \
+              -X aione-llm-hub/server/internal/pkg/buildinfo.Commit=$(COMMIT) \
+              -X aione-llm-hub/server/internal/pkg/buildinfo.BuildTime=$(BUILD_TIME)
+
 build-server:
-	cd $(SERVER) && go build -o bin/hub ./cmd/hub
+	cd $(SERVER) && go build -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub
 
 # 用法：make run-server APP_ENV=local-dev
 run-server:

@@ -8,6 +8,7 @@ import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { VersionBadge } from '@/components/version-badge'
 
 type PageShellProps = {
   title: string
@@ -25,6 +26,7 @@ export function PageShell({ title, description, actions, backTo, children }: Pag
       <Header>
         <Search placeholder='搜索页面' />
         <div className='ms-auto flex items-center gap-4'>
+          <VersionBadge />
           <DocsDialog />
           <ThemeSwitch />
           <ConfigDrawer />

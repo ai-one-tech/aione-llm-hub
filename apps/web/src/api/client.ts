@@ -69,6 +69,10 @@ export const setupApi = {
     (await http.post<SetupStatus>('/api/setup/initialize', input, { headers: setupHeaders(token) })).data,
 }
 
+export const versionApi = {
+  get: () => get<{ version: string; commit: string; buildTime: string }>('/api/version'),
+}
+
 export const settingsApi = {
   list: () => get<SettingsResponse>(`${A}/settings`),
   update: (values: Record<string, string>) => put<SettingsResponse>(`${A}/settings`, { values }),
