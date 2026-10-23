@@ -38,7 +38,8 @@ type Input struct {
 	APIPath       string            // 客户端调用的 API 路径
 	ClientHeaders map[string]string // debug 时客户端原始请求头
 	ClientBody    string            // debug 时客户端原始请求体
-	Debug         bool              // 为 true 时在响应中附带发给上游的请求参数（不含凭证）
+	Debug         bool              // 为 true 时在响应中附带发给上游的请求参数（不含凭证），同时记录原始请求/响应
+	LogDebug      bool              // 为 true 时仅记录原始请求/响应日志，不改变响应内容（全局 debug 用）
 }
 
 type sceneLister interface {
@@ -164,7 +165,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 		ApiKeyID: in.Key.ID, SceneCode: in.SceneCode, InputVars: in.Variables, Stream: in.Stream, CreatedAt: start,
 	}
 	sink.SetHeader("X-Trace-Id", ev.TraceID)
-	if in.Debug {
+	if in.Debug || in.LogDebug {
 		ev.ClientRequest = clientRequestJSON(in)
 	}
 
@@ -225,7 +226,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 				return ctx.Err()
 			}
 			var res attemptResult
-			res, lastErr = s.attempt(ctx, prov, req, in.Stream, in.Debug, rendered, ev, sink)
+			res, lastErr = s.attempt(ctx, prov, req, in.Stream, in.Debug || in.LogDebug, in.Debug, rendered, ev, sink)
 			started = started || res.started
 			if lastErr == nil {
 				return nil
@@ -254,7 +255,7 @@ func upstreamFailure(err error) error {
 	return apperr.New(502, "upstream_error", "上游调用失败").Wrap(err)
 }
 
-func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.UpstreamRequest, stream, debug bool,
+func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.UpstreamRequest, stream, debug, emit bool,
 	rendered []domain.PromptMessage, ev *domain.CallEvent, sink Sink) (attemptResult, error) {
 
 	// 仅 debug 调用记录原始请求/响应，且只保留最后一次尝试
@@ -281,7 +282,7 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 			ev.RawResponseStatus, ev.RawResponseHeaders = resp.Meta.Status, resp.Meta.Header
 		}
 		body := withTraceID(resp.Body, ev.TraceID)
-		if debug {
+		if emit {
 			body = withDebug(body, prov, req)
 		}
 		if err := sink.WriteJSON(200, body); err != nil {
@@ -327,7 +328,7 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 		return attemptResult{started: true}, err
 	}
 	res := attemptResult{started: true}
-	if debug { // 流式：在首个事件前先发一个 debug 事件
+	if emit { // 流式：在首个事件前先发一个 debug 事件
 		b, _ := json.Marshal(map[string]any{"debug": debugInfo(prov, req)})
 		if err := sink.WriteEvent(append(append([]byte("data: "), b...), '\n', '\n')); err != nil {
 			return res, err

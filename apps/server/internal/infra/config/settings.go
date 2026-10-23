@@ -50,7 +50,7 @@ var specs = []spec{
 	{SettingDef: port.SettingDef{Key: "LOG_LEVEL", Group: groupLog, Label: "日志级别", Kind: "enum", Mode: port.SettingHot,
 		Options: []string{"debug", "info", "warn", "error"}},
 		Default: constDefault("info"), Validate: validLogLevel},
-	{SettingDef: port.SettingDef{Key: "GLOBAL_DEBUG", Group: groupLog, Label: "全局启用 debug（开启：忽略请求的 debug 参数，一律按 true；关闭：以请求的 debug 参数为准）", Kind: "bool", Mode: port.SettingHot},
+	{SettingDef: port.SettingDef{Key: "GLOBAL_DEBUG", Group: groupLog, Label: "全局记录 debug 日志（开启：所有调用记录原始请求/响应，不改变响应内容；响应附带 debug 仍以请求的 debug 参数为准）", Kind: "bool", Mode: port.SettingHot},
 		Default: constDefault("false"), Validate: validBool},
 	{SettingDef: port.SettingDef{Key: "LOG_RETENTION_DAYS", Group: groupLog, Label: "调用日志保留天数（下一轮分区维护起生效）", Kind: "int", Mode: port.SettingHot},
 		Default: constDefault("30"), Validate: validPositiveInt},

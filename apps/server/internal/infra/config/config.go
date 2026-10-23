@@ -37,7 +37,7 @@ type Config struct {
 	SessionSecret    string
 	LogLevel         string
 	SwaggerEnabled   bool
-	GlobalDebug      bool // 全局启用 debug：开启后忽略请求中的 debug 参数
+	GlobalDebug      bool // 全局记录 debug 日志：开启后所有调用记录原始请求/响应，不改变响应内容
 
 	SessionTTLHours     int
 	LogQueueSize        int
