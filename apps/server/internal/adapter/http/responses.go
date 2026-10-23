@@ -115,6 +115,9 @@ type chatUsage struct {
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+	PromptDetails    struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
 }
 
 // chatPayload 上游统一输出的 chat completion / chunk 的并集。
@@ -146,7 +149,7 @@ func responsesUsage(u *chatUsage) any {
 		total = u.PromptTokens + u.CompletionTokens
 	}
 	return map[string]any{
-		"input_tokens": u.PromptTokens, "input_tokens_details": map[string]any{"cached_tokens": 0},
+		"input_tokens": u.PromptTokens, "input_tokens_details": map[string]any{"cached_tokens": u.PromptDetails.CachedTokens},
 		"output_tokens": u.CompletionTokens, "output_tokens_details": map[string]any{"reasoning_tokens": 0},
 		"total_tokens": total,
 	}

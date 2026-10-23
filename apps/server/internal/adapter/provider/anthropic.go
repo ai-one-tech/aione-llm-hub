@@ -60,9 +60,14 @@ func toAnthropicBody(body map[string]any) (map[string]any, error) {
 		for _, it := range list {
 			m, _ := it.(map[string]any)
 			role, _ := m["role"].(string)
-			content, _ := m["content"].(string)
-			if role == "system" {
-				system = append(system, content)
+			content, err := toAnthropicContent(m["content"])
+			if err != nil {
+				return nil, err
+			}
+			if role == "system" || role == "developer" {
+				if t := contentText(content); t != "" {
+					system = append(system, t)
+				}
 				continue
 			}
 			msgs = append(msgs, map[string]any{"role": role, "content": content})
@@ -80,7 +85,7 @@ func toAnthropicBody(body map[string]any) (map[string]any, error) {
 		maxTokens = v
 	}
 	out["max_tokens"] = maxTokens
-	for _, k := range []string{"temperature", "top_p"} {
+	for _, k := range []string{"temperature", "top_p", "top_k", "thinking"} {
 		if v, ok := in[k]; ok {
 			out[k] = v
 		}
@@ -97,12 +102,98 @@ func toAnthropicBody(body map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
+// toAnthropicContent 把 OpenAI 的 content（字符串或内容块数组）转为 Anthropic content：
+// 纯文本保持字符串；含图片时输出块数组。不认识的块类型返回 UnsupportedError，避免静默丢内容。
+func toAnthropicContent(c any) (any, error) {
+	switch v := c.(type) {
+	case nil:
+		return "", nil
+	case string:
+		return v, nil
+	case []any:
+		blocks := make([]map[string]any, 0, len(v))
+		textOnly := true
+		for _, it := range v {
+			p, _ := it.(map[string]any)
+			typ, _ := p["type"].(string)
+			switch typ {
+			case "text", "input_text", "output_text":
+				t, _ := p["text"].(string)
+				blocks = append(blocks, map[string]any{"type": "text", "text": t})
+			case "image_url", "input_image":
+				img, err := toAnthropicImage(p["image_url"])
+				if err != nil {
+					return nil, err
+				}
+				blocks = append(blocks, img)
+				textOnly = false
+			default:
+				return nil, &port.UnsupportedError{Field: "content[" + typ + "]"}
+			}
+		}
+		if textOnly {
+			var sb strings.Builder
+			for i, b := range blocks {
+				if i > 0 {
+					sb.WriteString("\n")
+				}
+				sb.WriteString(b["text"].(string))
+			}
+			return sb.String(), nil
+		}
+		return blocks, nil
+	}
+	return nil, &port.UnsupportedError{Field: "content"}
+}
+
+// toAnthropicImage 转换 image_url（字符串，或 {"url": ...}）：data URL 走 base64，其余走 url。
+func toAnthropicImage(v any) (map[string]any, error) {
+	var url string
+	switch x := v.(type) {
+	case string:
+		url = x
+	case map[string]any:
+		url, _ = x["url"].(string)
+	}
+	if url == "" {
+		return nil, &port.UnsupportedError{Field: "content[image_url]"}
+	}
+	if rest, ok := strings.CutPrefix(url, "data:"); ok {
+		meta, data, found := strings.Cut(rest, ",")
+		mime, _, _ := strings.Cut(meta, ";")
+		if !found || mime == "" || !strings.HasSuffix(meta, ";base64") {
+			return nil, &port.UnsupportedError{Field: "content[image_url]"}
+		}
+		return map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": mime, "data": data}}, nil
+	}
+	return map[string]any{"type": "image", "source": map[string]any{"type": "url", "url": url}}, nil
+}
+
+// contentText 取 content 中的纯文本（system 只接受文本）。
+func contentText(c any) string {
+	switch v := c.(type) {
+	case string:
+		return v
+	case []map[string]any:
+		var parts []string
+		for _, b := range v {
+			if t, _ := b["text"].(string); t != "" {
+				parts = append(parts, t)
+			}
+		}
+		return strings.Join(parts, "\n")
+	}
+	return ""
+}
+
 func mapStopReason(r string) string {
 	switch r {
 	case "max_tokens":
 		return "length"
 	case "tool_use":
 		return "tool_calls"
+	case "refusal":
+		return "content_filter"
 	case "", "end_turn", "stop_sequence":
 		return "stop"
 	}
@@ -110,16 +201,45 @@ func mapStopReason(r string) string {
 }
 
 type anthUsage struct {
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+}
+
+// promptTokens 与 OpenAI 口径一致：prompt_tokens 含缓存写入与缓存命中的 token
+// （Anthropic 的 input_tokens 仅统计未命中缓存的部分）。
+func (u anthUsage) promptTokens() int {
+	return u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
 }
 
 func (u anthUsage) toPort() *port.Usage {
-	return &port.Usage{PromptTokens: u.InputTokens, CompletionTokens: u.OutputTokens, TotalTokens: u.InputTokens + u.OutputTokens}
+	p := u.promptTokens()
+	return &port.Usage{PromptTokens: p, CompletionTokens: u.OutputTokens, TotalTokens: p + u.OutputTokens}
 }
 
 func usageJSON(u anthUsage) map[string]any {
-	return map[string]any{"prompt_tokens": u.InputTokens, "completion_tokens": u.OutputTokens, "total_tokens": u.InputTokens + u.OutputTokens}
+	p := u.promptTokens()
+	return map[string]any{
+		"prompt_tokens": p, "completion_tokens": u.OutputTokens, "total_tokens": p + u.OutputTokens,
+		"prompt_tokens_details": map[string]any{"cached_tokens": u.CacheReadInputTokens},
+	}
+}
+
+// merge 用事件中出现的非零字段覆盖累计值（message_delta 的 usage 为累计值，且可能只带部分字段）。
+func (u *anthUsage) merge(n anthUsage) {
+	if n.InputTokens > 0 {
+		u.InputTokens = n.InputTokens
+	}
+	if n.OutputTokens > 0 {
+		u.OutputTokens = n.OutputTokens
+	}
+	if n.CacheCreationInputTokens > 0 {
+		u.CacheCreationInputTokens = n.CacheCreationInputTokens
+	}
+	if n.CacheReadInputTokens > 0 {
+		u.CacheReadInputTokens = n.CacheReadInputTokens
+	}
 }
 
 func (Anthropic) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.UpstreamResponse, error) {
@@ -136,25 +256,33 @@ func (Anthropic) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.U
 		Model      string `json:"model"`
 		StopReason string `json:"stop_reason"`
 		Content    []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			Thinking string `json:"thinking"`
 		} `json:"content"`
 		Usage anthUsage `json:"usage"`
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
 		return nil, &port.UpstreamError{Err: fmt.Errorf("解析 Anthropic 响应失败: %w", err)}
 	}
-	var text strings.Builder
+	var text, reasoning strings.Builder
 	for _, c := range r.Content {
-		if c.Type == "text" {
+		switch c.Type {
+		case "text":
 			text.WriteString(c.Text)
+		case "thinking":
+			reasoning.WriteString(c.Thinking)
 		}
+	}
+	msg := map[string]any{"role": "assistant", "content": text.String()}
+	if reasoning.Len() > 0 {
+		msg["reasoning_content"] = reasoning.String()
 	}
 	out, _ := json.Marshal(map[string]any{
 		"id": r.ID, "object": "chat.completion", "created": time.Now().Unix(), "model": r.Model,
 		"choices": []any{map[string]any{
 			"index": 0, "finish_reason": mapStopReason(r.StopReason),
-			"message": map[string]any{"role": "assistant", "content": text.String()},
+			"message": msg,
 		}},
 		"usage": usageJSON(r.Usage),
 	})
@@ -199,22 +327,27 @@ func (s *anthState) convert(name string, data []byte) (events [][]byte, text str
 			return nil, "", err
 		}
 		s.id, s.model, s.created = m.Message.ID, m.Message.Model, time.Now().Unix()
-		s.usage.InputTokens = m.Message.Usage.InputTokens
+		s.usage.merge(m.Message.Usage)
 		return [][]byte{s.chunk(map[string]any{"role": "assistant", "content": ""}, nil)}, "", nil
 	case "content_block_delta":
 		var d struct {
 			Delta struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
+				Type     string `json:"type"`
+				Text     string `json:"text"`
+				Thinking string `json:"thinking"`
 			} `json:"delta"`
 		}
 		if err := json.Unmarshal(data, &d); err != nil {
 			return nil, "", err
 		}
-		if d.Delta.Type != "text_delta" {
-			return nil, "", nil
+		switch d.Delta.Type {
+		case "text_delta":
+			return [][]byte{s.chunk(map[string]any{"content": d.Delta.Text}, nil)}, d.Delta.Text, nil
+		case "thinking_delta":
+			// 思考内容不计入 content（日志/估算 token 只看正文），仅以 reasoning_content 透传
+			return [][]byte{s.chunk(map[string]any{"reasoning_content": d.Delta.Thinking}, nil)}, "", nil
 		}
-		return [][]byte{s.chunk(map[string]any{"content": d.Delta.Text}, nil)}, d.Delta.Text, nil
+		return nil, "", nil
 	case "message_delta":
 		var d struct {
 			Delta struct {
@@ -225,9 +358,7 @@ func (s *anthState) convert(name string, data []byte) (events [][]byte, text str
 		if err := json.Unmarshal(data, &d); err != nil {
 			return nil, "", err
 		}
-		if d.Usage.OutputTokens > 0 {
-			s.usage.OutputTokens = d.Usage.OutputTokens
-		}
+		s.usage.merge(d.Usage)
 		s.finish = mapStopReason(d.Delta.StopReason)
 		return [][]byte{s.chunk(map[string]any{}, s.finish)}, "", nil
 	case "message_stop":
