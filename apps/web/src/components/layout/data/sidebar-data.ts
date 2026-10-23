@@ -5,6 +5,7 @@ import {
   ListChecks,
   KeyRound,
   LayoutDashboard,
+  Network,
   ScrollText,
   MessageSquareText,
   Settings,
@@ -16,6 +17,10 @@ import { type SidebarData } from '../types'
 export const sidebarData: SidebarData = {
   navGroups: [
     {
+      title: '概览',
+      items: [{ title: '总览', url: '/', icon: Network }],
+    },
+    {
       title: '网关',
       items: [
         { title: '场景', url: '/scenes', icon: Sparkles },
@@ -26,7 +31,7 @@ export const sidebarData: SidebarData = {
     {
       title: '可观测',
       items: [
-        { title: '用量统计', url: '/', icon: LayoutDashboard },
+        { title: '用量统计', url: '/dashboard', icon: LayoutDashboard },
         { title: '请求日志', url: '/call-logs', icon: ScrollText },
       ],
     },
