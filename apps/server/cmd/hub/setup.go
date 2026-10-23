@@ -35,7 +35,7 @@ func (b *setupBackend) Probe(ctx context.Context, dsn string) port.DBProbeResult
 func (b *setupBackend) ConfigWritable() error {
 	for _, k := range []string{"DATABASE_URL", "SETUP_COMPLETED"} {
 		if b.cfg.Settings.LockedByEnv(k) {
-			return fmt.Errorf("%s 由环境变量控制，向导无法保存，请移除该环境变量（可改写在 .env 文件中）", k)
+			return fmt.Errorf("%s 由环境变量控制，向导无法保存，请移除该环境变量", k)
 		}
 	}
 	return b.cfg.Settings.CheckWritable()
@@ -56,13 +56,14 @@ func (b *setupBackend) Connect(ctx context.Context, dsn string) (setup.Session, 
 }
 
 // Persist 把连接串、会话密钥与「已完成初始化」标记写入设置文件，并标记为进程已采用（系统设置页不再提示待重启）。
-// 会话密钥与当前有效值相同（来自环境变量、设置文件或 .env）时不重复写入。
+// 会话密钥总是落盘到设置文件，不依赖 .env；仅当它由环境变量控制时无法写入，此时只允许与环境变量值一致。
 func (b *setupBackend) Persist(dsn, sessionSecret string) error {
 	changes := map[string]string{"DATABASE_URL": dsn, "SETUP_COMPLETED": "true"}
-	if sessionSecret != b.cfg.Settings.Lookup("SESSION_SECRET") {
-		if b.cfg.Settings.LockedByEnv("SESSION_SECRET") {
+	if b.cfg.Settings.LockedByEnv("SESSION_SECRET") {
+		if sessionSecret != b.cfg.Settings.Lookup("SESSION_SECRET") {
 			return fmt.Errorf("SESSION_SECRET 由环境变量控制，无法修改")
 		}
+	} else {
 		changes["SESSION_SECRET"] = sessionSecret
 	}
 	if err := b.cfg.Settings.Save(changes); err != nil {

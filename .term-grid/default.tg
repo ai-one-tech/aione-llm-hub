@@ -7,14 +7,14 @@ cells:
         -- --port 40001
 
 
-        pnpm dev:server:local-uat
+        pnpm dev:server
     cwd: .
     delay: 0
     env: {}
     envFiles: []
     id: cell-2
     order: 2
-    title: dev:server:local-uat
+    title: dev:server
   - command:
       default: >-
         pnpm i

@@ -3537,6 +3537,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/v1/messages": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，system 与 messages 原样传给上游；max_tokens、temperature 等参数被忽略，图片/tool 等非文本块被忽略；鉴权接受 x-api-key 或 Authorization: Bearer；响应为 Anthropic 格式（非流式为 message 对象，stream=true 时为 message_start 等 SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 Anthropic 风格",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "anthropic"
+                ],
+                "summary": "Anthropic Messages 兼容入口",
+                "parameters": [
+                    {
+                        "description": "Anthropic Messages 格式请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.AnthropicRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.AnthropicErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/http.AnthropicErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/models": {
             "get": {
                 "security": [
@@ -3830,6 +3882,60 @@ const docTemplate = `{
                 },
                 "row": {
                     "type": "integer"
+                }
+            }
+        },
+        "http.AnthropicErrorBody": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string"
+                },
+                "trace_id": {
+                    "description": "调用日志的 traceId；请求未进入调用链路时为空",
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.AnthropicErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "$ref": "#/definitions/http.AnthropicErrorBody"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.AnthropicRequest": {
+            "type": "object",
+            "properties": {
+                "biz_id": {
+                    "description": "业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id",
+                    "type": "string"
+                },
+                "debug": {
+                    "description": "true 时响应附带发给上游的请求参数（不含凭证）",
+                    "type": "boolean"
+                },
+                "messages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.ChatMessage"
+                    }
+                },
+                "model": {
+                    "type": "string"
+                },
+                "stream": {
+                    "type": "boolean"
+                },
+                "system": {
+                    "description": "System 顶层系统提示，字符串或 text 块数组；仅在原样透传（user 消息为非 JSON 文本）时作为首条 system 消息，渲染模板时被忽略。"
                 }
             }
         },

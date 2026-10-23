@@ -12,9 +12,6 @@
     "preview:web": "pnpm --filter @aione/web preview",
 
     "dev:server": "make dev-server APP_ENV=local-dev",
-    "dev:server:local-dev": "make dev-server APP_ENV=local-dev",
-    "dev:server:local-uat": "make dev-server APP_ENV=local-uat",
-    "dev:server:local-prod": "make dev-server APP_ENV=local-prod",
     "start:server": "make run-server APP_ENV=local-dev",
     "build:server": "make build-server",
     "test:server": "make test-server",
