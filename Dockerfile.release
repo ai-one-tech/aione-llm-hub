@@ -1,0 +1,21 @@
+# CI 发布专用：不在镜像内编译，直接使用 release 工作流 build 任务产出的 linux/amd64 产物。
+# 构建上下文 = 解压后的发布目录（含 hub、migrate、migrations、env、web）。
+# 本地从源码构建镜像请使用仓库根目录的 Dockerfile。
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates tzdata \
+ && addgroup -S app && adduser -S -G app app
+WORKDIR /app
+COPY hub migrate /app/
+COPY migrations /app/migrations
+COPY env /app/env
+# 系统设置页面与首次安装向导会在此目录写入 settings.<APP_ENV>.json，需对运行用户可写
+RUN chown app:app /app/env
+COPY web /app/web
+ENV WEB_DIST_DIR=/app/web \
+    MIGRATIONS_DIR=/app/migrations \
+    ENV_DIR=/app/env \
+    TZ=Asia/Shanghai
+USER app
+EXPOSE 40001
+# APP_ENV 必须由运行方显式指定（local-dev / local-uat / local-prod / uat / prod），不提供默认值
+ENTRYPOINT ["/app/hub"]
