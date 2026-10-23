@@ -99,7 +99,7 @@ func Load() (*Config, error) {
 
 	c := &Config{
 		Env:              env,
-		HTTPAddr:         getString(get, "HTTP_ADDR", ":8080"),
+		HTTPAddr:         getString(get, "HTTP_ADDR", ":40001"),
 		DatabaseURL:      get("DATABASE_URL"),
 		LogRetentionDays: 30,
 		SessionSecret:    get("SESSION_SECRET"),

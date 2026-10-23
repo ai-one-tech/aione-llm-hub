@@ -1,7 +1,7 @@
 import type { PlaygroundInputMode } from '@/api/types'
 import type { Protocol } from './chat'
 
-/** 上次的选择；只保存 ID/开关，绝不包含明文 API Key、变量值与 biz_id。 */
+/** 上次的选择；只保存 ID/开关，绝不包含明文虚拟密钥、变量值与 biz_id。 */
 export type PlaygroundPrefs = {
   keyId: string
   scene: string

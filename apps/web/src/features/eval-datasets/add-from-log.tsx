@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SearchSelect } from '@/components/search-select'
 
-/** 日志详情页「加入评测集」：仅可选与该日志同一 Scene 的评测集。 */
+/** 日志详情页「加入评测集」：仅可选与该日志同一场景的评测集。 */
 export function AddLogToDataset({ logId, sceneId, sceneCode }: { logId: number; sceneId: number; sceneCode: string }) {
   const ws = useWorkspaceId()
   const [open, setOpen] = useState(false)
@@ -37,7 +37,7 @@ export function AddLogToDataset({ logId, sceneId, sceneCode }: { logId: number; 
           <SearchSelect
             value={datasetId}
             onChange={setDatasetId}
-            allLabel={datasets.data?.length === 0 ? '该 Scene 暂无评测集，请先创建' : '请选择评测集'}
+            allLabel={datasets.data?.length === 0 ? '该场景暂无评测集，请先创建' : '请选择评测集'}
             options={(datasets.data ?? []).map((d) => ({ value: String(d.id), label: d.name, hint: `${d.itemCount} 条` }))}
           />
           <DialogFooter>

@@ -5,7 +5,7 @@ const usernameRe = /^[A-Za-z0-9][A-Za-z0-9_.@-]{1,62}$/
 
 export const sslModes = ['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'] as const
 
-// 管理员用户名/密码规则与「用户管理」一致；远程数据库字段仅在选择 remote 时必填。
+// 管理员用户名/密码规则与「用户」一致；远程数据库字段仅在选择 remote 时必填。
 export function makeSetupSchema(opts: { tokenRequired: boolean }) {
   return z
     .object({

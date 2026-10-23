@@ -16,26 +16,38 @@ import { type SidebarData } from '../types'
 export const sidebarData: SidebarData = {
   navGroups: [
     {
-      title: '概览',
-      items: [{ title: '用量看板', url: '/', icon: LayoutDashboard }],
+      title: '网关',
+      items: [
+        { title: '场景', url: '/scenes', icon: Sparkles },
+        { title: '虚拟密钥', url: '/api-keys', icon: KeyRound },
+        { title: '调试台', url: '/playground', icon: MessageSquareText },
+      ],
     },
     {
-      title: '工作空间',
+      title: '可观测',
       items: [
-        { title: 'Scene 场景', url: '/scenes', icon: Sparkles },
-        { title: 'API Key', url: '/api-keys', icon: KeyRound },
-        { title: '场景测试', url: '/playground', icon: MessageSquareText },
-        { title: '调用日志', url: '/call-logs', icon: ScrollText },
+        { title: '用量统计', url: '/', icon: LayoutDashboard },
+        { title: '请求日志', url: '/call-logs', icon: ScrollText },
+      ],
+    },
+    {
+      title: '评测',
+      items: [
         { title: '评测集', url: '/eval-datasets', icon: FlaskConical },
         { title: '评测任务', url: '/eval-tasks', icon: ListChecks },
       ],
     },
     {
-      title: '平台管理',
+      title: '访问控制',
       items: [
-        { title: '工作空间管理', url: '/workspaces', icon: Building2 },
+        { title: '工作空间', url: '/workspaces', icon: Building2 },
+        { title: '用户', url: '/users', icon: Users },
+      ],
+    },
+    {
+      title: '平台配置',
+      items: [
         { title: '供应商与模型', url: '/providers', icon: Cpu },
-        { title: '用户管理', url: '/users', icon: Users },
         { title: '系统设置', url: '/settings', icon: Settings },
       ],
     },

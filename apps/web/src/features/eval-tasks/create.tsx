@@ -123,7 +123,7 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
             <CardHeader><CardTitle className='text-base'>1. 评测集</CardTitle></CardHeader>
             <CardContent className='grid gap-4 sm:grid-cols-2'>
               <Field label='任务名称' required><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-              <Field label='评测集' required hint={dataset ? `Scene：${dataset.sceneCode}，共 ${dataset.itemCount} 条` : undefined}>
+              <Field label='评测集' required hint={dataset ? `场景：${dataset.sceneCode}，共 ${dataset.itemCount} 条` : undefined}>
                 <select className={sel} value={dsId} onChange={(e) => { setDsId(e.target.value); setBaselineId(''); setEstimate(null) }}>
                   <option value=''>请选择</option>
                   {datasets.data?.map((d) => <option key={d.id} value={d.id}>{d.name}（{d.itemCount} 条）</option>)}
@@ -135,7 +135,7 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
           <Card>
             <CardHeader><CardTitle className='text-base'>2. 基线</CardTitle></CardHeader>
             <CardContent>
-              <Field label='基线版本' hint={activeVersion ? `留空则使用当前生效版本 v${activeVersion.versionNo}` : '该 Scene 暂无生效版本，请显式指定基线版本'}>
+              <Field label='基线版本' hint={activeVersion ? `留空则使用当前生效版本 v${activeVersion.versionNo}` : '该场景暂无生效版本，请显式指定基线版本'}>
                 <select className={sel} value={baselineId} onChange={(e) => { setBaselineId(e.target.value); setEstimate(null) }}>
                   <option value=''>当前生效版本</option>
                   {versions.data?.map((v) => <option key={v.id} value={v.id}>v{v.versionNo}{v.remark ? ` · ${v.remark}` : ''}</option>)}

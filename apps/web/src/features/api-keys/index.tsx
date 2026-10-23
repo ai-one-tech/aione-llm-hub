@@ -58,7 +58,7 @@ export function ApiKeys() {
 
   return (
     <PageShell
-      title='API Key'
+      title='虚拟密钥'
       description='调用方通过 Authorization: Bearer <API Key> 调用；Key 绑定当前工作空间，可限定可调用的场景。'
       actions={<Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />创建 Key</Button>}
     >
@@ -78,7 +78,7 @@ export function ApiKeys() {
             </TableHeader>
             <TableBody>
               {isLoading && <TableRow><TableCell colSpan={7} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
-              {data?.length === 0 && <TableRow><TableCell colSpan={7} className='h-24 text-center text-muted-foreground'>暂无 API Key</TableCell></TableRow>}
+              {data?.length === 0 && <TableRow><TableCell colSpan={7} className='h-24 text-center text-muted-foreground'>暂无虚拟密钥</TableCell></TableRow>}
               {data?.map((k) => (
                 <TableRow key={k.id}>
                   <TableCell className='font-medium'>{k.name}</TableCell>
@@ -97,7 +97,14 @@ export function ApiKeys() {
                   <TableCell className='max-w-56'>
                     {k.sceneWhitelist.length === 0
                       ? <span className='text-muted-foreground'>不限制</span>
-                      : <div className='flex flex-wrap gap-1'>{k.sceneWhitelist.map((s) => <Badge key={s} variant='secondary'>{s}</Badge>)}</div>}
+                      : <div className='flex flex-wrap gap-1'>{k.sceneWhitelist.map((s) => {
+                          const name = scenes.data?.find((x) => x.sceneCode === s)?.name
+                          return (
+                            <Badge key={s} variant='secondary' className='gap-1'>
+                              {name ? <>{name}<span className='font-mono text-muted-foreground'>{s}</span></> : s}
+                            </Badge>
+                          )
+                        })}</div>}
                   </TableCell>
                   <TableCell>{k.expireAt ? fmtTime(k.expireAt) : '永久'}</TableCell>
                   <TableCell>{fmtTime(k.lastUsedAt)}</TableCell>
@@ -132,7 +139,7 @@ export function ApiKeys() {
         <ConfirmDialog
           open={!!removing}
           onOpenChange={(o) => !o && setRemoving(null)}
-          title='删除 API Key'
+          title='删除虚拟密钥'
           desc={`确定删除「${removing?.name}」吗？使用该 Key 的调用将立即失败。`}
           confirmText='删除'
           cancelBtnText='取消'

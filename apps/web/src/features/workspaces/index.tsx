@@ -118,8 +118,8 @@ export function Workspaces() {
 
   return (
     <PageShell
-      title='工作空间管理'
-      description='工作空间是数据隔离的最小单元，Scene、API Key、日志与用量都归属于某个工作空间。'
+      title='工作空间'
+      description='工作空间是数据隔离的最小单元，场景、虚拟密钥、日志与用量都归属于某个工作空间。'
       actions={isSuper ? <Button onClick={() => setTarget('new')}><Plus />新建工作空间</Button> : undefined}
     >
       <div className='rounded-md border'>

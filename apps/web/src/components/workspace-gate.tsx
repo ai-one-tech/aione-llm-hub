@@ -20,7 +20,7 @@ export function WorkspaceGate({ children }: { children: React.ReactNode }) {
             : '你暂未被分配任何工作空间，请联系超级管理员分配后再使用。'}
         </p>
         <Button asChild>
-          <Link to='/workspaces'>前往工作空间管理</Link>
+          <Link to='/workspaces'>前往工作空间</Link>
         </Button>
       </CardContent>
     </Card>

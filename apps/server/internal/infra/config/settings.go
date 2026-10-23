@@ -40,7 +40,7 @@ var specs = []spec{
 	{SettingDef: port.SettingDef{Key: "SETUP_COMPLETED", Group: groupService, Label: "是否已完成初始化", Kind: "bool", Mode: port.SettingRestart},
 		Default: constDefault(""), Validate: validBool, Hidden: true},
 	{SettingDef: port.SettingDef{Key: "HTTP_ADDR", Group: groupService, Label: "HTTP 监听地址", Kind: "string", Mode: port.SettingRestart},
-		Default: constDefault(":8080"), Validate: validAddr},
+		Default: constDefault(":40001"), Validate: validAddr},
 	{SettingDef: port.SettingDef{Key: "SWAGGER_ENABLED", Group: groupService, Label: "启用 Swagger 文档", Kind: "bool", Mode: port.SettingRestart},
 		Default: func(env string) string { return strconv.FormatBool(env != EnvProd && env != EnvLocalProd) }, Validate: validBool},
 	{SettingDef: port.SettingDef{Key: "DATABASE_URL", Group: groupDatabase, Label: "数据库连接串", Kind: "secret", Mode: port.SettingRestart, Sensitive: true},
@@ -111,7 +111,7 @@ func validLogLevel(v string) error {
 func validAddr(v string) error {
 	_, port, err := net.SplitHostPort(v)
 	if err != nil {
-		return errors.New("格式应为 host:port，例如 :8080")
+		return errors.New("格式应为 host:port，例如 :40001")
 	}
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 {

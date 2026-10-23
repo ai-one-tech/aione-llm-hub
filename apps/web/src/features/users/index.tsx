@@ -158,7 +158,7 @@ export function Users() {
 
   return (
     <PageShell
-      title='用户管理'
+      title='用户'
       description='管理可登录本平台的账号。停用或删除后，该用户已登录的会话立即失效。'
       actions={<Button onClick={() => setTarget('new')}><Plus />新建用户</Button>}
     >

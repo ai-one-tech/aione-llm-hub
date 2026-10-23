@@ -22,7 +22,7 @@ import { PageShell } from '@/components/page-shell'
 import { WorkspaceGate } from '@/components/workspace-gate'
 
 const RANGES = { '7': '最近 7 天', '14': '最近 14 天', '30': '最近 30 天' } as const
-const DIMS = { scene: 'Scene', version: '版本', model: '模型', apiKey: 'API Key' } as const
+const DIMS = { scene: '场景', version: '版本', model: '模型', apiKey: '虚拟密钥' } as const
 
 function Stat({ title, value, sub }: { title: string; value: string; sub?: string }) {
   return (
@@ -55,7 +55,7 @@ export function Dashboard() {
 
   return (
     <PageShell
-      title='用量看板'
+      title='用量统计'
       description='按天聚合的调用次数与 token 用量（评测调用不计入）。'
       actions={
         <Select value={days} onValueChange={(v) => setDays(v as keyof typeof RANGES)}>

@@ -1,15 +1,14 @@
-# 一键部署：复制为 docker-compose.yml 后执行 `docker compose up -d`，无需任何配置。
-# 启动后浏览器访问 http://<host>:8080 ，在首次安装向导里设置超级管理员并选择「本地数据库」即可。
+# 单文件部署：`docker compose up -d`（需 Docker Compose >= 2.23.1），
+# 然后访问 http://<host>:40001 ，在安装向导里设置管理员并选择「本地数据库」。
 #
-# 内置的 PostgreSQL 会在首次启动时自动创建「非超级用户」应用账号与业务库（见 deploy/postgres/init）。
-# 以下变量均有默认值，需要时可在同目录 .env 文件或环境变量中覆盖（须在首次启动前设置；已有数据卷再改不会生效）：
-#   APP_DB_USER / APP_DB_PASSWORD / APP_DB_NAME   应用账号、密码（建议只用字母数字）、库名
-#   POSTGRES_ADMIN_PASSWORD                       数据库超级用户密码（仅用于容器内初始化，应用不使用）
-#   HUB_PORT                                      对外端口，默认 8080
+# 可通过 .env 或环境变量覆盖（须首次启动前设置，已有数据卷再改不会生效）：
+#   APP_DB_USER / APP_DB_PASSWORD / APP_DB_NAME   应用账号、密码、库名
+#   POSTGRES_ADMIN_PASSWORD                       数据库超级用户密码
+#   HUB_PORT                                      对外端口，默认 40001
 #   SETUP_TOKEN                                   安装令牌；公网部署务必设置，见 docs/deploy.md
 #
-# 使用已有的外部 PostgreSQL：删除下方 postgres 服务与 hub 的 depends_on / SETUP_LOCAL_DATABASE_URL，
-# 在向导里选择「远程数据库」；或直接设置 DATABASE_URL / SESSION_SECRET 环境变量跳过向导。
+# 使用外部 PostgreSQL：删除 postgres 服务、hub 的 depends_on 与 SETUP_LOCAL_DATABASE_URL，
+# 向导里选「远程数据库」，或直接设置 DATABASE_URL / SESSION_SECRET 跳过向导。
 name: aione-llm-hub
 
 services:
@@ -24,45 +23,64 @@ services:
       APP_DB_NAME: ${APP_DB_NAME:-aione_llm_hub}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
-    # 不映射端口：仅 compose 内部网络（hub）可访问。
+    configs:
+      - source: pg-init-app-role
+        target: /docker-entrypoint-initdb.d/01-app-role.sh
+        mode: 0755
+    # 不映射端口，仅内部网络可访问
     healthcheck:
-      # 必须走 TCP（-h 127.0.0.1）：初始化阶段的临时服务只监听 unix socket，
-      # 这样可确保「初始化脚本执行完且正式服务已启动」才算健康。
+      # 必须走 TCP：初始化阶段的临时服务只监听 unix socket，以此确保初始化完成后才算健康
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 3s
       retries: 20
       start_period: 10s
 
-  hub:
-    image: aione-llm-hub:latest
+  aione-llm-hub:
+    image: aionetech/aione-llm-hub:latest
     build: .
+    container_name: aione-llm-hub
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - "${HUB_PORT:-40001}:8080"
+      - "${HUB_PORT:-40001}:40001"
     environment:
       APP_ENV: prod
-      # 仅供首次安装向导的「本地数据库」选项使用；不设置 DATABASE_URL，应用才会以安装模式启动。
+      # 仅供安装向导的「本地数据库」选项使用；不设置 DATABASE_URL，应用才会进入安装模式
       SETUP_LOCAL_DATABASE_URL: postgres://${APP_DB_USER:-aione}:${APP_DB_PASSWORD:-aione_llm_hub}@postgres:5432/${APP_DB_NAME:-aione_llm_hub}?sslmode=disable
       SETUP_TOKEN: ${SETUP_TOKEN:-}
-      # 升级镜像后自动执行新增的数据库迁移
       AUTO_MIGRATE: "true"
-      # 默认通过纯 HTTP 访问；改用 HTTPS（含反向代理终结 TLS）后请设为 "true"
+      # 改用 HTTPS 后设为 "true"
       COOKIE_SECURE: "false"
       LOG_RETENTION_DAYS: "30"
     volumes:
-      # 向导完成后保存连接串与会话密钥的 settings.<APP_ENV>.json；重建容器后无需再次安装
+      # 保存向导生成的连接串与会话密钥，重建容器无需重新安装
       - hub-config:/app/env
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:40001/healthz"]
       interval: 15s
       timeout: 3s
       retries: 3
       start_period: 10s
+
+configs:
+  # 首次初始化数据目录时执行一次：创建非超级用户应用账号及其拥有的业务库（RLS 需要）。
+  # 注意：content 内的 $ 会被 Compose 插值，须写成 $$。
+  pg-init-app-role:
+    content: |
+      #!/bin/sh
+      set -eu
+      : "$${APP_DB_USER:?APP_DB_USER 未设置}"
+      : "$${APP_DB_PASSWORD:?APP_DB_PASSWORD 未设置}"
+      : "$${APP_DB_NAME:?APP_DB_NAME 未设置}"
+      psql -v ON_ERROR_STOP=1 --username "$$POSTGRES_USER" --dbname postgres \
+        -v app_user="$$APP_DB_USER" -v app_password="$$APP_DB_PASSWORD" -v app_db="$$APP_DB_NAME" <<'EOSQL'
+      SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE PASSWORD %L',
+                    :'app_user', :'app_password') \gexec
+      SELECT format('CREATE DATABASE %I OWNER %I', :'app_db', :'app_user') \gexec
+      EOSQL
 
 volumes:
   pgdata:

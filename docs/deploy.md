@@ -9,7 +9,7 @@ cp docker-compose.example.yml docker-compose.yml
 docker compose up -d
 ```
 
-无需任何配置。启动后访问 `http://<host>:8080`，进入**首次安装向导**：
+无需任何配置。启动后访问 `http://<host>:40001`，进入**首次安装向导**：
 
 1. 设置超级管理员账号、密码，选择数据库：**本地数据库**（compose 内置的 PostgreSQL，无需填写连接信息）或**远程数据库**（地址、端口、用户、密码、库名、SSL 模式）；
 2. 点「下一步」：服务端检测数据库连通性、版本（≥ 13）、账号是否为非超级用户、是否有建表权限、目标库是否已初始化、配置目录是否可写，全部无失败项才能继续；
@@ -32,7 +32,7 @@ docker compose up -d
 docker build -t aione-llm-hub .
 ```
 
-镜像内容：`/app/hub`（服务）、`/app/migrate`（迁移工具）、`/app/migrations`、`/app/web`（前端产物）、`/app/env`（五个环境的 `.env.<APP_ENV>`）。以非 root 用户运行，监听 `:8080`。
+镜像内容：`/app/hub`（服务）、`/app/migrate`（迁移工具）、`/app/migrations`、`/app/web`（前端产物）、`/app/env`（五个环境的 `.env.<APP_ENV>`）。以非 root 用户运行，监听 `:40001`。
 
 ## 2. 配置
 
@@ -60,9 +60,9 @@ docker build -t aione-llm-hub .
 | `SETUP_TOKEN` | 否 | 安装令牌；设置后向导的检测与初始化接口必须携带，公网部署务必设置 |
 | `AUTO_MIGRATE` | 否 | 启动时自动执行未应用的迁移，默认 `false`（迁移落后则拒绝启动）；compose 示例默认 `true` |
 | `COOKIE_SECURE` | 否 | 会话 Cookie 是否带 Secure 属性；未配置时 `prod` / `uat` 为 `true`，其余为 `false` |
-| `HTTP_ADDR` | 否 | 监听地址，默认 `:8080` |
+| `HTTP_ADDR` | 否 | 监听地址，默认 `:40001` |
 | `DB_MAX_CONNS` | 否 | 连接池上限，默认 10 |
-| `LOG_RETENTION_DAYS` | 否 | 调用日志保留天数，默认 30 |
+| `LOG_RETENTION_DAYS` | 否 | 请求日志保留天数，默认 30 |
 | `GLOBAL_DEBUG` | 否 | 全局启用 debug，默认 false；开启后忽略请求传入的 debug 参数，一律按 true |
 | `LOG_QUEUE_SIZE` | 否 | 日志异步队列容量，默认 10000 |
 | `MAX_REQUEST_BODY_BYTES` | 否 | 调用入口请求体上限，默认 1048576 |
@@ -92,12 +92,12 @@ docker run --rm -e APP_ENV=prod -e DATABASE_URL=... -e SESSION_SECRET=x \
 **既有部署升级（重要）**：现在是否进入安装模式只由 `SETUP_COMPLETED` 决定，未设置视为 `false`。已经在运行、直接配置了 `DATABASE_URL` 的部署，升级前请先设置 `SETUP_COMPLETED=true`，否则服务会进入安装模式、业务接口返回 503。
 
 **从旧版 compose 示例迁移**：旧示例要求设置 `DATABASE_URL`、`SESSION_SECRET` 并手工执行 `migrate` 服务。继续使用原有数据库的，保留这两个环境变量（此时不会出现向导），并删除已不再需要的变量与 `migrate` 服务即可；或改用新示例并在向导里选择「远程数据库」指向原库（向导会因库内已有管理员而拒绝，需用环境变量方式）。
-调用日志按日分区，启动时会同步创建今天起的分区，并由后台任务每小时维护（创建未来分区、删除过期分区），无需 `pg_partman`。
+请求日志按日分区，启动时会同步创建今天起的分区，并由后台任务每小时维护（创建未来分区、删除过期分区），无需 `pg_partman`。
 
 ## 4. 运行
 
 ```bash
-docker run -d --name aione-llm-hub -p 8080:8080 \
+docker run -d --name aione-llm-hub -p 40001:40001 \
   -e APP_ENV=prod \
   -e DATABASE_URL='postgres://user:***@db-host:5432/aione_llm_hub?sslmode=disable' \
   -e SESSION_SECRET='<随机串>' \
@@ -106,14 +106,14 @@ docker run -d --name aione-llm-hub -p 8080:8080 \
 
 也可参考 `docker-compose.example.yml`。健康检查：`GET /healthz`。
 
-- 管理后台：`http://<host>:8080/`
+- 管理后台：`http://<host>:40001/`
 - 调用入口：`POST /v1/chat/completions`、`POST /v1/responses`、`GET /v1/models`，鉴权为 `Authorization: Bearer <API Key>`
 - 若置于反向代理之后，**务必关闭对 SSE 响应的缓冲**（nginx：`proxy_buffering off;`），并把读超时设得足够长；网关已设置 `X-Accel-Buffering: no`。
 
 ## 5. 优雅停机与日志丢失
 
-服务收到 `SIGTERM` 后先停止接收请求，再把日志队列里尚未落库的事件尽力写入（最长 10 秒）。进程被 `kill -9` 或崩溃时，队列内未落库的日志会丢失，这是设计文档中已确认的取舍；可通过监控日志中的“调用日志队列已满”告警观察积压。
+服务收到 `SIGTERM` 后先停止接收请求，再把日志队列里尚未落库的事件尽力写入（最长 10 秒）。进程被 `kill -9` 或崩溃时，队列内未落库的日志会丢失，这是设计文档中已确认的取舍；可通过监控日志中的“请求日志队列已满”告警观察积压。
 
 ## 6. 单实例限制
 
-Scene 生效版本与 API Key 使用进程内缓存（TTL 60 秒，变更时主动失效）。**一期按单实例部署**；多实例时，其他实例最长有 60 秒的不一致窗口，后续可引入版本号轮询或消息通知。
+场景生效版本与虚拟密钥使用进程内缓存（TTL 60 秒，变更时主动失效）。**一期按单实例部署**；多实例时，其他实例最长有 60 秒的不一致窗口，后续可引入版本号轮询或消息通知。
