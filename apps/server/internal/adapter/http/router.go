@@ -50,6 +50,7 @@ func NewRouter(d Deps) *gin.Engine {
 	r.Use(gin.Recovery(), requestID(), accessLog())
 
 	r.GET("/healthz", healthz)
+	r.GET("/api/version", version)
 	r.GET("/api/setup/status", setupStatusInitialized) // 正常模式恒为已初始化；安装接口不在此注册
 
 	if d.SwaggerEnabled {

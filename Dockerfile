@@ -19,7 +19,13 @@ WORKDIR /src/apps/server
 COPY apps/server/go.mod apps/server/go.sum ./
 RUN go mod download
 COPY apps/server ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hub ./cmd/hub \
+ARG VERSION=v0.0.0
+ARG COMMIT=unknown
+ARG BUILD_TIME=unknown
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w \
+    -X aione-llm-hub/server/internal/pkg/buildinfo.Version=${VERSION} \
+    -X aione-llm-hub/server/internal/pkg/buildinfo.Commit=${COMMIT} \
+    -X aione-llm-hub/server/internal/pkg/buildinfo.BuildTime=${BUILD_TIME}" -o /out/hub ./cmd/hub \
  && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
 
 # ---- 3) 运行镜像 ----

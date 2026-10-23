@@ -56,8 +56,11 @@ jobs:
           OUT="dist/${NAME}"
           mkdir -p "${OUT}"
 
+          PKG=aione-llm-hub/server/internal/pkg/buildinfo
+          LDFLAGS="-s -w -X ${PKG}.Version=${TAG} -X ${PKG}.Commit=${GITHUB_SHA} -X ${PKG}.BuildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
           (cd apps/server && \
-            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "../../${OUT}/hub" ./cmd/hub && \
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="${LDFLAGS}" -o "../../${OUT}/hub" ./cmd/hub && \
             CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "../../${OUT}/migrate" ./cmd/migrate)
 
           cp -r apps/server/migrations "${OUT}/migrations"

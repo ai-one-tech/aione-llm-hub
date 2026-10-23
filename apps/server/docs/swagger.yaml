@@ -1666,6 +1666,18 @@ definitions:
           $ref: '#/definitions/admin.VersionDiff'
         type: array
     type: object
+  http.VersionResponse:
+    properties:
+      buildTime:
+        example: "2026-01-01T00:00:00Z"
+        type: string
+      commit:
+        example: abc1234
+        type: string
+      version:
+        example: v1.2.3
+        type: string
+    type: object
   http.WorkspaceDTO:
     properties:
       code:
@@ -3971,6 +3983,18 @@ paths:
       summary: 检测数据库连通性与权限（仅安装模式）
       tags:
       - setup
+  /api/version:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.VersionResponse'
+      summary: 版本信息
+      tags:
+      - system
   /healthz:
     get:
       produces:

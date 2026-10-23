@@ -28,6 +28,7 @@ import (
 	"aione-llm-hub/server/internal/infra/config"
 	"aione-llm-hub/server/internal/infra/logger"
 	"aione-llm-hub/server/internal/infra/runtimecfg"
+	"aione-llm-hub/server/internal/pkg/buildinfo"
 )
 
 func main() {
@@ -44,6 +45,7 @@ func run() error {
 	}
 	logger.Init(cfg.LogLevel)
 	rt := runtimecfg.New(cfg)
+	slog.Info("版本信息", "version", buildinfo.Version, "commit", buildinfo.Commit, "buildTime", buildinfo.BuildTime)
 	slog.Info("配置已加载", "config", cfg)
 	if cfg.IsProdLike() {
 		slog.Warn("当前运行在生产类环境", "env", cfg.Env)

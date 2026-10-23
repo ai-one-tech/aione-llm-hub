@@ -36,6 +36,7 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       # 不指定 ref：tag 触发时检出该 tag；手动触发时检出 "Use workflow from" 所选的分支/tag
       - uses: actions/checkout@v4
@@ -79,6 +80,10 @@ jobs:
           push: true
           # 如需 arm64，改为 linux/amd64,linux/arm64（QEMU 下会明显变慢）
           platforms: linux/amd64
+          build-args: |
+            VERSION=${{ steps.ver.outputs.tag }}
+            COMMIT=${{ github.sha }}
+            BUILD_TIME=${{ steps.ver.outputs.time }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
