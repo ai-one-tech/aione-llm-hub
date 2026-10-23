@@ -1,7 +1,8 @@
 name: Docker Publish
 
-# 推 tag（v*）自动构建并推送到 Docker Hub；也可在 Actions 页面手动触发（用于失败重试）。
-# 版本号完全来自 tag 名，重试只会"覆盖同一个 tag 的镜像"，不会产生新版本号。
+# 推 tag（v*）自动构建并推送到 Docker Hub；也可在 Actions 页面手动触发：
+#   - "Use workflow from" 选择的分支/tag = 代码来源（构建这个 ref 的最新代码）
+#   - 输入的版本号 = 镜像标签（重复使用同一版本号会覆盖该标签的镜像）
 on:
   push:
     tags:
@@ -9,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "要（重新）构建的已存在 tag，例如 v1.2.3"
+        description: "版本号（镜像标签），例如 v1.2.3"
         required: true
         type: string
 
@@ -36,9 +37,9 @@ jobs:
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
+      # 不指定 ref：tag 触发时检出该 tag；手动触发时检出 "Use workflow from" 所选的分支/tag
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ steps.ver.outputs.tag }}
           fetch-depth: 0 # 需要全部 tag 来判断是否最新版本
 
       - name: 计算镜像标签
@@ -47,9 +48,9 @@ jobs:
           TAG="${{ steps.ver.outputs.tag }}"
           TAGS="${IMAGE}:${TAG}"
 
-          # 仅当该 tag 是正式版（不含 -rc/-beta 等后缀）且是仓库内最高版本时，才更新 latest。
-          # 这样手动重跑旧 tag 不会把 latest 回退到旧版本。
-          HIGHEST=$(git tag -l 'v*' | grep -v -- '-' | sort -V | tail -n1)
+          # 仅当该版本是正式版（不含 -rc/-beta 等后缀）且是最高版本时，才更新 latest。
+          # 版本号可能尚无对应 git tag（手动触发），所以把它并入比较。
+          HIGHEST=$( (git tag -l 'v*'; echo "${TAG}") | grep -v -- '-' | sort -V | tail -n1)
           if [[ "${TAG}" != *-* && "${TAG}" == "${HIGHEST}" ]]; then
             TAGS="${TAGS}"$'\n'"${IMAGE}:latest"
             echo "latest=true" >> "$GITHUB_OUTPUT"
