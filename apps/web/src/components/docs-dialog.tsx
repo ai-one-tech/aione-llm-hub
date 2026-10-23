@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BookOpen, Copy } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -12,6 +12,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+
+export const OPEN_DOCS_EVENT = 'aione:open-docs'
 
 type Endpoint = {
   method: 'GET' | 'POST'
@@ -100,6 +102,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function DocsDialog() {
   const [open, setOpen] = useState(false)
   const origin = window.location.origin
+
+  // 其他页面（如总览的「网关入口」节点）可通过该事件打开文档弹窗
+  useEffect(() => {
+    const onOpen = () => setOpen(true)
+    window.addEventListener(OPEN_DOCS_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_DOCS_EVENT, onOpen)
+  }, [])
 
   const curlOpenAI = `curl -X POST '${origin}/v1/chat/completions' \\
   -H 'Authorization: Bearer <API_KEY>' \\
