@@ -1,6 +1,7 @@
 package http
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,12 +17,26 @@ import (
 )
 
 // ChatMessage OpenAI 消息。content 可为字符串、内容片段数组，或直接为 JSON 对象（网关扩展）。
+// Raw 保存消息的全部原始字段（tool_calls、tool_call_id、name 等），转发上游时不丢失。
 type ChatMessage struct {
-	Role    string `json:"role"`
-	Content any    `json:"content"`
+	Role    string         `json:"role"`
+	Content any            `json:"content"`
+	Raw     map[string]any `json:"-"`
 }
 
-// ChatCompletionRequest OpenAI 兼容入口请求体；除 model/messages/stream 外的字段均被忽略。
+// UnmarshalJSON 在解析 role / content 的同时保留消息的完整原始字段。
+func (m *ChatMessage) UnmarshalJSON(b []byte) error {
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	m.Raw = raw
+	m.Role, _ = raw["role"].(string)
+	m.Content = raw["content"]
+	return nil
+}
+
+// ChatCompletionRequest OpenAI 兼容入口请求体；除 model/messages/stream/debug/biz_id 外的字段（tools、tool_choice 等）原样透传给上游。
 type ChatCompletionRequest struct {
 	Model    string        `json:"model"`
 	Messages []ChatMessage `json:"messages"`
@@ -267,6 +282,74 @@ func promptMessages(msgs []ChatMessage) []domain.PromptMessage {
 	return out
 }
 
+// copyMessage 复制消息的全部原始字段；developer 视为 system，JSON 对象形式的 content 序列化为字符串。
+func copyMessage(m ChatMessage) map[string]any {
+	cp := make(map[string]any, len(m.Raw)+2)
+	for k, v := range m.Raw {
+		cp[k] = v
+	}
+	role := m.Role
+	if role == "developer" {
+		role = "system"
+	}
+	cp["role"] = role
+	if _, ok := cp["content"]; !ok && m.Content != nil {
+		cp["content"] = m.Content
+	}
+	if obj, ok := cp["content"].(map[string]any); ok {
+		b, _ := json.Marshal(obj)
+		cp["content"] = string(b)
+	}
+	return cp
+}
+
+// rawMessages 原样转发模式下发给上游的消息：保留每条消息的全部字段（含 tool 角色与 tool_calls）。
+func rawMessages(msgs []ChatMessage) []map[string]any {
+	out := make([]map[string]any, 0, len(msgs))
+	for _, m := range msgs {
+		out = append(out, copyMessage(m))
+	}
+	return out
+}
+
+// tailMessages 渲染 Scene 模板时，最后一条 user 消息之后的 assistant / tool 消息（工具调用续接），
+// 追加在模板消息之后，使「模型发起工具调用 → 返回工具结果」的多轮流程可以继续。
+func tailMessages(msgs []ChatMessage) []map[string]any {
+	last := -1
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == "user" {
+			last = i
+			break
+		}
+	}
+	if last < 0 {
+		return nil
+	}
+	var out []map[string]any
+	for _, m := range msgs[last+1:] {
+		if m.Role == "assistant" || m.Role == "tool" {
+			out = append(out, copyMessage(m))
+		}
+	}
+	return out
+}
+
+// passthroughFields 取客户端请求体的其余字段（排除网关自身消费的字段），原样透传给上游。
+func passthroughFields(c *gin.Context, exclude ...string) map[string]any {
+	b, _ := c.Get(ctxRawBody)
+	body, _ := b.([]byte)
+	var m map[string]any
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber() // 保留数字原样，避免大整数被转为浮点
+	if err := dec.Decode(&m); err != nil {
+		return nil
+	}
+	for _, k := range exclude {
+		delete(m, k)
+	}
+	return m
+}
+
 // resolveInput 由最后一条 user 消息决定调用方式（变量全部可选，便于测试型调用）：
 //   - 没有 user 消息、或内容为空：无变量，按 Scene 模板及变量默认值渲染；
 //   - content 是 JSON 对象（或文本内容解析为 JSON 对象）：作为变量渲染 Scene 模板，缺失的变量用默认值；
@@ -296,7 +379,7 @@ func resolveInput(msgs []ChatMessage) (vars map[string]any, raw []domain.PromptM
 // chatCompletions OpenAI 兼容入口
 //
 //	@Summary		OpenAI 兼容入口
-//	@Description	model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息原样传给上游；temperature 等参数被忽略；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
+//	@Description	model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息（含 tool_calls / tool 消息等全部字段）原样传给上游；tools、tool_choice 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
 //	@Tags			openai
 //	@Security		BearerAuth
 //	@Accept			json
@@ -330,9 +413,16 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 	sink := &ginSink{c: c}
 	logDebug := h.logDebugOn(req.Debug)
 	ch, cb := clientRequest(c, logDebug)
-	err = h.svc.Execute(c.Request.Context(), gateway.Input{
+	in := gateway.Input{
 		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, LogDebug: logDebug, ClientHeaders: ch, ClientBody: cb,
-	}, sink)
+		Extra: passthroughFields(c, "model", "messages", "stream", "debug", "biz_id"),
+	}
+	if len(raw) > 0 {
+		in.RawMessages = rawMessages(req.Messages)
+	} else {
+		in.TailMessages = tailMessages(req.Messages)
+	}
+	err = h.svc.Execute(c.Request.Context(), in, sink)
 	if err != nil && !sink.started {
 		openAIError(c, err)
 	}

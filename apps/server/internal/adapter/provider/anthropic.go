@@ -38,13 +38,14 @@ func (Anthropic) Headers(cred string) map[string]string {
 	return h
 }
 
-// toAnthropicBody 转换请求体；包含不支持的字段（工具调用等）时返回 UnsupportedError。
+// toAnthropicBody 转换请求体；包含不支持的字段（response_format、旧版 functions 等）时返回 UnsupportedError。
+// 工具调用：tools / tool_choice / assistant.tool_calls / tool 消息转为 Anthropic 的 tools / tool_choice / tool_use / tool_result。
 func toAnthropicBody(body map[string]any) (map[string]any, error) {
 	raw, _ := json.Marshal(body)
 	var in map[string]any
 	_ = json.Unmarshal(raw, &in)
 
-	for _, f := range []string{"tools", "tool_choice", "functions", "function_call", "response_format"} {
+	for _, f := range []string{"functions", "function_call", "response_format"} {
 		if _, ok := in[f]; ok {
 			return nil, &port.UnsupportedError{Field: f}
 		}
@@ -56,6 +57,7 @@ func toAnthropicBody(body map[string]any) (map[string]any, error) {
 	out := map[string]any{"model": in["model"]}
 	var system []string
 	var msgs []map[string]any
+	lastIsResults := false // 上一条是否为仅含 tool_result 的 user 消息（连续的 tool 消息合并进同一条）
 	if list, ok := in["messages"].([]any); ok {
 		for _, it := range list {
 			m, _ := it.(map[string]any)
@@ -63,6 +65,24 @@ func toAnthropicBody(body map[string]any) (map[string]any, error) {
 			content, err := toAnthropicContent(m["content"])
 			if err != nil {
 				return nil, err
+			}
+			if role == "tool" {
+				id, _ := m["tool_call_id"].(string)
+				block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": content}
+				if lastIsResults {
+					last := msgs[len(msgs)-1]
+					last["content"] = append(last["content"].([]map[string]any), block)
+				} else {
+					msgs = append(msgs, map[string]any{"role": "user", "content": []map[string]any{block}})
+				}
+				lastIsResults = true
+				continue
+			}
+			lastIsResults = false
+			if calls, _ := m["tool_calls"].([]any); role == "assistant" && len(calls) > 0 {
+				blocks := toolUseBlocks(content, calls)
+				msgs = append(msgs, map[string]any{"role": "assistant", "content": blocks})
+				continue
 			}
 			if role == "system" || role == "developer" {
 				if t := contentText(content); t != "" {
@@ -85,6 +105,12 @@ func toAnthropicBody(body map[string]any) (map[string]any, error) {
 		maxTokens = v
 	}
 	out["max_tokens"] = maxTokens
+	if tools := toAnthropicTools(in["tools"]); len(tools) > 0 {
+		out["tools"] = tools
+		if tc := toAnthropicToolChoice(in["tool_choice"], in["parallel_tool_calls"]); tc != nil {
+			out["tool_choice"] = tc
+		}
+	}
 	for _, k := range []string{"temperature", "top_p", "top_k", "thinking"} {
 		if v, ok := in[k]; ok {
 			out[k] = v
@@ -100,6 +126,81 @@ func toAnthropicBody(body map[string]any) (map[string]any, error) {
 		out["stream"] = true
 	}
 	return out, nil
+}
+
+// toolUseBlocks 把 assistant 的文本内容与 tool_calls 转为 Anthropic 内容块（text + tool_use）。
+func toolUseBlocks(content any, calls []any) []map[string]any {
+	var blocks []map[string]any
+	switch c := content.(type) {
+	case string:
+		if c != "" {
+			blocks = append(blocks, map[string]any{"type": "text", "text": c})
+		}
+	case []map[string]any:
+		blocks = append(blocks, c...)
+	}
+	for _, it := range calls {
+		call, _ := it.(map[string]any)
+		fn, _ := call["function"].(map[string]any)
+		var input any = map[string]any{}
+		if args, _ := fn["arguments"].(string); strings.TrimSpace(args) != "" {
+			var v any
+			if json.Unmarshal([]byte(args), &v) == nil && v != nil {
+				input = v
+			}
+		}
+		blocks = append(blocks, map[string]any{"type": "tool_use", "id": call["id"], "name": fn["name"], "input": input})
+	}
+	return blocks
+}
+
+// toAnthropicTools 把 OpenAI 的 function 工具转为 Anthropic 工具定义（parameters → input_schema）。
+func toAnthropicTools(v any) []map[string]any {
+	list, _ := v.([]any)
+	out := make([]map[string]any, 0, len(list))
+	for _, it := range list {
+		t, _ := it.(map[string]any)
+		fn, _ := t["function"].(map[string]any)
+		if fn == nil {
+			continue
+		}
+		tool := map[string]any{"name": fn["name"], "input_schema": fn["parameters"]}
+		if fn["parameters"] == nil {
+			tool["input_schema"] = map[string]any{"type": "object", "properties": map[string]any{}}
+		}
+		if d, ok := fn["description"]; ok {
+			tool["description"] = d
+		}
+		out = append(out, tool)
+	}
+	return out
+}
+
+// toAnthropicToolChoice 转换 tool_choice；parallel_tool_calls=false 时附带 disable_parallel_tool_use。
+func toAnthropicToolChoice(choice, parallel any) map[string]any {
+	var tc map[string]any
+	switch c := choice.(type) {
+	case string:
+		switch c {
+		case "auto":
+			tc = map[string]any{"type": "auto"}
+		case "required":
+			tc = map[string]any{"type": "any"}
+		case "none":
+			tc = map[string]any{"type": "none"}
+		}
+	case map[string]any:
+		if fn, ok := c["function"].(map[string]any); ok {
+			tc = map[string]any{"type": "tool", "name": fn["name"]}
+		}
+	}
+	if p, ok := parallel.(bool); ok && !p && (tc == nil || tc["type"] != "none") {
+		if tc == nil {
+			tc = map[string]any{"type": "auto"}
+		}
+		tc["disable_parallel_tool_use"] = true
+	}
+	return tc
 }
 
 // toAnthropicContent 把 OpenAI 的 content（字符串或内容块数组）转为 Anthropic content：
@@ -256,9 +357,12 @@ func (Anthropic) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.U
 		Model      string `json:"model"`
 		StopReason string `json:"stop_reason"`
 		Content    []struct {
-			Type     string `json:"type"`
-			Text     string `json:"text"`
-			Thinking string `json:"thinking"`
+			Type     string          `json:"type"`
+			Text     string          `json:"text"`
+			Thinking string          `json:"thinking"`
+			ID       string          `json:"id"`
+			Name     string          `json:"name"`
+			Input    json.RawMessage `json:"input"`
 		} `json:"content"`
 		Usage anthUsage `json:"usage"`
 	}
@@ -266,15 +370,30 @@ func (Anthropic) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.U
 		return nil, &port.UpstreamError{Err: fmt.Errorf("解析 Anthropic 响应失败: %w", err)}
 	}
 	var text, reasoning strings.Builder
+	var calls []any
 	for _, c := range r.Content {
 		switch c.Type {
 		case "text":
 			text.WriteString(c.Text)
 		case "thinking":
 			reasoning.WriteString(c.Thinking)
+		case "tool_use":
+			args := string(c.Input)
+			if strings.TrimSpace(args) == "" {
+				args = "{}"
+			}
+			calls = append(calls, map[string]any{
+				"id": c.ID, "type": "function", "function": map[string]any{"name": c.Name, "arguments": args},
+			})
 		}
 	}
 	msg := map[string]any{"role": "assistant", "content": text.String()}
+	if len(calls) > 0 {
+		msg["tool_calls"] = calls
+		if text.Len() == 0 {
+			msg["content"] = nil
+		}
+	}
 	if reasoning.Len() > 0 {
 		msg["reasoning_content"] = reasoning.String()
 	}
@@ -295,6 +414,7 @@ type anthState struct {
 	created   int64
 	usage     anthUsage
 	finish    string
+	toolIdx   map[int]int // Anthropic 内容块 index → chat tool_calls index
 }
 
 func (s *anthState) chunk(delta map[string]any, finish any) []byte {
@@ -329,12 +449,39 @@ func (s *anthState) convert(name string, data []byte) (events [][]byte, text str
 		s.id, s.model, s.created = m.Message.ID, m.Message.Model, time.Now().Unix()
 		s.usage.merge(m.Message.Usage)
 		return [][]byte{s.chunk(map[string]any{"role": "assistant", "content": ""}, nil)}, "", nil
+	case "content_block_start":
+		var b struct {
+			Index        int `json:"index"`
+			ContentBlock struct {
+				Type string `json:"type"`
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"content_block"`
+		}
+		if err := json.Unmarshal(data, &b); err != nil {
+			return nil, "", err
+		}
+		if b.ContentBlock.Type != "tool_use" {
+			return nil, "", nil
+		}
+		if s.toolIdx == nil {
+			s.toolIdx = map[int]int{}
+		}
+		ti := len(s.toolIdx)
+		s.toolIdx[b.Index] = ti
+		call := map[string]any{
+			"index": ti, "id": b.ContentBlock.ID, "type": "function",
+			"function": map[string]any{"name": b.ContentBlock.Name, "arguments": ""},
+		}
+		return [][]byte{s.chunk(map[string]any{"tool_calls": []any{call}}, nil)}, "", nil
 	case "content_block_delta":
 		var d struct {
+			Index int `json:"index"`
 			Delta struct {
-				Type     string `json:"type"`
-				Text     string `json:"text"`
-				Thinking string `json:"thinking"`
+				Type        string `json:"type"`
+				Text        string `json:"text"`
+				Thinking    string `json:"thinking"`
+				PartialJSON string `json:"partial_json"`
 			} `json:"delta"`
 		}
 		if err := json.Unmarshal(data, &d); err != nil {
@@ -343,6 +490,13 @@ func (s *anthState) convert(name string, data []byte) (events [][]byte, text str
 		switch d.Delta.Type {
 		case "text_delta":
 			return [][]byte{s.chunk(map[string]any{"content": d.Delta.Text}, nil)}, d.Delta.Text, nil
+		case "input_json_delta":
+			ti, ok := s.toolIdx[d.Index]
+			if !ok {
+				return nil, "", nil
+			}
+			call := map[string]any{"index": ti, "function": map[string]any{"arguments": d.Delta.PartialJSON}}
+			return [][]byte{s.chunk(map[string]any{"tool_calls": []any{call}}, nil)}, "", nil
 		case "thinking_delta":
 			// 思考内容不计入 content（日志/估算 token 只看正文），仅以 reasoning_content 透传
 			return [][]byte{s.chunk(map[string]any{"reasoning_content": d.Delta.Thinking}, nil)}, "", nil
@@ -376,7 +530,7 @@ func (s *anthState) convert(name string, data []byte) (events [][]byte, text str
 		_ = json.Unmarshal(data, &e)
 		return nil, "", fmt.Errorf("Anthropic 流式错误: %s", e.Error.Message)
 	}
-	return nil, "", nil // ping、content_block_start/stop 等无需输出
+	return nil, "", nil // ping、content_block_stop 等无需输出
 }
 
 type anthropicStream struct {

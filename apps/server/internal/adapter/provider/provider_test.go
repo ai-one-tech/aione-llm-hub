@@ -129,8 +129,8 @@ func TestToAnthropicBody(t *testing.T) {
 	if len(out["messages"].([]map[string]any)) != 1 {
 		t.Fatalf("system 应被抽出: %v", out["messages"])
 	}
-	if _, err := toAnthropicBody(map[string]any{"tools": []any{}}); err == nil {
-		t.Fatal("tools 应不支持")
+	if _, err := toAnthropicBody(map[string]any{"functions": []any{}}); err == nil {
+		t.Fatal("旧版 functions 应不支持")
 	}
 }
 
