@@ -11,7 +11,7 @@ import (
 	"aione-llm-hub/server/internal/usecase/gateway"
 )
 
-// AnthropicRequest Anthropic Messages API 入口请求体；除 model/system/messages/stream 外的字段均被忽略。
+// AnthropicRequest Anthropic Messages API 入口请求体；除这里列出的字段外，tools、tool_choice、max_tokens 等其余字段转换后透传给上游。
 type AnthropicRequest struct {
 	Model string `json:"model"`
 	// System 顶层系统提示，字符串或 text 块数组；仅在原样透传（user 消息为非 JSON 文本）时作为首条 system 消息，渲染模板时被忽略。
@@ -79,7 +79,7 @@ func anthropicError(c *gin.Context, err error) {
 // messages Anthropic Messages API 兼容入口
 //
 //	@Summary		Anthropic Messages 兼容入口
-//	@Description	与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，system 与 messages 原样传给上游；max_tokens、temperature 等参数被忽略，图片/tool 等非文本块被忽略；鉴权接受 x-api-key 或 Authorization: Bearer；响应为 Anthropic 格式（非流式为 message 对象，stream=true 时为 message_start 等 SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 Anthropic 风格
+//	@Description	与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，system 与 messages（含 tool_use / tool_result / 图片块）转为 chat 消息后传给上游；tools、tool_choice、max_tokens、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；鉴权接受 x-api-key 或 Authorization: Bearer；响应为 Anthropic 格式（非流式为 message 对象，stream=true 时为 message_start 等 SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 Anthropic 风格
 //	@Tags			anthropic
 //	@Security		BearerAuth
 //	@Accept			json
@@ -109,18 +109,29 @@ func (h *gatewayHandler) messages(c *gin.Context) {
 		anthropicError(c, err)
 		return
 	}
-	vars, raw := resolveInput(req.Messages)
-	if len(raw) > 0 {
-		if sys, _ := textOf(req.System); strings.TrimSpace(sys) != "" {
-			raw = append([]domain.PromptMessage{{Role: "system", Content: sys}}, raw...)
-		}
+	msgs := anthropicToChat(req.Messages)
+	vars, raw := resolveInput(msgs)
+	sys, _ := textOf(req.System)
+	hasSys := strings.TrimSpace(sys) != ""
+	if len(raw) > 0 && hasSys {
+		raw = append([]domain.PromptMessage{{Role: "system", Content: sys}}, raw...)
 	}
 	sink := newAnthropicSink(&ginSink{c: c}, req.Model)
 	logDebug := h.logDebugOn(req.Debug)
 	ch, cb := clientRequest(c, logDebug)
-	err = h.svc.Execute(c.Request.Context(), gateway.Input{
+	in := gateway.Input{
 		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, LogDebug: logDebug, ClientHeaders: ch, ClientBody: cb,
-	}, sink)
+		Extra: anthropicExtra(passthroughFields(c)),
+	}
+	if len(raw) > 0 {
+		in.RawMessages = rawMessages(msgs)
+		if hasSys {
+			in.RawMessages = append([]map[string]any{{"role": "system", "content": sys}}, in.RawMessages...)
+		}
+	} else {
+		in.TailMessages = tailMessages(msgs)
+	}
+	err = h.svc.Execute(c.Request.Context(), in, sink)
 	if err != nil {
 		if !sink.inner.started {
 			anthropicError(c, err)
@@ -139,6 +150,8 @@ func anthropicStopReason(reason string) string {
 		return "max_tokens"
 	case "content_filter":
 		return "refusal"
+	case "tool_calls", "function_call":
+		return "tool_use"
 	}
 	return "end_turn"
 }
@@ -156,17 +169,29 @@ type anthropicSink struct {
 	model string // 请求的 model，上游未返回 model 时兜底
 
 	streaming bool
-	begun     bool // 已发出 message_start / content_block_start 前导事件
+	begun     bool // 已发出 message_start 前导事件
 	done      bool // 已发出终结事件
 	msgID     string
 	traceID   string
-	text      strings.Builder
 	finishRsn string
 	usage     *chatUsage
+
+	nBlocks int                    // 已开启的内容块数量
+	open    int                    // 当前未关闭的内容块 index，-1 表示没有
+	textIdx int                    // 当前文本块 index，-1 表示没有
+	tools   map[int]*anthropicTool // chat tool_calls 的 index → tool_use 块
+}
+
+// anthropicTool 流式中的一个 tool_use 内容块。
+type anthropicTool struct {
+	block int
+	id    string
+	name  string
+	args  strings.Builder
 }
 
 func newAnthropicSink(inner *ginSink, model string) *anthropicSink {
-	return &anthropicSink{inner: inner, model: model}
+	return &anthropicSink{inner: inner, model: model, open: -1, textIdx: -1}
 }
 
 func (s *anthropicSink) SetHeader(k, v string) { s.inner.SetHeader(k, v) }
@@ -183,8 +208,10 @@ func (s *anthropicSink) WriteJSON(status int, body []byte) error {
 		return s.inner.WriteJSON(status, body)
 	}
 	var text, reason string
+	var calls []chatToolCall
 	if len(p.Choices) > 0 {
 		text = p.Choices[0].Message.Content
+		calls = p.Choices[0].Message.ToolCalls
 		if p.Choices[0].FinishReason != nil {
 			reason = *p.Choices[0].FinishReason
 		}
@@ -193,9 +220,16 @@ func (s *anthropicSink) WriteJSON(status int, body []byte) error {
 	if model == "" {
 		model = s.model
 	}
+	var content []any
+	if text != "" || len(calls) == 0 { // 无任何输出时保留一个空文本块
+		content = append(content, map[string]any{"type": "text", "text": text})
+	}
+	for _, tc := range calls {
+		content = append(content, map[string]any{"type": "tool_use", "id": tc.ID, "name": tc.Function.Name, "input": toolInput(tc.Function.Arguments)})
+	}
 	msg := map[string]any{
 		"id": newID("msg_"), "type": "message", "role": "assistant", "model": model,
-		"content":     []any{map[string]any{"type": "text", "text": text}},
+		"content":     content,
 		"stop_reason": anthropicStopReason(reason), "stop_sequence": nil,
 		"usage": anthropicUsage(p.Usage),
 	}
@@ -238,12 +272,78 @@ func (s *anthropicSink) begin(p *chatPayload) error {
 	if s.traceID != "" {
 		msg["trace_id"] = s.traceID
 	}
-	if err := s.emit("message_start", map[string]any{"message": msg}); err != nil {
-		return err
+	return s.emit("message_start", map[string]any{"message": msg})
+}
+
+// stopBlock 关闭当前未关闭的内容块。
+func (s *anthropicSink) stopBlock() error {
+	if s.open < 0 {
+		return nil
 	}
-	return s.emit("content_block_start", map[string]any{
-		"index": 0, "content_block": map[string]any{"type": "text", "text": ""},
+	idx := s.open
+	s.open = -1
+	return s.emit("content_block_stop", map[string]any{"index": idx})
+}
+
+// startBlock 关闭当前块并开启新的内容块，返回其 index。
+func (s *anthropicSink) startBlock(block map[string]any) (int, error) {
+	if err := s.stopBlock(); err != nil {
+		return 0, err
+	}
+	idx := s.nBlocks
+	s.nBlocks++
+	s.open = idx
+	return idx, s.emit("content_block_start", map[string]any{"index": idx, "content_block": block})
+}
+
+// textDelta 文本增量：必要时开启文本块。
+func (s *anthropicSink) textDelta(text string) error {
+	if s.textIdx < 0 || s.open != s.textIdx {
+		idx, err := s.startBlock(map[string]any{"type": "text", "text": ""})
+		if err != nil {
+			return err
+		}
+		s.textIdx = idx
+	}
+	return s.emit("content_block_delta", map[string]any{
+		"index": s.textIdx, "delta": map[string]any{"type": "text_delta", "text": text},
 	})
+}
+
+// toolDelta 处理 chat 的 tool_calls 增量：首次出现时开启 tool_use 块，参数片段转为 input_json_delta。
+func (s *anthropicSink) toolDelta(tc chatToolCall) error {
+	if s.tools == nil {
+		s.tools = map[int]*anthropicTool{}
+	}
+	t, ok := s.tools[tc.Index]
+	if !ok {
+		t = &anthropicTool{id: tc.ID, name: tc.Function.Name}
+		if t.id == "" {
+			t.id = newID("toolu_")
+		}
+		idx, err := s.startBlock(map[string]any{"type": "tool_use", "id": t.id, "name": t.name, "input": map[string]any{}})
+		if err != nil {
+			return err
+		}
+		t.block = idx
+		s.tools[tc.Index] = t
+	}
+	if tc.Function.Arguments == "" {
+		return nil
+	}
+	t.args.WriteString(tc.Function.Arguments)
+	return s.emit("content_block_delta", map[string]any{
+		"index": t.block, "delta": map[string]any{"type": "input_json_delta", "partial_json": tc.Function.Arguments},
+	})
+}
+
+// toolInput 把 chat 的 arguments（JSON 字符串）转为 tool_use 的 input 对象；无法解析时给空对象。
+func toolInput(args string) any {
+	var v any
+	if strings.TrimSpace(args) == "" || json.Unmarshal([]byte(args), &v) != nil {
+		return map[string]any{}
+	}
+	return v
 }
 
 func (s *anthropicSink) WriteEvent(ev []byte) error {
@@ -275,10 +375,12 @@ func (s *anthropicSink) WriteEvent(ev []byte) error {
 	if len(p.Choices) > 0 {
 		ch := p.Choices[0]
 		if ch.Delta.Content != "" {
-			s.text.WriteString(ch.Delta.Content)
-			if err := s.emit("content_block_delta", map[string]any{
-				"index": 0, "delta": map[string]any{"type": "text_delta", "text": ch.Delta.Content},
-			}); err != nil {
+			if err := s.textDelta(ch.Delta.Content); err != nil {
+				return err
+			}
+		}
+		for _, tc := range ch.Delta.ToolCalls {
+			if err := s.toolDelta(tc); err != nil {
 				return err
 			}
 		}
@@ -303,7 +405,12 @@ func (s *anthropicSink) complete() error {
 		}
 	}
 	s.done = true
-	if err := s.emit("content_block_stop", map[string]any{"index": 0}); err != nil {
+	if s.nBlocks == 0 { // 无任何输出时保留一个空文本块
+		if _, err := s.startBlock(map[string]any{"type": "text", "text": ""}); err != nil {
+			return err
+		}
+	}
+	if err := s.stopBlock(); err != nil {
 		return err
 	}
 	if err := s.emit("message_delta", map[string]any{

@@ -14,7 +14,7 @@ import (
 	"aione-llm-hub/server/internal/usecase/gateway"
 )
 
-// ResponsesRequest OpenAI Responses API 入口请求体；除 model/input/stream 外的字段均被忽略。
+// ResponsesRequest OpenAI Responses API 入口请求体；除这里列出的字段外，tools、tool_choice、temperature 等其余字段转换后透传给上游。
 type ResponsesRequest struct {
 	Model  string `json:"model"`
 	Input  any    `json:"input"` // 文本，或 message 条目数组（content 为文本 / input_text 片段数组 / JSON 对象）；可为空
@@ -26,11 +26,11 @@ type ResponsesRequest struct {
 }
 
 // inputMessages 把 Responses 的 input 归一为 ChatMessage 列表，复用 chat/completions 的变量提取。
-// 非 message 条目（如 function_call_output）与网关无关，直接跳过。
+// message 条目转为 chat 消息；function_call / function_call_output 转为 assistant.tool_calls 与 tool 消息；其余条目（如 reasoning）跳过。
 func inputMessages(input any) ([]ChatMessage, error) {
 	switch v := input.(type) {
 	case string:
-		return []ChatMessage{{Role: "user", Content: v}}, nil
+		return []ChatMessage{newChatMessage("user", v)}, nil
 	case []any:
 		msgs := make([]ChatMessage, 0, len(v))
 		for _, it := range v {
@@ -38,11 +38,16 @@ func inputMessages(input any) ([]ChatMessage, error) {
 			if !ok {
 				continue
 			}
-			if t, _ := m["type"].(string); t != "" && t != "message" {
-				continue
+			typ, _ := m["type"].(string)
+			switch typ {
+			case "", "message":
+				role, _ := m["role"].(string)
+				msgs = append(msgs, responsesMessage(role, m["content"]))
+			case "function_call":
+				msgs = appendToolCall(msgs, m)
+			case "function_call_output":
+				msgs = append(msgs, toolOutputMessage(m))
 			}
-			role, _ := m["role"].(string)
-			msgs = append(msgs, ChatMessage{Role: role, Content: m["content"]})
 		}
 		return msgs, nil
 	}
@@ -55,7 +60,7 @@ func inputMessages(input any) ([]ChatMessage, error) {
 // responses OpenAI Responses API 兼容入口
 //
 //	@Summary		OpenAI Responses 兼容入口
-//	@Description	与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，input 与 instructions 原样传给上游；temperature 等参数被忽略；响应为 Responses 格式（非流式为 response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格
+//	@Description	与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，input（含 function_call / function_call_output）与 instructions 转为 chat 消息后传给上游；tools、tool_choice、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；响应为 Responses 格式（非流式为 response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格
 //	@Tags			openai
 //	@Security		BearerAuth
 //	@Accept			json
@@ -97,9 +102,19 @@ func (h *gatewayHandler) responses(c *gin.Context) {
 	sink := newResponsesSink(&ginSink{c: c}, req.Model)
 	logDebug := h.logDebugOn(req.Debug)
 	ch, cb := clientRequest(c, logDebug)
-	err = h.svc.Execute(c.Request.Context(), gateway.Input{
+	in := gateway.Input{
 		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, LogDebug: logDebug, ClientHeaders: ch, ClientBody: cb,
-	}, sink)
+		Extra: responsesExtra(passthroughFields(c)),
+	}
+	if len(raw) > 0 {
+		in.RawMessages = rawMessages(msgs)
+		if ins := strings.TrimSpace(req.Instructions); ins != "" {
+			in.RawMessages = append([]map[string]any{{"role": "system", "content": req.Instructions}}, in.RawMessages...)
+		}
+	} else {
+		in.TailMessages = tailMessages(msgs)
+	}
+	err = h.svc.Execute(c.Request.Context(), in, sink)
 	if err != nil {
 		if !sink.inner.started {
 			openAIError(c, err)
@@ -121,6 +136,16 @@ type chatUsage struct {
 }
 
 // chatPayload 上游统一输出的 chat completion / chunk 的并集。
+type chatToolCall struct {
+	Index    int    `json:"index"`
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
 type chatPayload struct {
 	ID      string `json:"id"`
 	TraceID string `json:"trace_id"`
@@ -128,10 +153,12 @@ type chatPayload struct {
 	Created int64  `json:"created"`
 	Choices []struct {
 		Message struct {
-			Content string `json:"content"`
+			Content   string         `json:"content"`
+			ToolCalls []chatToolCall `json:"tool_calls"`
 		} `json:"message"`
 		Delta struct {
-			Content string `json:"content"`
+			Content   string         `json:"content"`
+			ToolCalls []chatToolCall `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
@@ -178,6 +205,10 @@ func messageItem(id, status, text string, withContent bool) map[string]any {
 	return map[string]any{"id": id, "type": "message", "status": status, "role": "assistant", "content": content}
 }
 
+func functionCallItem(id, callID, name, args, status string) map[string]any {
+	return map[string]any{"id": id, "type": "function_call", "status": status, "call_id": callID, "name": name, "arguments": args}
+}
+
 func responseObject(id, model string, created int64, status string, incomplete any, output []any, usage any) map[string]any {
 	return map[string]any{
 		"id": id, "object": "response", "created_at": created, "status": status, "model": model,
@@ -208,10 +239,27 @@ type responsesSink struct {
 	traceID   string
 	msgID     string
 	created   int64
+	msgOpen   bool                // 文本消息项已开启（首个文本增量时才开启）
+	msgOut    int                 // 文本消息项的 output_index
+	nOut      int                 // 已分配的 output_index 数量
+	outputs   []streamOut         // 按 output_index 排列的输出项
+	tools     map[int]*streamTool // chat tool_calls 的 index → 工具调用项
 	text      strings.Builder
 	finishRsn string
 	usage     *chatUsage
 }
+
+// streamTool 流式中的一个 function_call 输出项。
+type streamTool struct {
+	outIdx int
+	itemID string
+	callID string
+	name   string
+	args   strings.Builder
+}
+
+// streamOut 一个输出项：tool 为空表示文本消息项。
+type streamOut struct{ tool *streamTool }
 
 func newResponsesSink(inner *ginSink, model string) *responsesSink {
 	return &responsesSink{inner: inner, model: model}
@@ -231,8 +279,10 @@ func (s *responsesSink) WriteJSON(status int, body []byte) error {
 		return s.inner.WriteJSON(status, body)
 	}
 	var text, reason string
+	var calls []chatToolCall
 	if len(p.Choices) > 0 {
 		text = p.Choices[0].Message.Content
+		calls = p.Choices[0].Message.ToolCalls
 		if p.Choices[0].FinishReason != nil {
 			reason = *p.Choices[0].FinishReason
 		}
@@ -246,8 +296,14 @@ func (s *responsesSink) WriteJSON(status int, body []byte) error {
 		created = time.Now().Unix()
 	}
 	st, incomplete := finishStatus(reason)
-	item := messageItem(newID("msg_"), st, text, true)
-	resp := responseObject(newID("resp_"), model, created, st, incomplete, []any{item}, responsesUsage(p.Usage))
+	var output []any
+	if text != "" || len(calls) == 0 { // 无任何输出时保留一条空消息
+		output = append(output, messageItem(newID("msg_"), st, text, true))
+	}
+	for _, tc := range calls {
+		output = append(output, functionCallItem(newID("fc_"), tc.ID, tc.Function.Name, tc.Function.Arguments, "completed"))
+	}
+	resp := responseObject(newID("resp_"), model, created, st, incomplete, output, responsesUsage(p.Usage))
 	if p.TraceID != "" {
 		resp["trace_id"] = p.TraceID
 	}
@@ -308,16 +364,56 @@ func (s *responsesSink) begin(p *chatPayload) error {
 	if err := s.emit("response.created", map[string]any{"response": s.current("in_progress", nil, []any{}, nil)}); err != nil {
 		return err
 	}
-	if err := s.emit("response.in_progress", map[string]any{"response": s.current("in_progress", nil, []any{}, nil)}); err != nil {
-		return err
+	return s.emit("response.in_progress", map[string]any{"response": s.current("in_progress", nil, []any{}, nil)})
+}
+
+// openMessage 首个文本增量到达时开启文本消息项。
+func (s *responsesSink) openMessage() error {
+	if s.msgOpen {
+		return nil
 	}
+	s.msgOpen = true
+	s.msgOut = s.nOut
+	s.nOut++
+	s.outputs = append(s.outputs, streamOut{})
 	if err := s.emit("response.output_item.added", map[string]any{
-		"output_index": 0, "item": messageItem(s.msgID, "in_progress", "", false),
+		"output_index": s.msgOut, "item": messageItem(s.msgID, "in_progress", "", false),
 	}); err != nil {
 		return err
 	}
 	return s.emit("response.content_part.added", map[string]any{
-		"item_id": s.msgID, "output_index": 0, "content_index": 0, "part": outputText(""),
+		"item_id": s.msgID, "output_index": s.msgOut, "content_index": 0, "part": outputText(""),
+	})
+}
+
+// toolDelta 处理 chat 的 tool_calls 增量：首次出现时开启 function_call 项，参数片段转为 arguments.delta。
+func (s *responsesSink) toolDelta(tc chatToolCall) error {
+	if s.tools == nil {
+		s.tools = map[int]*streamTool{}
+	}
+	t, ok := s.tools[tc.Index]
+	if !ok {
+		t = &streamTool{outIdx: s.nOut, itemID: newID("fc_"), callID: tc.ID, name: tc.Function.Name}
+		if t.callID == "" {
+			t.callID = newID("call_")
+		}
+		s.nOut++
+		s.tools[tc.Index] = t
+		s.outputs = append(s.outputs, streamOut{tool: t})
+		if err := s.emit("response.output_item.added", map[string]any{
+			"output_index": t.outIdx, "item": functionCallItem(t.itemID, t.callID, t.name, "", "in_progress"),
+		}); err != nil {
+			return err
+		}
+	} else if t.name == "" && tc.Function.Name != "" {
+		t.name = tc.Function.Name
+	}
+	if tc.Function.Arguments == "" {
+		return nil
+	}
+	t.args.WriteString(tc.Function.Arguments)
+	return s.emit("response.function_call_arguments.delta", map[string]any{
+		"item_id": t.itemID, "output_index": t.outIdx, "delta": tc.Function.Arguments,
 	})
 }
 
@@ -350,10 +446,18 @@ func (s *responsesSink) WriteEvent(ev []byte) error {
 	if len(p.Choices) > 0 {
 		ch := p.Choices[0]
 		if ch.Delta.Content != "" {
+			if err := s.openMessage(); err != nil {
+				return err
+			}
 			s.text.WriteString(ch.Delta.Content)
 			if err := s.emit("response.output_text.delta", map[string]any{
-				"item_id": s.msgID, "output_index": 0, "content_index": 0, "delta": ch.Delta.Content, "logprobs": []any{},
+				"item_id": s.msgID, "output_index": s.msgOut, "content_index": 0, "delta": ch.Delta.Content, "logprobs": []any{},
 			}); err != nil {
+				return err
+			}
+		}
+		for _, tc := range ch.Delta.ToolCalls {
+			if err := s.toolDelta(tc); err != nil {
 				return err
 			}
 		}
@@ -378,27 +482,50 @@ func (s *responsesSink) complete() error {
 		}
 	}
 	s.done = true
-	text := s.text.String()
 	st, incomplete := finishStatus(s.finishRsn)
-	item := messageItem(s.msgID, st, text, true)
-	if err := s.emit("response.output_text.done", map[string]any{
-		"item_id": s.msgID, "output_index": 0, "content_index": 0, "text": text, "logprobs": []any{},
-	}); err != nil {
-		return err
+	if len(s.outputs) == 0 { // 无任何输出时保留一条空消息
+		if err := s.openMessage(); err != nil {
+			return err
+		}
 	}
-	if err := s.emit("response.content_part.done", map[string]any{
-		"item_id": s.msgID, "output_index": 0, "content_index": 0, "part": outputText(text),
-	}); err != nil {
-		return err
-	}
-	if err := s.emit("response.output_item.done", map[string]any{"output_index": 0, "item": item}); err != nil {
-		return err
+	items := make([]any, 0, len(s.outputs))
+	for _, o := range s.outputs {
+		var item map[string]any
+		if t := o.tool; t != nil {
+			args := t.args.String()
+			if err := s.emit("response.function_call_arguments.done", map[string]any{
+				"item_id": t.itemID, "output_index": t.outIdx, "name": t.name, "arguments": args,
+			}); err != nil {
+				return err
+			}
+			item = functionCallItem(t.itemID, t.callID, t.name, args, "completed")
+			if err := s.emit("response.output_item.done", map[string]any{"output_index": t.outIdx, "item": item}); err != nil {
+				return err
+			}
+		} else {
+			text := s.text.String()
+			if err := s.emit("response.output_text.done", map[string]any{
+				"item_id": s.msgID, "output_index": s.msgOut, "content_index": 0, "text": text, "logprobs": []any{},
+			}); err != nil {
+				return err
+			}
+			if err := s.emit("response.content_part.done", map[string]any{
+				"item_id": s.msgID, "output_index": s.msgOut, "content_index": 0, "part": outputText(text),
+			}); err != nil {
+				return err
+			}
+			item = messageItem(s.msgID, st, text, true)
+			if err := s.emit("response.output_item.done", map[string]any{"output_index": s.msgOut, "item": item}); err != nil {
+				return err
+			}
+		}
+		items = append(items, item)
 	}
 	name := "response.completed"
 	if st == "incomplete" {
 		name = "response.incomplete"
 	}
-	return s.emit(name, map[string]any{"response": s.current(st, incomplete, []any{item}, responsesUsage(s.usage))})
+	return s.emit(name, map[string]any{"response": s.current(st, incomplete, items, responsesUsage(s.usage))})
 }
 
 // fail 上游流中途异常：发出 error 事件并终结。

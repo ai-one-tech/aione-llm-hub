@@ -30,7 +30,15 @@ type Input struct {
 	SceneCode string
 	Variables map[string]any
 	// Messages 非空时原样作为上游消息，不渲染 Scene 模板（调用方传入的非 JSON 文本消息）。
-	Messages      []domain.PromptMessage
+	Messages []domain.PromptMessage
+	// RawMessages 非空（与 Messages 同时设置）时，作为上游 messages 原样发出，保留 tool_calls、tool_call_id、
+	// 多模态 content 等所有字段；Messages 仅用于日志与 token 估算。
+	RawMessages []map[string]any
+	// TailMessages 渲染 Scene 模板时，追加在模板消息之后的原始消息（工具调用的 assistant/tool 续接消息）。
+	TailMessages []map[string]any
+	// Extra 调用方请求体中除 model/messages/stream 外的其余字段（tools、tool_choice 等），透传给上游；
+	// 与 Scene 调用参数同名时以 Scene 参数为准（模型配置由平台统一管理）。
+	Extra         map[string]any
 	Stream        bool
 	BizID         string
 	EntryType     string
@@ -129,25 +137,55 @@ func EstimateTokens(s string) int {
 	return (ascii+3)/4 + other
 }
 
-func buildBody(rt *domain.SceneRuntime, tgt *domain.ResolvedModel, msgs []domain.PromptMessage, stream bool) map[string]any {
-	return BuildUpstreamBody(rt.Version.Params, tgt.Model.ModelID, msgs, stream)
+// upstreamMessages 发往上游的 messages：优先用调用方原始消息（保留全部字段）；
+// 渲染模板时在模板消息后追加原始的工具调用续接消息。
+func upstreamMessages(in Input, rendered []domain.PromptMessage) any {
+	if len(in.RawMessages) > 0 {
+		return in.RawMessages
+	}
+	if len(in.TailMessages) > 0 {
+		out := make([]any, 0, len(rendered)+len(in.TailMessages))
+		for _, m := range rendered {
+			out = append(out, m)
+		}
+		for _, m := range in.TailMessages {
+			out = append(out, m)
+		}
+		return out
+	}
+	return rendered
 }
 
 // BuildUpstreamBody 合并 Scene 调用参数、上游模型名与消息，构造发往上游的请求体（评测回放共用）。
 func BuildUpstreamBody(params map[string]any, upstreamModel string, msgs []domain.PromptMessage, stream bool) map[string]any {
+	return BuildUpstreamRequest(params, upstreamModel, msgs, nil, stream)
+}
+
+// BuildUpstreamRequest 构造上游请求体：先放入调用方透传字段 extra，再用 Scene 调用参数覆盖
+// （模型配置以平台为准），最后由网关写入 model / messages / stream。
+func BuildUpstreamRequest(params map[string]any, upstreamModel string, messages any, extra map[string]any, stream bool) map[string]any {
 	b := map[string]any{}
-	for k, v := range params {
-		switch k {
-		case "model", "messages", "stream", "stream_options":
-			continue // 由网关控制
+	for _, src := range []map[string]any{extra, params} {
+		for k, v := range src {
+			switch k {
+			case "model", "messages", "stream", "stream_options":
+				continue // 由网关控制
+			}
+			b[k] = v
 		}
-		b[k] = v
 	}
 	b["model"] = upstreamModel
-	b["messages"] = msgs
+	b["messages"] = messages
 	if stream {
+		so := map[string]any{}
+		if m, ok := extra["stream_options"].(map[string]any); ok { // 保留调用方的其他 stream_options 字段
+			for k, v := range m {
+				so[k] = v
+			}
+		}
+		so["include_usage"] = true
 		b["stream"] = true
-		b["stream_options"] = map[string]any{"include_usage": true}
+		b["stream_options"] = so
 	}
 	return b
 }
@@ -207,6 +245,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 	if rt.Fallback != nil {
 		targets = append(targets, rt.Fallback)
 	}
+	upMsgs := upstreamMessages(in, rendered)
 	timeout := time.Duration(rt.Version.TimeoutMS) * time.Millisecond
 	attempts := 1 + int(rt.Version.RetryTimes)
 
@@ -219,7 +258,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 		}
 		req := &port.UpstreamRequest{
 			BaseURL: tgt.Provider.BaseURL, Credential: tgt.Provider.Credential,
-			Body: buildBody(rt, tgt, rendered, in.Stream), IdleTimeout: timeout,
+			Body: BuildUpstreamRequest(rt.Version.Params, tgt.Model.ModelID, upMsgs, in.Extra, in.Stream), IdleTimeout: timeout,
 		}
 		for a := 0; a < attempts; a++ {
 			if ctx.Err() != nil {

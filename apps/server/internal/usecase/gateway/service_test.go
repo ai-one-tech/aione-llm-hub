@@ -134,7 +134,12 @@ func TestExecuteSuccessNonStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev := rec.evs[0]
-	if string(sink.json) != `{"ok":true}` || sink.headers["X-Trace-Id"] == "" || ev.Status != domain.CallSuccess {
+	// 响应体保留上游原始字段，网关只额外追加 trace_id（与响应头、调用日志一致）
+	var body map[string]any
+	if err := json.Unmarshal(sink.json, &body); err != nil {
+		t.Fatalf("响应体不是合法 JSON: %s", sink.json)
+	}
+	if body["ok"] != true || body["trace_id"] != ev.TraceID || sink.headers["X-Trace-Id"] != ev.TraceID || ev.Status != domain.CallSuccess {
 		t.Fatalf("json=%s ev=%+v", sink.json, ev)
 	}
 	if ev.RenderedMessages[0].Content != "hi x" || !ev.UsageEstimated || ev.CompletionTokens == 0 {
