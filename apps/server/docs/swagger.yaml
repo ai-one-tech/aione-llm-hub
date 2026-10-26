@@ -271,6 +271,8 @@ definitions:
         type: string
       sceneId:
         type: integer
+      sceneName:
+        type: string
       sceneVersionId:
         type: integer
       source:
@@ -1907,7 +1909,7 @@ paths:
       - admin-auth
   /api/admin/call-logs:
     get:
-      description: 默认最近 24 小时，最大跨度 30 天
+      description: 不传时间范围则查询全部，显式指定开始时间时最大跨度 30 天
       parameters:
       - description: 当前工作空间
         in: header

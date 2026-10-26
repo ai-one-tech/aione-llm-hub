@@ -20,16 +20,19 @@ import { LogDetailSheet } from './log-detail'
 const ALL = '__all__'
 const PAGE_SIZE_OPTIONS = [50, 100, 200, 300, 500]
 
-type Filters = { sceneCode: string; status: string; source: string; apiKeyId: string; traceId: string; bizId: string; from: string; to: string }
-const EMPTY: Filters = { sceneCode: '', status: ALL, source: ALL, apiKeyId: '', traceId: '', bizId: '', from: '', to: '' }
+type Filters = {
+  sceneCode: string; versionId: string; modelId: string; status: string; source: string
+  apiKeyId: string; traceId: string; bizId: string; from: string; to: string
+}
+const EMPTY: Filters = { sceneCode: '', versionId: '', modelId: '', status: ALL, source: ALL, apiKeyId: '', traceId: '', bizId: '', from: '', to: '' }
 
 // datetime-local（本地时区）→ RFC3339
 const iso = (s: string) => (s ? new Date(s).toISOString() : undefined)
 
-export function CallLogs({ traceId }: { traceId?: string }) {
+export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> }) {
   const ws = useWorkspaceId()
-  // 从其他页面（如调试台）带 traceId 进入时直接按其查询；路由以 key 保证 traceId 变化时重新初始化
-  const initial: Filters = { ...EMPTY, traceId: traceId ?? '' }
+  // 从其他页面（调试台、用量统计）带筛选条件进入时直接按其查询；路由以 key 保证参数变化时重新初始化
+  const initial: Filters = { ...EMPTY, ...Object.fromEntries(Object.entries(init).filter(([, v]) => v)) }
   const [draft, setDraft] = useState<Filters>(initial)
   const [applied, setApplied] = useState<Filters>(initial)
   const [page, setPage] = useState(1)
@@ -39,6 +42,8 @@ export function CallLogs({ traceId }: { traceId?: string }) {
 
   const query: CallLogQuery = {
     sceneCode: applied.sceneCode || undefined,
+    versionId: applied.versionId ? Number(applied.versionId) : undefined,
+    modelId: applied.modelId ? Number(applied.modelId) : undefined,
     status: applied.status === ALL ? undefined : applied.status,
     source: applied.source === ALL ? undefined : applied.source,
     apiKeyId: applied.apiKeyId ? Number(applied.apiKeyId) : undefined,
@@ -68,7 +73,7 @@ export function CallLogs({ traceId }: { traceId?: string }) {
   const reset = () => { setDraft(EMPTY); setApplied(EMPTY); setPage(1) }
 
   return (
-    <PageShell title='请求日志' description='默认展示最近 24 小时，时间跨度最大 30 天；日志按保留期自动清理。'>
+    <PageShell title='请求日志' description='时间跨度最大 30 天；日志按保留期自动清理。'>
       <WorkspaceGate>
         <div className='mb-4 grid gap-3 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-4'>
           <Field label='开始时间'><Input type='datetime-local' value={draft.from} onChange={(e) => set({ from: e.target.value })} /></Field>
@@ -80,6 +85,18 @@ export function CallLogs({ traceId }: { traceId?: string }) {
               allLabel='全部'
               placeholder='搜索场景名称或编码'
               options={(scenes.data ?? []).map((x) => ({ value: x.sceneCode, label: x.name, hint: x.sceneCode }))}
+            />
+          </Field>
+          <Field label='版本 ID'>
+            <Input type='number' min={1} placeholder='Scene 版本 ID' value={draft.versionId} onChange={(e) => set({ versionId: e.target.value })} />
+          </Field>
+          <Field label='模型'>
+            <SearchSelect
+              value={draft.modelId}
+              onChange={(v) => set({ modelId: v })}
+              allLabel='全部'
+              placeholder='搜索模型名称'
+              options={(models.data ?? []).map((m) => ({ value: String(m.id), label: m.name }))}
             />
           </Field>
           <Field label='状态'>

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { copyText } from '@/lib/clipboard'
 import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 // 消息角色 tag 配色
 export const ROLE_STYLE: Record<string, string> = {
@@ -73,6 +74,29 @@ export function Panel({ label, text, empty = '-' }: { label: string; text?: stri
         ? <PrettyPre className='max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs break-words whitespace-pre-wrap' text={text} />
         : <div className='rounded-md bg-muted/50 p-3 text-xs text-muted-foreground'>{empty}</div>}
     </div>
+  )
+}
+
+export interface PanelTab { key: string; label: string; text?: string; empty?: string }
+
+// 把多个内容块合并为 tab；每个 tab 内部复用 Panel（无标题，仅保留复制按钮）
+export function PanelTabs({ tabs, defaultKey }: { tabs: PanelTab[]; defaultKey?: string }) {
+  return (
+    <Tabs defaultValue={defaultKey ?? tabs[0]?.key}>
+      <TabsList className='h-auto w-full flex-wrap justify-start'>
+        {tabs.map((t) => (
+          <TabsTrigger key={t.key} value={t.key} className='flex-none px-3'>
+            {t.label}
+            {!t.text && <span className='size-1.5 rounded-full bg-muted-foreground/30' title='无内容' />}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {tabs.map((t) => (
+        <TabsContent key={t.key} value={t.key}>
+          <Panel label={t.label} text={t.text} empty={t.empty} />
+        </TabsContent>
+      ))}
+    </Tabs>
   )
 }
 

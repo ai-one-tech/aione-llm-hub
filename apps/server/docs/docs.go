@@ -311,7 +311,7 @@ const docTemplate = `{
         },
         "/api/admin/call-logs": {
             "get": {
-                "description": "默认最近 24 小时，最大跨度 30 天",
+                "description": "不传时间范围则查询全部，显式指定开始时间时最大跨度 30 天",
                 "produces": [
                     "application/json"
                 ],
@@ -4141,6 +4141,9 @@ const docTemplate = `{
                 },
                 "sceneId": {
                     "type": "integer"
+                },
+                "sceneName": {
+                    "type": "string"
                 },
                 "sceneVersionId": {
                     "type": "integer"

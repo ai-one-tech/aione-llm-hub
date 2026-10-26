@@ -187,6 +187,9 @@ func (r *callLogRepository) Get(ctx context.Context, workspaceID, id int64) (*do
 		if kb, kerr := q.GetApiKeyBrief(ctx, sqlc.GetApiKeyBriefParams{WorkspaceID: workspaceID, ID: row.ApiKeyID}); kerr == nil {
 			out.ApiKeyName, out.ApiKeyValue = kb.Name, kb.Key
 		}
+		if ls, lerr := q.SceneLabels(ctx, sqlc.SceneLabelsParams{WorkspaceID: workspaceID, Column2: []int64{row.SceneID}}); lerr == nil && len(ls) > 0 {
+			out.SceneName = ls[0].Name
+		}
 		var in struct {
 			Variables        map[string]any         `json:"variables"`
 			RenderedMessages []domain.PromptMessage `json:"renderedMessages"`

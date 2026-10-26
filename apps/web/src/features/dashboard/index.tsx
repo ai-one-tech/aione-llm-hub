@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { format, subDays } from 'date-fns'
 import {
   Bar,
@@ -12,6 +12,7 @@ import {
   YAxis,
 } from 'recharts'
 import { usageApi } from '@/api/client'
+import type { UsageRank } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtNum } from '@/lib/format'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,9 +25,15 @@ import { WorkspaceGate } from '@/components/workspace-gate'
 const RANGES = { '7': '最近 7 天', '14': '最近 14 天', '30': '最近 30 天' } as const
 const DIMS = { scene: '场景', version: '版本', model: '模型', apiKey: '虚拟密钥' } as const
 
-function Stat({ title, value, sub }: { title: string; value: string; sub?: string }) {
+type LogSearch = { sceneCode?: string; versionId?: string; modelId?: string; apiKeyId?: string; status?: string; from?: string; to?: string }
+
+function Stat({ title, value, sub, onClick }: { title: string; value: string; sub?: string; onClick?: () => void }) {
   return (
-    <Card>
+    <Card
+      className={onClick ? 'cursor-pointer transition-colors hover:bg-muted/50' : undefined}
+      onClick={onClick}
+      title={onClick ? '点击查看对应请求日志' : undefined}
+    >
       <CardHeader className='pb-2'><CardTitle className='text-sm font-medium text-muted-foreground'>{title}</CardTitle></CardHeader>
       <CardContent>
         <div className='text-2xl font-bold tabular-nums'>{value}</div>
@@ -38,8 +45,13 @@ function Stat({ title, value, sub }: { title: string; value: string; sub?: strin
 
 export function Dashboard() {
   const ws = useWorkspaceId()
-  const [days, setDays] = useState<keyof typeof RANGES>('7')
-  const [dim, setDim] = useState<keyof typeof DIMS>('scene')
+  const navigate = useNavigate()
+  const search = useSearch({ from: '/_authenticated/dashboard/' })
+  const days: keyof typeof RANGES = search.days ?? '7'
+  const dim: keyof typeof DIMS = search.dim ?? 'scene'
+  // replace：切换 tab 不产生历史记录，返回键直接回到上一个页面
+  const setDays = (v: keyof typeof RANGES) => navigate({ to: '.', search: (p) => ({ ...p, days: v }), replace: true })
+  const setDim = (v: keyof typeof DIMS) => navigate({ to: '.', search: (p) => ({ ...p, dim: v }), replace: true })
 
   const to = format(new Date(), 'yyyy-MM-dd')
   const from = format(subDays(new Date(), Number(days) - 1), 'yyyy-MM-dd')
@@ -51,6 +63,23 @@ export function Dashboard() {
     (trend.data ?? []).reduce((a, p) => a + p[k], 0)
   const calls = sum('callCount')
   const failRate = calls ? ((sum('failCount') / calls) * 100).toFixed(1) : '0.0'
+
+  // 跳转请求日志：带上当前统计时间范围，缺失的筛选条件由日志页补充展示
+  const goLogs = (extra: LogSearch = {}, range: { from: string; to: string } = { from, to }) =>
+    navigate({ to: '/call-logs', search: { from: `${range.from}T00:00`, to: `${range.to}T23:59`, ...extra } })
+  const rankFilter = (r: UsageRank): LogSearch => {
+    switch (dim) {
+      case 'scene': return { sceneCode: r.label } // 场景排行的 label 即 sceneCode
+      case 'version': return { versionId: String(r.id) }
+      case 'model': return { modelId: String(r.id) }
+      default: return { apiKeyId: String(r.id) }
+    }
+  }
+  // 点击某天的柱子：查看当天的请求日志
+  const onBar = (d: { payload?: { date?: string }; date?: string }) => {
+    const date = d.payload?.date ?? d.date
+    if (date) goLogs({}, { from: date, to: date })
+  }
   const chart = (trend.data ?? []).map((p) => ({ ...p, label: p.date.slice(5) }))
 
   return (
@@ -66,10 +95,10 @@ export function Dashboard() {
     >
       <WorkspaceGate>
         <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-          <Stat title='调用次数' value={fmtNum(calls)} />
-          <Stat title='失败率' value={`${failRate}%`} sub={`失败 ${fmtNum(sum('failCount'))} 次`} />
-          <Stat title='总 token' value={fmtNum(sum('totalTokens'))} />
-          <Stat title='输入 / 输出 token' value={`${fmtNum(sum('promptTokens'))} / ${fmtNum(sum('completionTokens'))}`} />
+          <Stat title='调用次数' value={fmtNum(calls)} onClick={() => goLogs()} />
+          <Stat title='失败率' value={`${failRate}%`} sub={`失败 ${fmtNum(sum('failCount'))} 次`} onClick={() => goLogs({ status: 'failed' })} />
+          <Stat title='总 token' value={fmtNum(sum('totalTokens'))} onClick={() => goLogs()} />
+          <Stat title='输入 / 输出 token' value={`${fmtNum(sum('promptTokens'))} / ${fmtNum(sum('completionTokens'))}`} onClick={() => goLogs()} />
         </div>
 
         <Card className='mt-4'>
@@ -79,14 +108,14 @@ export function Dashboard() {
               <p className='py-16 text-center text-muted-foreground'>所选时间范围内暂无调用数据</p>
             ) : (
               <ResponsiveContainer width='100%' height={280}>
-                <BarChart data={chart}>
+                <BarChart data={chart} style={{ cursor: 'pointer' }}>
                   <CartesianGrid strokeDasharray='3 3' vertical={false} />
                   <XAxis dataKey='label' tickLine={false} axisLine={false} />
                   <YAxis tickLine={false} axisLine={false} width={56} />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey='promptTokens' name='输入 token' stackId='t' fill='var(--chart-1)' />
-                  <Bar dataKey='completionTokens' name='输出 token' stackId='t' fill='var(--chart-2)' radius={[4, 4, 0, 0]} />
+                  <Bar dataKey='promptTokens' name='输入 token' stackId='t' fill='var(--chart-1)' onClick={onBar} />
+                  <Bar dataKey='completionTokens' name='输出 token' stackId='t' fill='var(--chart-2)' radius={[4, 4, 0, 0]} onClick={onBar} />
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -116,14 +145,23 @@ export function Dashboard() {
               <TableBody>
                 {rank.data?.length === 0 && <TableRow><TableCell colSpan={7} className='h-20 text-center text-muted-foreground'>暂无数据</TableCell></TableRow>}
                 {rank.data?.map((r, i) => (
-                  <TableRow key={r.id}>
+                  <TableRow key={r.id} className='cursor-pointer' title='点击查看对应请求日志' onClick={() => goLogs(rankFilter(r))}>
                     <TableCell>{i + 1}</TableCell>
                     <TableCell>
                       <div className='font-medium'>{r.label}</div>
                       {r.desc && <div className='text-xs text-muted-foreground'>{dim === 'model' ? `供应商：${r.desc}` : r.desc}</div>}
                     </TableCell>
                     <TableCell className='text-end tabular-nums'>{fmtNum(r.callCount)}</TableCell>
-                    <TableCell className='text-end tabular-nums'>{fmtNum(r.failCount)}</TableCell>
+                    <TableCell className='text-end tabular-nums'>
+                      {r.failCount > 0 ? (
+                        <button
+                          type='button'
+                          className='text-destructive underline-offset-2 hover:underline'
+                          title='仅查看失败的请求日志'
+                          onClick={(e) => { e.stopPropagation(); goLogs({ ...rankFilter(r), status: 'failed' }) }}
+                        >{fmtNum(r.failCount)}</button>
+                      ) : fmtNum(r.failCount)}
+                    </TableCell>
                     <TableCell className='text-end tabular-nums'>{fmtNum(r.promptTokens)}</TableCell>
                     <TableCell className='text-end tabular-nums'>{fmtNum(r.completionTokens)}</TableCell>
                     <TableCell className='text-end font-medium tabular-nums'>{fmtNum(r.totalTokens)}</TableCell>

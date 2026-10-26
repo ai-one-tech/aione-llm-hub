@@ -26,7 +26,7 @@ export function ProviderDialog({
 }: {
   target: Provider | 'new' | null
   onClose: () => void
-  onSaved: (p: Provider) => void
+  onSaved: (p: Provider, connectionChanged: boolean) => void
 }) {
   const editing = target && target !== 'new' ? target : null
   const { register, handleSubmit, setValue, control, formState: { errors } } = useForm<Values>({
@@ -44,9 +44,11 @@ export function ProviderDialog({
       editing
         ? providerApi.update(editing.id, { name: v.name, baseUrl: v.baseUrl, credential: v.credential })
         : providerApi.create(v),
-    onSuccess: (p) => {
+    onSuccess: (p, v) => {
       toast.success('已保存')
-      onSaved(p)
+      // 编辑时接入地址、凭证都没变,则无需刷新模型
+      const connectionChanged = !editing || v.baseUrl !== editing.baseUrl || !!v.credential?.trim()
+      onSaved(p, connectionChanged)
       onClose()
     },
   })

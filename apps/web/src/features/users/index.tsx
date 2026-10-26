@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { authApi, userApi } from '@/api/client'
 import { useWorkspaces } from '@/hooks/use-workspace'
@@ -18,6 +18,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import {
   Table,
@@ -205,18 +212,28 @@ export function Users() {
                   <TableCell>{fmtTime(u.createdAt)}</TableCell>
                   <TableCell className='space-x-1 text-end'>
                     <Button variant='ghost' size='sm' onClick={() => setTarget(u)}>编辑</Button>
-                    <Button variant='ghost' size='sm' onClick={() => setPwdTarget(u)}>重置密码</Button>
                     {!u.isSuper && (
                       <Button variant='ghost' size='sm' onClick={() => setAssigning(u)}>分配空间</Button>
                     )}
-                    {!isMe && !u.isSuper && (
-                      <>
-                        <Button variant='ghost' size='sm' onClick={() => toggle.mutate(u)}>
-                          {u.status === 'active' ? '停用' : '启用'}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant='ghost' size='icon' className='size-8' aria-label='更多操作'>
+                          <MoreHorizontal />
                         </Button>
-                        <Button variant='ghost' size='sm' className='text-destructive' onClick={() => setRemoving(u)}>删除</Button>
-                      </>
-                    )}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align='end'>
+                        <DropdownMenuItem onSelect={() => setPwdTarget(u)}>重置密码</DropdownMenuItem>
+                        {!isMe && !u.isSuper && (
+                          <>
+                            <DropdownMenuItem onSelect={() => toggle.mutate(u)}>
+                              {u.status === 'active' ? '停用' : '启用'}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant='destructive' onSelect={() => setRemoving(u)}>删除</DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                 </TableRow>
               )

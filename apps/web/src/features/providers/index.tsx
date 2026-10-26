@@ -67,9 +67,9 @@ export function Providers() {
   )
   const filtering = kw !== '' || statusFilter !== 'all'
 
-  const refresh = () => {
+  const refresh = (withModels = true) => {
     qc.invalidateQueries({ queryKey: providersKey })
-    qc.invalidateQueries({ queryKey: modelsKey })
+    if (withModels) qc.invalidateQueries({ queryKey: modelsKey })
   }
   const toggleProvider = useMutation({
     mutationFn: (p: Provider) => providerApi.setStatus(p.id, p.status === 'active' ? 'disabled' : 'active'),
@@ -316,8 +316,8 @@ export function Providers() {
         </Card>
       </div>
 
-      <ProviderDialog target={providerTarget} onClose={() => setProviderTarget(null)} onSaved={(p) => { setSelectedId(p.id); refresh() }} />
-      <ModelDialog target={modelTarget} providerId={selected?.id} onClose={() => setModelTarget(null)} onSaved={refresh} />
+      <ProviderDialog target={providerTarget} onClose={() => setProviderTarget(null)} onSaved={(p, changed) => { setSelectedId(p.id); refresh(changed) }} />
+      <ModelDialog target={modelTarget} providerId={selected?.id} onClose={() => setModelTarget(null)} onSaved={() => refresh()} />
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}
