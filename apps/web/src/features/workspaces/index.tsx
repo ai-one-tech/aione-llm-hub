@@ -29,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AssignDialog } from '@/components/assign-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
@@ -120,7 +121,20 @@ export function Workspaces() {
     <PageShell
       title='工作空间'
       description='工作空间是数据隔离的最小单元，场景、虚拟密钥、日志与用量都归属于某个工作空间。'
-      actions={isSuper ? <Button onClick={() => setTarget('new')}><Plus />新建工作空间</Button> : undefined}
+      actions={
+        isSuper ? (
+          <Button onClick={() => setTarget('new')}><Plus />新建工作空间</Button>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span tabIndex={0}>
+                <Button disabled className='pointer-events-none'><Plus />新建工作空间</Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>仅超级管理员可新建工作空间</TooltipContent>
+          </Tooltip>
+        )
+      }
     >
       <div className='rounded-md border'>
         <Table>

@@ -15,7 +15,7 @@ export default defineConfig({
       bundler: 'vite',
       // 显式指定浮层组件注入入口：自动识别会把"第一个被转换的文件"当入口，
       // 路由懒加载下可能落到某个页面组件上，导致快捷键监听根本没加载
-      injectTo: [path.resolve(__dirname, './src/main.tsx')],
+      injectTo: [path.resolve(import.meta.dirname, './src/main.tsx')],
       behavior: {
         copy: true,
         locate: false,
@@ -31,7 +31,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   // 开发环境代理配置，解决CORS问题

@@ -31,6 +31,7 @@ type CallLogItem struct {
 type CallLogDetail struct {
 	CallLogItem
 	APIPath          string
+	SceneName        string // 场景中文名
 	InputVars        map[string]any
 	RenderedMessages []PromptMessage
 	Response         string

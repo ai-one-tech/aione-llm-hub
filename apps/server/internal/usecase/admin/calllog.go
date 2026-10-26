@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	defaultLogWindow = 24 * time.Hour
 	maxLogSpan       = 30 * 24 * time.Hour
 	maxPageSize      = 500
 )
@@ -26,7 +25,7 @@ func NewCallLogUsecase(repo port.CallLogRepository) *CallLogUsecase {
 	return &CallLogUsecase{repo: repo, now: time.Now}
 }
 
-// Search 默认最近 24h，最大跨度 30 天，避免全分区扫描。
+// Search 未传时间范围则查全部；显式指定开始时间时最大跨度 30 天。
 func (u *CallLogUsecase) Search(ctx context.Context, f port.CallLogFilter) ([]domain.CallLogItem, int64, error) {
 	ws, ok := reqctx.WorkspaceID(ctx)
 	if !ok {
@@ -37,14 +36,16 @@ func (u *CallLogUsecase) Search(ctx context.Context, f port.CallLogFilter) ([]do
 	if f.To.IsZero() {
 		f.To = now.Add(time.Minute)
 	}
+	// 未传开始时间：不限下界（日志按保留期自动清理）；仅在显式给出开始时间时校验跨度
 	if f.From.IsZero() {
-		f.From = f.To.Add(-defaultLogWindow)
-	}
-	if !f.To.After(f.From) {
-		return nil, 0, apperr.BadRequest("结束时间必须晚于开始时间")
-	}
-	if f.To.Sub(f.From) > maxLogSpan {
-		return nil, 0, apperr.BadRequest("时间跨度最大 30 天")
+		f.From = time.Unix(0, 0)
+	} else {
+		if !f.To.After(f.From) {
+			return nil, 0, apperr.BadRequest("结束时间必须晚于开始时间")
+		}
+		if f.To.Sub(f.From) > maxLogSpan {
+			return nil, 0, apperr.BadRequest("时间跨度最大 30 天")
+		}
 	}
 	switch f.Status {
 	case "", domain.CallSuccess, domain.CallFailed, domain.CallInterrupted:

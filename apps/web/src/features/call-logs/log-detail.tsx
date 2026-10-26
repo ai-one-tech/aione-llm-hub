@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/status-badge'
-import { CopyButton, MessageCard, Panel } from './shared'
+import { CopyButton, MessageCard, Panel, PanelTabs } from './shared'
 import { AddLogToDataset } from '@/features/eval-datasets/add-from-log'
 import { SceneConfigSheet } from './scene-config'
 
@@ -85,10 +85,10 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                 {[
                   ['开始时间', fmtTime(data.createdAt)],
                   ['结束时间', fmtTime(new Date(new Date(data.createdAt).getTime() + data.latencyMs).toISOString())],
-                  ['场景', <button type='button' className='group flex items-center gap-1 text-start hover:text-primary' onClick={() => setSceneOpen(true)}><span className='font-mono'>{data.sceneCode}@v{data.versionNo}</span><ChevronRight className='size-4 text-muted-foreground group-hover:text-primary' /></button>],
+                  ['耗时', <span className='tabular-nums'>{data.latencyMs} ms</span>],
                   ['API 路径', <span className='font-mono text-xs'>{data.apiPath || '-'}</span>],
                   ['入口', <>{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream && <Badge variant='outline' className='ms-1.5'>流式</Badge>}{data.source === 'playground' && <Badge variant='secondary' className='ms-1.5'>测试</Badge>}</>],
-                  ['耗时', <span className='tabular-nums'>{data.latencyMs} ms</span>],
+                  ['场景', <button type='button' className='group flex items-center gap-1 text-start hover:text-primary' onClick={() => setSceneOpen(true)}><span className='flex flex-col'>{data.sceneName && <span className='font-sans'>{data.sceneName}</span>}<span className='font-mono text-xs font-normal text-muted-foreground'>{data.sceneCode}@v{data.versionNo}</span></span><ChevronRight className='size-4 text-muted-foreground group-hover:text-primary' /></button>],
                   ['token（入 / 出）', <span className='tabular-nums'>{data.promptTokens} / {data.completionTokens}{data.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈ 估算</span>}</span>],
                   ['虚拟密钥', <><div>{data.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div><div className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked || '-'}</div></>],
                 ].map(([k, v], i) => (
@@ -114,12 +114,12 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                     <Meta k='虚拟密钥'>{data.apiKeyName || '-'} <span className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked}</span></Meta>
                     <Meta k='bizId'>{data.bizId || '-'}</Meta>
                   </div>
-                  <Panel label='请求地址（Path）' text={clientReq.path} empty={`${debugHint}请求地址`} />
-                  <Panel label='请求头（Header）' text={clientReq.headers} empty={`${debugHint}请求头`} />
-                  <Panel label='请求体（Body）' text={clientReq.body} empty={`${debugHint}请求体`} />
-                  {hasVars
-                    ? <Panel label='输入变量' text={JSON.stringify(vars, null, 2)} />
-                    : <Panel label='输入变量' empty='未使用模板变量（未传变量，或消息原样透传给上游）' />}
+                  <PanelTabs defaultKey='body' tabs={[
+                    { key: 'path', label: '请求地址', text: clientReq.path, empty: `${debugHint}请求地址` },
+                    { key: 'headers', label: '请求头', text: clientReq.headers, empty: `${debugHint}请求头` },
+                    { key: 'body', label: '请求体', text: clientReq.body, empty: `${debugHint}请求体` },
+                    { key: 'vars', label: '输入变量', text: hasVars ? JSON.stringify(vars, null, 2) : '', empty: '未使用模板变量（未传变量，或消息原样透传给上游）' },
+                  ]} />
                 </Step>
 
                 <Step no={2} title='LLM Hub 处理' badges={<Badge variant='outline'>场景 v{data.versionNo}</Badge>}>
@@ -134,12 +134,14 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   <Badge variant='outline'>{modelName(data.modelId)}</Badge>
                   {data.fallbackUsed && <Badge variant='outline'>已降级</Badge>}
                 </>}>
-                  <Panel label='请求地址（Path）' text={data.rawRequestPath} empty={`${debugHint}请求地址`} />
-                  <Panel label='请求头（Header）' text={headerText(data.rawRequestHeaders)} empty={`${debugHint}请求头`} />
-                  <Panel label='请求体（Body）' text={pretty(data.rawRequest)} empty={`${debugHint}请求体`} />
-                  <Panel label='响应状态码' text={data.rawResponseStatus ? String(data.rawResponseStatus) : ''} empty={`${debugHint}响应状态码`} />
-                  <Panel label='响应头（Header）' text={headerText(data.rawResponseHeaders)} empty={`${debugHint}响应头`} />
-                  <Panel label='响应体（Body）' text={pretty(data.rawResponse)} empty={`${debugHint}响应体`} />
+                  <PanelTabs defaultKey='reqBody' tabs={[
+                    { key: 'reqPath', label: '请求地址', text: data.rawRequestPath, empty: `${debugHint}请求地址` },
+                    { key: 'reqHeaders', label: '请求头', text: headerText(data.rawRequestHeaders), empty: `${debugHint}请求头` },
+                    { key: 'reqBody', label: '请求体', text: pretty(data.rawRequest), empty: `${debugHint}请求体` },
+                    { key: 'status', label: '响应状态码', text: data.rawResponseStatus ? String(data.rawResponseStatus) : '', empty: `${debugHint}响应状态码` },
+                    { key: 'resHeaders', label: '响应头', text: headerText(data.rawResponseHeaders), empty: `${debugHint}响应头` },
+                    { key: 'resBody', label: '响应体', text: pretty(data.rawResponse), empty: `${debugHint}响应体` },
+                  ]} />
                 </Step>
 
                 <Step no={4} title='返回客户端' last badges={<StatusBadge status={data.status} />}>

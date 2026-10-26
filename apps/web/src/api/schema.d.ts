@@ -336,7 +336,7 @@ export interface paths {
         };
         /**
          * 调用日志组合检索
-         * @description 默认最近 24 小时，最大跨度 30 天
+         * @description 不传时间范围则查询全部，显式指定开始时间时最大跨度 30 天
          */
         get: {
             parameters: {
@@ -4130,6 +4130,7 @@ export interface components {
             response?: string;
             sceneCode?: string;
             sceneId?: number;
+            sceneName?: string;
             sceneVersionId?: number;
             source?: string;
             status?: string;

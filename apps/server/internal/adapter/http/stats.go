@@ -49,6 +49,7 @@ type CallLogPageDTO struct {
 type CallLogDetailDTO struct {
 	CallLogItemDTO
 	APIPath            string                 `json:"apiPath"`
+	SceneName          string                 `json:"sceneName"`
 	InputVars          map[string]any         `json:"inputVars"`
 	RenderedMessages   []domain.PromptMessage `json:"renderedMessages"`
 	Response           string                 `json:"response"`
@@ -112,7 +113,7 @@ func optInt(c *gin.Context, name string) int {
 // search 日志检索
 //
 //	@Summary		调用日志组合检索
-//	@Description	默认最近 24 小时，最大跨度 30 天
+//	@Description	不传时间范围则查询全部，显式指定开始时间时最大跨度 30 天
 //	@Tags			admin-calllog
 //	@Produce		json
 //	@Param			X-Workspace-Id	header		int		true	"当前工作空间"
@@ -202,7 +203,7 @@ func (h *callLogHandler) get(c *gin.Context) {
 		return
 	}
 	c.JSON(200, CallLogDetailDTO{
-		CallLogItemDTO: toLogItemDTO(&d.CallLogItem), APIPath: d.APIPath, InputVars: d.InputVars,
+		CallLogItemDTO: toLogItemDTO(&d.CallLogItem), APIPath: d.APIPath, SceneName: d.SceneName, InputVars: d.InputVars,
 		RenderedMessages: d.RenderedMessages, Response: d.Response, ClientRequest: d.ClientRequest, RawRequest: d.RawRequest, RawResponse: d.RawResponse,
 		RawRequestPath: d.RawRequestPath, RawRequestHeaders: d.RawRequestHeaders, RawResponseStatus: d.RawResponseStatus, RawResponseHeaders: d.RawResponseHeaders, ErrorMsg: d.ErrorMsg,
 	})
