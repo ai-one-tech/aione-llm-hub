@@ -26,9 +26,9 @@ type SceneDTO struct {
 	UpdatedAt       time.Time  `json:"updatedAt"`
 }
 
-// SceneRequest 创建/修改 Scene（修改时 sceneCode 不可变）。
+// SceneRequest 创建/修改 Scene。
 type SceneRequest struct {
-	SceneCode   string `json:"sceneCode"` // 创建时可选，留空由后端生成 10 位小写字母
+	SceneCode   string `json:"sceneCode"` // 创建时可选，留空由后端生成 10 位小写字母；修改时留空表示不变
 	Name        string `json:"name" binding:"required"`
 	Description string `json:"description"`
 }
@@ -200,12 +200,35 @@ func (h *sceneHandler) update(c *gin.Context) {
 		fail(c, apperr.BadRequest("name 必填"))
 		return
 	}
-	s, err := h.uc.Update(c.Request.Context(), id, req.Name, req.Description)
+	s, err := h.uc.Update(c.Request.Context(), id, req.SceneCode, req.Name, req.Description)
 	if err != nil {
 		fail(c, err)
 		return
 	}
 	c.JSON(200, toSceneDTO(s))
+}
+
+// copy 复制 Scene
+//
+//	@Summary	复制 Scene（含全部版本，名称加「 副本」、编码加「_copy」）
+//	@Tags		admin-scene
+//	@Produce	json
+//	@Param		X-Workspace-Id	header		int	true	"当前工作空间"
+//	@Param		id				path		int	true	"Scene ID"
+//	@Success	201				{object}	SceneDTO
+//	@Failure	409				{object}	ErrorResponse
+//	@Router		/api/admin/scenes/{id}/copy [post]
+func (h *sceneHandler) copy(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	s, err := h.uc.Copy(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(201, toSceneDTO(s))
 }
 
 // remove 删除 Scene

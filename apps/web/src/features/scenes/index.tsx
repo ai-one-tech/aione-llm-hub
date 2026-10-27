@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { sceneApi } from '@/api/client'
 import type { Scene } from '@/api/types'
@@ -37,7 +37,7 @@ function SceneDialog({ target, onClose, onSaved }: { target: Scene | 'new' | nul
   })
   const save = useMutation({
     mutationFn: (v: Values) =>
-      editing ? sceneApi.update(editing.id, { name: v.name, description: v.description }) : sceneApi.create(v),
+      editing ? sceneApi.update(editing.id, v) : sceneApi.create(v),
     onSuccess: () => { toast.success('已保存'); onSaved(); onClose() },
   })
   return (
@@ -46,8 +46,8 @@ function SceneDialog({ target, onClose, onSaved }: { target: Scene | 'new' | nul
         <DialogHeader><DialogTitle>{editing ? '编辑场景' : '新建场景'}</DialogTitle></DialogHeader>
         <form id='scene-form' onSubmit={handleSubmit((v) => save.mutate(v))} className='space-y-4'>
           <Field label='名称' required error={errors.name?.message}><Input {...register('name')} /></Field>
-          <Field label='场景编码' error={errors.sceneCode?.message} hint={editing ? '创建后不可修改' : '选填，业务调用时使用，如 summary.news；留空则自动生成 10 位小写字母'}>
-            <Input disabled={!!editing} {...register('sceneCode')} />
+          <Field label='场景编码' error={errors.sceneCode?.message} hint={editing ? '修改后，调用方、API Key 白名单中引用旧编码的需同步更新' : '选填，业务调用时使用，如 summary.news；留空则自动生成 10 位小写字母'}>
+            <Input {...register('sceneCode')} />
           </Field>
           <Field label='描述'><Textarea rows={3} {...register('description')} /></Field>
         </form>
@@ -66,6 +66,10 @@ export function Scenes() {
   const key = ['scenes', ws]
   const { data, isLoading } = useQuery({ queryKey: key, queryFn: sceneApi.list, enabled: ws != null })
   const [target, setTarget] = useState<Scene | 'new' | null>(null)
+  const copy = useMutation({
+    mutationFn: (id: number) => sceneApi.copy(id),
+    onSuccess: (s) => { toast.success(`已复制为「${s.sceneCode}」`); qc.invalidateQueries({ queryKey: key }) },
+  })
   const [removing, setRemoving] = useState<Scene | null>(null)
   const remove = useMutation({
     mutationFn: (id: number) => sceneApi.remove(id),
@@ -116,6 +120,7 @@ export function Scenes() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end'>
                         <DropdownMenuItem onClick={() => setTarget(s)}><Pencil />编辑</DropdownMenuItem>
+                        <DropdownMenuItem disabled={copy.isPending} onClick={() => copy.mutate(s.id)}><Copy />复制</DropdownMenuItem>
                         <DropdownMenuItem className='text-destructive' onClick={() => setRemoving(s)}><Trash2 />删除</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

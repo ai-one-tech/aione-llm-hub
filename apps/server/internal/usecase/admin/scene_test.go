@@ -20,7 +20,7 @@ func (f *fakeSceneRepo) Get(context.Context, int64) (*domain.Scene, error) { ret
 func (f *fakeSceneRepo) Create(context.Context, *domain.Scene) (*domain.Scene, error) {
 	return nil, nil
 }
-func (f *fakeSceneRepo) Update(context.Context, int64, string, string) (*domain.Scene, error) {
+func (f *fakeSceneRepo) Update(context.Context, int64, string, string, string) (*domain.Scene, error) {
 	return nil, nil
 }
 func (f *fakeSceneRepo) Delete(context.Context, int64) error { return nil }

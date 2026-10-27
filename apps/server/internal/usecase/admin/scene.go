@@ -100,13 +100,78 @@ func (u *SceneUsecase) Create(ctx context.Context, code, name, description strin
 	}
 }
 
-func (u *SceneUsecase) Update(ctx context.Context, id int64, name, description string) (*domain.Scene, error) {
+// Update 修改名称、描述与场景编码；code 留空表示保持不变。编码变更后新旧编码的缓存均需失效。
+func (u *SceneUsecase) Update(ctx context.Context, id int64, code, name, description string) (*domain.Scene, error) {
 	name = strings.TrimSpace(name)
+	code = strings.TrimSpace(code)
 	if name == "" {
 		return nil, apperr.BadRequest("name 不能为空")
 	}
-	s, err := u.repo.Update(ctx, id, name, description)
-	return s, mapRepoErr(err, "Scene 不存在", "")
+	old, err := u.repo.Get(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	if code == "" {
+		code = old.Code
+	} else if !sceneCodeRe.MatchString(code) {
+		return nil, apperr.BadRequest("sceneCode 需为 2~63 位字母、数字、下划线、点或连字符，且以字母或数字开头")
+	}
+	s, err := u.repo.Update(ctx, id, code, name, description)
+	if err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "sceneCode 已存在")
+	}
+	if code != old.Code {
+		u.invalidate(ctx, old.Code)
+		u.invalidate(ctx, code)
+	}
+	return s, nil
+}
+
+// Copy 复制场景及其全部版本配置：名称加「 副本」、编码加「_copy」；
+// 版本按原顺序重建（保留归档状态），原生效版本对应的新版本同样设为生效。
+// 非单事务：中途失败时尽力删除半成品场景。
+func (u *SceneUsecase) Copy(ctx context.Context, id int64) (*domain.Scene, error) {
+	src, err := u.repo.Get(ctx, id)
+	if err != nil {
+		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	versions, err := u.repo.ListVersions(ctx, id) // 倒序
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	ns, err := u.Create(ctx, src.Code+"_copy", src.Name+" 副本", src.Description)
+	if err != nil {
+		return nil, err
+	}
+	fail := func(err error) (*domain.Scene, error) {
+		_ = u.repo.Delete(ctx, ns.ID)
+		return nil, err
+	}
+	var activeNew int64
+	for i := len(versions) - 1; i >= 0; i-- {
+		ov := versions[i]
+		nv := ov
+		nv.CreatedBy = reqctx.Operator(ctx)
+		created, err := u.repo.CreateVersion(ctx, ns.ID, &nv, nil)
+		if err != nil {
+			return fail(mapRepoErr(err, "Scene 不存在", ""))
+		}
+		if ov.Status == domain.VersionArchived {
+			if err := u.repo.ArchiveVersion(ctx, ns.ID, created.ID); err != nil {
+				return fail(apperr.Internal(err))
+			}
+		}
+		if src.ActiveVersionID != nil && *src.ActiveVersionID == ov.ID {
+			activeNew = created.ID
+		}
+	}
+	if activeNew != 0 {
+		if err := u.repo.Activate(ctx, ns.ID, activeNew, reqctx.Operator(ctx)); err != nil {
+			return fail(apperr.Internal(err))
+		}
+		u.invalidate(ctx, ns.Code)
+	}
+	return u.repo.Get(ctx, ns.ID)
 }
 
 func (u *SceneUsecase) Delete(ctx context.Context, id int64) error {

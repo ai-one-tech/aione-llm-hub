@@ -123,14 +123,14 @@ func (r *sceneRepository) Create(ctx context.Context, s *domain.Scene) (*domain.
 	return &out, nil
 }
 
-func (r *sceneRepository) Update(ctx context.Context, id int64, name, description string) (*domain.Scene, error) {
+func (r *sceneRepository) Update(ctx context.Context, id int64, code, name, description string) (*domain.Scene, error) {
 	ws, err := wsOf(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var out domain.Scene
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
-		row, err := q.UpdateScene(ctx, sqlc.UpdateSceneParams{WorkspaceID: ws, ID: id, Name: name, Description: description})
+		row, err := q.UpdateScene(ctx, sqlc.UpdateSceneParams{WorkspaceID: ws, ID: id, Name: name, Description: description, SceneCode: code})
 		out = toScene(row)
 		return err
 	})
