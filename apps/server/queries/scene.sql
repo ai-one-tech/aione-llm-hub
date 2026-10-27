@@ -13,7 +13,7 @@ VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: UpdateScene :one
-UPDATE scene SET name = $3, description = $4, updated_at = now()
+UPDATE scene SET name = $3, description = $4, scene_code = $5, updated_at = now()
 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 RETURNING *;
 

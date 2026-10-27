@@ -144,6 +144,7 @@ func NewRouter(d Deps) *gin.Engine {
 	wsAPI.GET("/scenes/:id", sh.get)
 	wsAPI.PUT("/scenes/:id", sh.update)
 	wsAPI.DELETE("/scenes/:id", sh.remove)
+	wsAPI.POST("/scenes/:id/copy", sh.copy)
 	wsAPI.GET("/scenes/:id/versions", sh.listVersions)
 	wsAPI.POST("/scenes/:id/versions", sh.createVersion)
 	wsAPI.GET("/scenes/:id/versions/compare", sh.compare)

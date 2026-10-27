@@ -11,7 +11,7 @@ type SceneRepository interface {
 	List(ctx context.Context) ([]domain.Scene, error)
 	Get(ctx context.Context, id int64) (*domain.Scene, error)
 	Create(ctx context.Context, s *domain.Scene) (*domain.Scene, error)
-	Update(ctx context.Context, id int64, name, description string) (*domain.Scene, error)
+	Update(ctx context.Context, id int64, code, name, description string) (*domain.Scene, error)
 	Delete(ctx context.Context, id int64) error
 
 	// CreateVersion 在 Scene 行锁内分配递增版本号并写入。expectLatestID 非空时作乐观锁：

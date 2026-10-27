@@ -634,7 +634,7 @@ func (q *Queries) SetSceneVersionStatus(ctx context.Context, arg SetSceneVersion
 }
 
 const updateScene = `-- name: UpdateScene :one
-UPDATE scene SET name = $3, description = $4, updated_at = now()
+UPDATE scene SET name = $3, description = $4, scene_code = $5, updated_at = now()
 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 RETURNING id, workspace_id, scene_code, name, description, task_type, status, active_version_id, activated_by, activated_at, created_by, created_at, updated_at, deleted_at
 `
@@ -644,6 +644,7 @@ type UpdateSceneParams struct {
 	ID          int64
 	Name        string
 	Description string
+	SceneCode   string
 }
 
 func (q *Queries) UpdateScene(ctx context.Context, arg UpdateSceneParams) (Scene, error) {
@@ -652,6 +653,7 @@ func (q *Queries) UpdateScene(ctx context.Context, arg UpdateSceneParams) (Scene
 		arg.ID,
 		arg.Name,
 		arg.Description,
+		arg.SceneCode,
 	)
 	var i Scene
 	err := row.Scan(
