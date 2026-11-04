@@ -1,4 +1,4 @@
--- 回滚：去掉空间维度（各空间副本会同时存在，名称冲突时需人工处理）。
+-- 回滚：去掉空间维度，恢复全局唯一索引（up 未跨空间复制，回滚后名称天然唯一）。
 DROP POLICY IF EXISTS ws_isolation ON provider;
 DROP POLICY IF EXISTS ws_isolation ON model;
 ALTER TABLE provider DISABLE ROW LEVEL SECURITY;
