@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { modelApi, providerApi } from '@/api/client'
 import { SearchSelect, type SearchOption } from '@/components/search-select'
+import { useWorkspaceId } from '@/hooks/use-workspace'
 
 type Props = {
   /** 模型 id（字符串），空串表示未选 */
@@ -20,8 +21,9 @@ type Props = {
  * 搜索匹配 模型名 / 上游标识 / 供应商名；当前已选但已停用的模型仍保留，避免回显丢失。
  */
 export function ModelSelect({ value, onChange, emptyLabel = '请选择模型', allowEmpty = true, exclude, disabled }: Props) {
-  const models = useQuery({ queryKey: ['models'], queryFn: () => modelApi.list() })
-  const providers = useQuery({ queryKey: ['providers'], queryFn: providerApi.list })
+  const ws = useWorkspaceId()
+  const models = useQuery({ queryKey: ['models', ws], queryFn: () => modelApi.list() })
+  const providers = useQuery({ queryKey: ['providers', ws], queryFn: providerApi.list })
 
   const options = useMemo<SearchOption[]>(() => {
     const pmap = new Map((providers.data ?? []).map((p) => [p.id, p]))

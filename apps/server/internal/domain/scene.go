@@ -5,6 +5,15 @@ import (
 	"time"
 )
 
+// 场景类型：创建后不可修改。
+const (
+	SceneTaskChat      = "chat"      // 推理场景：提示词模板 + 变量 + 调用参数
+	SceneTaskEmbedding = "embedding" // 嵌入场景：仅模型、降级、超时、重试（请求体由调用方透传）
+)
+
+// ValidSceneTask 是否为受支持的场景类型。
+func ValidSceneTask(t string) bool { return t == SceneTaskChat || t == SceneTaskEmbedding }
+
 const (
 	VersionActive   = "active"
 	VersionArchived = "archived"
@@ -31,6 +40,7 @@ type Scene struct {
 	Code            string
 	Name            string
 	Description     string
+	TaskType        string // chat / embedding，创建后不可修改
 	Status          string
 	ActiveVersionID *int64
 	ActivatedBy     string
@@ -90,6 +100,7 @@ func SceneDisplayDesc(name, description string) string {
 // SceneInfo 对外展示的场景信息：描述与当前生效版本的变量定义。
 type SceneInfo struct {
 	Code        string
+	TaskType    string
 	Description string
 	Variables   []VariableDef
 }

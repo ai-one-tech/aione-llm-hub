@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
-export type AssignOption = { id: number; label: string; sub?: string }
+export type AssignOption = { id: number; label: string; sub?: string; people?: string[] }
 
 type Props = {
   open: boolean
@@ -35,20 +35,25 @@ export function AssignDialog({ open, title, options, initial, emptyText, isPendi
     })
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className='sm:max-w-md'>
+      <DialogContent className='sm:max-w-2xl'>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         {options.length === 0 ? (
           <p className='py-6 text-center text-sm text-muted-foreground'>{emptyText}</p>
         ) : (
-          <ScrollArea className='max-h-72 rounded-md border'>
+          <ScrollArea className='max-h-[60vh] rounded-md border'>
             <div className='space-y-1 p-2'>
               {options.map((o) => (
                 <label key={o.id} className='flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 hover:bg-muted'>
                   <Checkbox checked={picked.has(o.id)} onCheckedChange={(v) => toggle(o.id, v === true)} />
                   <span className='text-sm'>{o.label}</span>
                   {o.sub && <span className='font-mono text-xs text-muted-foreground'>{o.sub}</span>}
+                  {o.people && (
+                    <span className='ms-auto max-w-[55%] truncate text-xs text-muted-foreground' title={o.people.join('、')}>
+                      {o.people.length === 0 ? '无成员' : o.people.join('、')}
+                    </span>
+                  )}
                 </label>
               ))}
             </div>

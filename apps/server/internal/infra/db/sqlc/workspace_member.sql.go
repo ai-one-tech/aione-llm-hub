@@ -41,21 +41,32 @@ func (q *Queries) AddWorkspaceMembers(ctx context.Context, arg AddWorkspaceMembe
 	return err
 }
 
-const deleteMembersByUser = `-- name: DeleteMembersByUser :exec
-DELETE FROM workspace_member WHERE user_id = $1
+const deleteMembersByUserNotIn = `-- name: DeleteMembersByUserNotIn :exec
+DELETE FROM workspace_member WHERE user_id = $1 AND NOT (workspace_id = ANY($2::bigint[]))
 `
 
-func (q *Queries) DeleteMembersByUser(ctx context.Context, userID int64) error {
-	_, err := q.db.Exec(ctx, deleteMembersByUser, userID)
+type DeleteMembersByUserNotInParams struct {
+	UserID       int64
+	WorkspaceIds []int64
+}
+
+func (q *Queries) DeleteMembersByUserNotIn(ctx context.Context, arg DeleteMembersByUserNotInParams) error {
+	_, err := q.db.Exec(ctx, deleteMembersByUserNotIn, arg.UserID, arg.WorkspaceIds)
 	return err
 }
 
-const deleteMembersByWorkspace = `-- name: DeleteMembersByWorkspace :exec
-DELETE FROM workspace_member WHERE workspace_id = $1
+const deleteMembersByWorkspaceNotIn = `-- name: DeleteMembersByWorkspaceNotIn :exec
+DELETE FROM workspace_member WHERE workspace_id = $1 AND NOT (user_id = ANY($2::bigint[]))
 `
 
-func (q *Queries) DeleteMembersByWorkspace(ctx context.Context, workspaceID int64) error {
-	_, err := q.db.Exec(ctx, deleteMembersByWorkspace, workspaceID)
+type DeleteMembersByWorkspaceNotInParams struct {
+	WorkspaceID int64
+	UserIds     []int64
+}
+
+// 整体替换时只删除不在新名单内的成员，保留留任成员的角色
+func (q *Queries) DeleteMembersByWorkspaceNotIn(ctx context.Context, arg DeleteMembersByWorkspaceNotInParams) error {
+	_, err := q.db.Exec(ctx, deleteMembersByWorkspaceNotIn, arg.WorkspaceID, arg.UserIds)
 	return err
 }
 

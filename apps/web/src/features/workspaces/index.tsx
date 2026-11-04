@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { userApi, workspaceApi } from '@/api/client'
 import type { Workspace } from '@/api/types'
@@ -20,6 +20,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import {
   Table,
@@ -30,6 +37,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { MembersDialog } from './members-dialog'
 import { AssignDialog } from '@/components/assign-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
@@ -95,6 +103,8 @@ export function Workspaces() {
   const [target, setTarget] = useState<Workspace | 'new' | null>(null)
   const [removing, setRemoving] = useState<Workspace | null>(null)
   const [assigning, setAssigning] = useState<Workspace | null>(null)
+  const [managing, setManaging] = useState<Workspace | null>(null)
+  const meName = useAuthStore((s) => s.auth.user?.username)
   const isSuper = useAuthStore((s) => !!s.auth.user?.isSuper)
   // 成员分配只需要非超级管理员账号；用户列表仅超级管理员可取
   const users = useQuery({ queryKey: ['admin-users'], queryFn: userApi.list, enabled: isSuper })
@@ -174,16 +184,31 @@ export function Workspaces() {
                 )}
                 <TableCell>{w.createdBy}</TableCell>
                 <TableCell>{fmtTime(w.createdAt)}</TableCell>
-                <TableCell className='space-x-1 text-end'>
-                  {w.id !== workspaceId && (
-                    <Button variant='ghost' size='sm' onClick={() => setWorkspaceId(w.id)}>切换到此</Button>
-                  )}
-                  {isSuper && (
-                    <>
-                      <Button variant='ghost' size='sm' onClick={() => setAssigning(w)}>分配用户</Button>
-                      <Button variant='ghost' size='sm' onClick={() => setTarget(w)}>编辑</Button>
-                      <Button variant='ghost' size='sm' className='text-destructive' onClick={() => setRemoving(w)}>删除</Button>
-                    </>
+                <TableCell className='text-end'>
+                  {(w.id !== workspaceId || isSuper || w.role === 'admin') && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant='ghost' size='icon' className='size-8' aria-label='更多'>
+                          <MoreHorizontal />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align='end'>
+                        {w.id !== workspaceId && (
+                          <DropdownMenuItem onSelect={() => setWorkspaceId(w.id)}>切换到此</DropdownMenuItem>
+                        )}
+                        {(isSuper || w.role === 'admin') && (
+                          <>
+                            <DropdownMenuItem onSelect={() => setManaging(w)}>成员管理</DropdownMenuItem>
+                            {isSuper && (
+                              <DropdownMenuItem onSelect={() => setAssigning(w)}>分配用户</DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem onSelect={() => setTarget(w)}>编辑</DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant='destructive' onSelect={() => setRemoving(w)}>删除</DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   )}
                 </TableCell>
               </TableRow>
@@ -205,6 +230,7 @@ export function Workspaces() {
           onClose={() => setAssigning(null)}
         />
       )}
+      {managing && <MembersDialog key={managing.id} workspace={managing} meName={meName} onClose={() => setManaging(null)} />}
       <WorkspaceDialog target={target} onClose={() => setTarget(null)} />
       <ConfirmDialog
         open={!!removing}

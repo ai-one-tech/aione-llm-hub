@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { sceneApi } from '@/api/client'
-import type { PromptMessage, SceneVersion, VariableDef } from '@/api/types'
+import type { PromptMessage, SceneTaskType, SceneVersion, VariableDef } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -53,7 +53,7 @@ type VarRow = { name: string; required: boolean; default: string; description: s
 function extractVars(msgs: PromptMessage[]): string[] {
   const set = new Set<string>()
   for (const m of msgs) for (const g of m.content.matchAll(VAR_RE)) set.add(g[1])
-  return [...set].sort()
+  return [...set]
 }
 
 /** create=全新；derive=基于某版本新建；view=只读查看；edit=基于某版本修改并保存为新版本（内容无变化时后端拒绝）。 */
@@ -72,9 +72,10 @@ const titleOf = (s: VersionDialogState) => {
 
 /** 外壳：关闭时不挂载表单，每次打开都得到全新的初始状态。 */
 export function VersionDialog({
-  sceneId, latestVersionId, state, onClose, onSaved,
+  sceneId, taskType, latestVersionId, state, onClose, onSaved,
 }: {
   sceneId: number
+  taskType: SceneTaskType
   latestVersionId?: number
   state: VersionDialogState | null
   onClose: () => void
@@ -82,26 +83,29 @@ export function VersionDialog({
 }) {
   return (
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className='sm:max-w-6xl'>
+      <DialogContent className={taskType === 'embedding' ? 'sm:max-w-2xl' : 'h-[90dvh] sm:max-w-6xl'}>
         <DialogHeader>
           <DialogTitle>{state ? titleOf(state) : ''}</DialogTitle>
         </DialogHeader>
-        {state && <VersionForm sceneId={sceneId} latestVersionId={latestVersionId} state={state} onClose={onClose} onSaved={onSaved} />}
+        {state && <VersionForm sceneId={sceneId} taskType={taskType} latestVersionId={latestVersionId} state={state} onClose={onClose} onSaved={onSaved} />}
       </DialogContent>
     </Dialog>
   )
 }
 
 function VersionForm({
-  sceneId, latestVersionId, state, onClose, onSaved,
+  sceneId, taskType, latestVersionId, state, onClose, onSaved,
 }: {
   sceneId: number
+  taskType: SceneTaskType
   latestVersionId?: number
   state: VersionDialogState
   onClose: () => void
   onSaved: () => void
 }) {
   const base = state.mode === 'create' ? null : state.base
+  /** 嵌入场景：仅模型 / 降级 / 超时 / 重试 / 备注，请求体由调用方透传，没有提示词模板、变量与调用参数。 */
+  const embedding = taskType === 'embedding'
   const readOnly = state.mode === 'view'
   const editing = state.mode === 'edit'
 
@@ -136,13 +140,15 @@ function VersionForm({
       }
       if (!modelId) throw new Error('请选择主模型')
       const body = {
-        promptTemplate: messages,
-        variableDefs: vars.map((v) => ({
-          name: v.name, required: v.required,
-          ...(v.default !== '' ? { default: v.default } : {}),
-          ...(v.description ? { description: v.description } : {}),
-        })),
-        params,
+        ...(embedding ? {} : {
+          promptTemplate: messages,
+          variableDefs: vars.map((v) => ({
+            name: v.name, required: v.required,
+            ...(v.default !== '' ? { default: v.default } : {}),
+            ...(v.description ? { description: v.description } : {}),
+          })),
+          params,
+        }),
         modelId: Number(modelId),
         fallbackModelId: fallbackId === NONE ? null : Number(fallbackId),
         timeoutMs: Number(timeoutMs) || 60000,
@@ -165,9 +171,9 @@ function VersionForm({
 
   return (
     <>
-        <DialogBody className='grid items-start gap-6 lg:grid-cols-2'>
+        <DialogBody className={embedding ? 'space-y-5' : 'grid items-start gap-6 lg:grid-cols-2'}>
         <fieldset disabled={readOnly} className='contents'>
-          <div className='min-w-0 space-y-5'>
+          {!embedding && <div className='min-w-0 space-y-5'>
           <section className='space-y-2'>
             <div className='flex items-center justify-between'>
               <h4 className='text-sm font-medium'>提示词模板</h4>
@@ -211,25 +217,25 @@ function VersionForm({
               </div>
             )}
             {vars.map((v, i) => (
-              <div key={i} className='grid grid-cols-[1fr_auto_1fr_1fr_auto] items-center gap-2'>
+              <div key={i} className='grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2'>
                 <Input placeholder='变量名' value={v.name} onChange={(e) => setVar(i, { name: e.target.value })} />
                 <label className='flex items-center gap-1 text-sm'>
                   <input type='checkbox' checked={v.required} onChange={(e) => setVar(i, { required: e.target.checked })} />必填
                 </label>
                 <Input placeholder='默认值' value={v.default} onChange={(e) => setVar(i, { default: e.target.value })} />
-                <Input placeholder='说明' value={v.description} onChange={(e) => setVar(i, { description: e.target.value })} />
                 <Button size='icon' variant='ghost' aria-label='删除变量' onClick={() => setVars((vs) => vs.filter((_, idx) => idx !== i))}><Trash2 className='size-4' /></Button>
+                <Input className='col-span-3' placeholder='说明' value={v.description} onChange={(e) => setVar(i, { description: e.target.value })} />
               </div>
             ))}
           </section>
-          </div>
+          </div>}
 
-          <div className='min-w-0 space-y-5 lg:border-l lg:pl-6'>
+          <div className={embedding ? 'min-w-0 space-y-5' : 'min-w-0 space-y-5 lg:border-l lg:pl-6'}>
           <section className='grid gap-4 sm:grid-cols-2'>
             <Field label='主模型' required>
               <ModelSelect value={modelId} onChange={setModelId} emptyLabel='选择模型' allowEmpty={false} />
             </Field>
-            <Field label='降级模型' hint='主模型在首字节前失败时切换'>
+            <Field label='降级模型' hint={embedding ? '主模型调用失败时切换' : '主模型在首字节前失败时切换'}>
               <ModelSelect
                 value={fallbackId === NONE ? '' : fallbackId}
                 onChange={(v) => setFallbackId(v || NONE)}
@@ -237,15 +243,15 @@ function VersionForm({
                 exclude={modelId ? [modelId] : undefined}
               />
             </Field>
-            <Field label='超时（ms）' hint='非流式为整体超时；流式为相邻数据块的空闲超时'>
+            <Field label='超时（ms）' hint={embedding ? '单次请求的整体超时' : '非流式为整体超时；流式为相邻数据块的空闲超时'}>
               <Input inputMode='numeric' value={timeoutMs} onChange={(e) => setTimeoutMs(e.target.value)} />
             </Field>
-            <Field label='重试次数' hint='0~5，仅在首字节前、可重试错误时生效'>
+            <Field label='重试次数' hint={embedding ? '0~5，仅在可重试错误（网络错误、429、5xx）时生效' : '0~5，仅在首字节前、可重试错误时生效'}>
               <Input inputMode='numeric' value={retryTimes} onChange={(e) => setRetryTimes(e.target.value)} />
             </Field>
           </section>
 
-          <section className='space-y-2'>
+          {!embedding && <section className='space-y-2'>
             <div className='flex items-center justify-between'>
               <div>
                 <h4 className='text-sm font-medium'>调用参数</h4>
@@ -254,18 +260,18 @@ function VersionForm({
               <Button size='sm' variant='outline' onClick={() => setParamRows((r) => [...r, { name: '', value: '' }])}><Plus />添加参数</Button>
             </div>
             <datalist id='param-names'>{Object.keys(PARAM_DESC).map((k) => <option key={k} value={k} />)}</datalist>
-            <div className='grid grid-cols-[9rem_7rem_1fr_auto] items-center gap-2 text-xs text-muted-foreground'>
-              <span>名称</span><span>值</span><span>描述</span><span className='w-9' />
+            <div className='grid grid-cols-[1fr_1fr_auto] items-center gap-2 text-xs text-muted-foreground'>
+              <span>名称</span><span>值</span><span className='w-9' />
             </div>
             {paramRows.map((r, i) => (
-              <div key={i} className='grid grid-cols-[9rem_7rem_1fr_auto] items-center gap-2'>
+              <div key={i} className='grid grid-cols-[1fr_1fr_auto] items-center gap-x-2 gap-y-1'>
                 <Input list='param-names' className='font-mono text-sm' placeholder='参数名' value={r.name} onChange={(e) => setParam(i, { name: e.target.value })} />
                 <Input className='font-mono text-sm' placeholder='值' value={r.value} onChange={(e) => setParam(i, { value: e.target.value })} />
-                <span className='text-sm text-muted-foreground'>{PARAM_DESC[r.name.trim()] ?? '自定义参数'}</span>
                 <Button size='icon' variant='ghost' aria-label='删除参数' onClick={() => setParamRows((rs) => rs.filter((_, idx) => idx !== i))}><Trash2 className='size-4' /></Button>
+                <span className='col-span-2 text-xs text-muted-foreground'>{PARAM_DESC[r.name.trim()] ?? '自定义参数'}</span>
               </div>
             ))}
-          </section>
+          </section>}
           <Field label='版本备注'>
             <Input placeholder='如：升级到新模型 / 调整措辞' value={remark} onChange={(e) => setRemark(e.target.value)} />
           </Field>

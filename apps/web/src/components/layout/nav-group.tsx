@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, ShieldCheck } from 'lucide-react'
 import {
   Collapsible,
   CollapsibleContent,
@@ -32,6 +32,7 @@ import {
   type NavLink,
   type NavGroup as NavGroupProps,
 } from './types'
+import { superOnlyUrls } from './data/sidebar-data'
 
 export function NavGroup({ title, items }: NavGroupProps) {
   const { state, isMobile } = useSidebar()
@@ -62,6 +63,15 @@ function NavBadge({ children }: { children: ReactNode }) {
   return <Badge className='rounded-full px-1 py-0 text-xs'>{children}</Badge>
 }
 
+function AdminMark() {
+  return (
+    <ShieldCheck
+      className='ms-auto size-3.5 shrink-0 text-amber-500'
+      aria-label='仅管理员可见'
+    />
+  )
+}
+
 function SidebarMenuLink({ item, href }: { item: NavLink; href: string }) {
   const { setOpenMobile } = useSidebar()
   return (
@@ -75,6 +85,7 @@ function SidebarMenuLink({ item, href }: { item: NavLink; href: string }) {
           {item.icon && <item.icon />}
           <span>{item.title}</span>
           {item.badge && <NavBadge>{item.badge}</NavBadge>}
+          {superOnlyUrls.includes(item.url ?? '') && <AdminMark />}
         </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>

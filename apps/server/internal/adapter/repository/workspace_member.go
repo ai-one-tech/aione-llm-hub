@@ -54,7 +54,8 @@ func (r *membershipRepository) IsMember(ctx context.Context, workspaceID, userID
 
 func (r *membershipRepository) SetWorkspaceMembers(ctx context.Context, workspaceID int64, userIDs []int64) error {
 	return r.inTx(ctx, func(q *sqlc.Queries) error {
-		if err := q.DeleteMembersByWorkspace(ctx, workspaceID); err != nil {
+		// 只删除不在新名单内的成员，留任成员保留其角色
+		if err := q.DeleteMembersByWorkspaceNotIn(ctx, sqlc.DeleteMembersByWorkspaceNotInParams{WorkspaceID: workspaceID, UserIds: userIDs}); err != nil {
 			return err
 		}
 		return q.AddWorkspaceMembers(ctx, sqlc.AddWorkspaceMembersParams{WorkspaceID: workspaceID, UserIds: userIDs})
@@ -63,7 +64,7 @@ func (r *membershipRepository) SetWorkspaceMembers(ctx context.Context, workspac
 
 func (r *membershipRepository) SetUserWorkspaces(ctx context.Context, userID int64, workspaceIDs []int64) error {
 	return r.inTx(ctx, func(q *sqlc.Queries) error {
-		if err := q.DeleteMembersByUser(ctx, userID); err != nil {
+		if err := q.DeleteMembersByUserNotIn(ctx, sqlc.DeleteMembersByUserNotInParams{UserID: userID, WorkspaceIds: workspaceIDs}); err != nil {
 			return err
 		}
 		return q.AddUserWorkspaces(ctx, sqlc.AddUserWorkspacesParams{UserID: userID, WorkspaceIds: workspaceIDs})

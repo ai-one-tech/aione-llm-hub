@@ -13,8 +13,10 @@ import (
 	"aione-llm-hub/server/internal/adapter/repository"
 	"aione-llm-hub/server/internal/infra/config"
 	"aione-llm-hub/server/internal/infra/db"
+	"aione-llm-hub/server/internal/infra/mailer"
 	"aione-llm-hub/server/internal/infra/runtimecfg"
 	"aione-llm-hub/server/internal/infra/worker"
+	"aione-llm-hub/server/internal/pkg/session"
 	"aione-llm-hub/server/internal/usecase/admin"
 	"aione-llm-hub/server/internal/usecase/eval"
 	"aione-llm-hub/server/internal/usecase/gateway"
@@ -125,12 +127,22 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 	evalRunner := eval.NewRunner(evalTaskRepo, evalDatasetRepo, evalResultRepo, repository.NewEvalLeaseRepository(pool), evalLogs, evalInvoker, evalLimits)
 	runWorker(worker.NewEvalScheduler(repository.NewEvalLeaseRepository(pool), evalRunner).Run)
 
+	// 邮件配置经设置存储读取：安装向导刚保存的值无需重启即可用于本次启动的应用
+	lookup := cfg.Settings.Lookup
+	mail := mailer.New(mailer.Config{Endpoint: lookup("EMAIL_ENDPOINT"), APIKey: lookup("EMAIL_API_KEY"), FromAddress: lookup("EMAIL_FROM_ADDRESS"), FromName: lookup("EMAIL_FROM_NAME")})
+	registerUC := admin.NewRegisterUsecase(adminUserRepo, repository.NewEmailCodeRepository(pool), mail,
+		workspaceRepo, repository.NewMembershipRepository(pool), repository.NewInvitationRepository(pool), session.NewSigner(sessionSecret))
+
+	teamUC := admin.NewTeamUsecase(repository.NewInvitationRepository(pool), adminUserRepo, workspaceRepo, mail)
+
 	handler := apihttp.NewRouter(apihttp.Deps{
 		Env:            cfg.Env,
 		SwaggerEnabled: cfg.SwaggerEnabled,
 		Workspace:      workspaceUC,
 		Auth:           authUC,
 		User:           userUC,
+		Register:       registerUC,
+		Team:           teamUC,
 		Membership:     membershipUC,
 		Provider:       providerUC,
 		Scene:          sceneUC,

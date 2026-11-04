@@ -78,6 +78,26 @@ func (OpenAICompat) Invoke(ctx context.Context, req *port.UpstreamRequest) (*por
 	return out, nil
 }
 
+func (OpenAICompat) EmbeddingsURL(base string) string { return trimBase(base) + "/embeddings" }
+
+// Embed 透传 embeddings 请求；响应体原样返回，仅旁路解析 usage。
+func (o OpenAICompat) Embed(ctx context.Context, req *port.UpstreamRequest) (*port.UpstreamResponse, error) {
+	b, meta, err := postJSON(ctx, o.EmbeddingsURL(req.BaseURL), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
+	if err != nil {
+		return nil, err
+	}
+	out := &port.UpstreamResponse{Body: b, Meta: meta}
+	var c struct {
+		Usage *oaiUsage `json:"usage"`
+	}
+	if json.Unmarshal(b, &c) == nil {
+		out.Usage = c.Usage.toPort()
+	}
+	return out, nil
+}
+
+var _ port.Embedder = OpenAICompat{}
+
 type openAIStream struct {
 	core    *streamCore
 	usage   *port.Usage

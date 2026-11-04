@@ -8,8 +8,8 @@ SELECT * FROM scene WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL;
 SELECT * FROM scene WHERE workspace_id = $1 AND scene_code = $2 AND deleted_at IS NULL;
 
 -- name: CreateScene :one
-INSERT INTO scene (workspace_id, scene_code, name, description, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO scene (workspace_id, scene_code, name, description, task_type, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: UpdateScene :one
@@ -66,7 +66,7 @@ ORDER BY scene_code;
 
 -- name: ListActiveSceneInfos :many
 -- /v1/models 列表：生效场景及其生效版本的变量定义
-SELECT s.scene_code, s.name, s.description, v.variable_defs
+SELECT s.scene_code, s.name, s.description, s.task_type, v.variable_defs
 FROM scene s
 JOIN scene_version v ON v.id = s.active_version_id AND v.scene_id = s.id
 WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.active_version_id IS NOT NULL AND s.status = 'active'

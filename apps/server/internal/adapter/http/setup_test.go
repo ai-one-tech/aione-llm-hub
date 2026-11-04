@@ -22,15 +22,16 @@ func (p *probeCounter) Probe(context.Context, string) port.DBProbeResult {
 	p.n.Add(1)
 	return port.DBProbeResult{Connected: true, ServerVersionNum: 160000, CanCreate: true}
 }
-func (p *probeCounter) ConfigWritable() error        { return nil }
-func (p *probeCounter) CurrentSessionSecret() string { return "" }
+func (p *probeCounter) ConfigWritable() error          { return nil }
+func (p *probeCounter) CurrentSessionSecret() string   { return "" }
+func (p *probeCounter) CurrentEmail() setup.EmailInput { return setup.EmailInput{} }
 func (p *probeCounter) Migrate(string, func(int, int)) error {
 	return nil
 }
 func (p *probeCounter) Connect(context.Context, string) (setup.Session, error) {
 	return nil, context.Canceled
 }
-func (p *probeCounter) Persist(string, string) error { return nil }
+func (p *probeCounter) Persist(string, string, map[string]string) error { return nil }
 
 const testBody = `{"dbType":"remote","host":"db","port":5432,"user":"u","password":"pw","database":"d"}`
 

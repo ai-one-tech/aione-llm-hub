@@ -1,5 +1,53 @@
 basePath: /
 definitions:
+  admin.ImportResult:
+    properties:
+      models:
+        type: integer
+      providers:
+        type: integer
+    type: object
+  admin.TransferData:
+    properties:
+      providers:
+        items:
+          $ref: '#/definitions/admin.TransferProvider'
+        type: array
+      version:
+        type: integer
+    type: object
+  admin.TransferModel:
+    properties:
+      capabilities:
+        items:
+          type: string
+        type: array
+      contextLength:
+        type: integer
+      modelId:
+        type: string
+      name:
+        type: string
+      status:
+        type: string
+    type: object
+  admin.TransferProvider:
+    properties:
+      baseUrl:
+        type: string
+      credential:
+        type: string
+      models:
+        items:
+          $ref: '#/definitions/admin.TransferModel'
+        type: array
+      name:
+        type: string
+      status:
+        type: string
+      type:
+        type: string
+    type: object
   admin.VersionDiff:
     properties:
       a: {}
@@ -110,6 +158,11 @@ definitions:
       reason:
         type: string
       row:
+        type: integer
+    type: object
+  http.AcceptInvitationResponse:
+    properties:
+      workspaceId:
         type: integer
     type: object
   http.AnthropicErrorBody:
@@ -368,6 +421,19 @@ definitions:
       content: {}
       role:
         type: string
+    type: object
+  http.CompleteRegistrationRequest:
+    properties:
+      password:
+        type: string
+      registerToken:
+        type: string
+      username:
+        type: string
+    required:
+    - password
+    - registerToken
+    - username
     type: object
   http.ConfigOverrideDTO:
     properties:
@@ -835,10 +901,79 @@ definitions:
     - candidates
     - datasetId
     type: object
+  http.ExportProvidersRequest:
+    properties:
+      ids:
+        items:
+          type: integer
+        type: array
+    required:
+    - ids
+    type: object
   http.HealthResponse:
     properties:
       status:
         example: ok
+        type: string
+    type: object
+  http.InvitationDTO:
+    properties:
+      createdAt:
+        type: string
+      email:
+        type: string
+      expiresAt:
+        type: string
+      id:
+        type: integer
+      invitedBy:
+        type: string
+      lastSendError:
+        type: string
+      lastSentAt:
+        type: string
+      role:
+        type: string
+      status:
+        description: pending / expired
+        type: string
+    type: object
+  http.InvitationPreviewResponse:
+    properties:
+      email:
+        type: string
+      expiresAt:
+        type: string
+      invitedBy:
+        type: string
+      role:
+        type: string
+      userExists:
+        type: boolean
+      workspaceName:
+        type: string
+    type: object
+  http.InviteRequest:
+    properties:
+      baseUrl:
+        type: string
+      email:
+        type: string
+      role:
+        type: string
+    required:
+    - email
+    - role
+    type: object
+  http.InviteResponse:
+    properties:
+      emailSent:
+        type: boolean
+      invitation:
+        $ref: '#/definitions/http.InvitationDTO'
+      inviteUrl:
+        type: string
+      sendError:
         type: string
     type: object
   http.LoginRequest:
@@ -905,6 +1040,9 @@ definitions:
       object:
         type: string
       owned_by:
+        type: string
+      task_type:
+        description: chat 推理 / embedding 嵌入（embedding 场景请调用 /v1/embeddings，无变量）
         type: string
       variables:
         items:
@@ -1162,6 +1300,24 @@ definitions:
     - baseUrl
     - name
     type: object
+  http.RegisterByInvitationRequest:
+    properties:
+      displayName:
+        type: string
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - displayName
+    - password
+    - username
+    type: object
+  http.ResendInvitationRequest:
+    properties:
+      baseUrl:
+        type: string
+    type: object
   http.ResetPasswordRequest:
     properties:
       password:
@@ -1222,6 +1378,9 @@ definitions:
         type: string
       status:
         type: string
+      taskType:
+        description: chat 推理 / embedding 嵌入，创建后不可修改
+        type: string
       updatedAt:
         type: string
     type: object
@@ -1232,7 +1391,10 @@ definitions:
       name:
         type: string
       sceneCode:
-        description: 创建时可选，留空由后端生成 10 位小写字母
+        description: 创建时可选，留空由后端生成 10 位小写字母；修改时留空表示不变
+        type: string
+      taskType:
+        description: 创建时可选 chat（默认）/ embedding；创建后不可修改，修改时传入不同值返回 400
         type: string
     required:
     - name
@@ -1292,6 +1454,7 @@ definitions:
         additionalProperties: {}
         type: object
       promptTemplate:
+        description: 推理场景必填；嵌入场景忽略
         items:
           $ref: '#/definitions/domain.PromptMessage'
         type: array
@@ -1307,7 +1470,20 @@ definitions:
         type: array
     required:
     - modelId
-    - promptTemplate
+    type: object
+  http.SendCodeRequest:
+    properties:
+      email:
+        type: string
+    required:
+    - email
+    type: object
+  http.SetMemberRoleRequest:
+    properties:
+      role:
+        type: string
+    required:
+    - role
     type: object
   http.SetMembersRequest:
     properties:
@@ -1657,6 +1833,25 @@ definitions:
           $ref: '#/definitions/http.WorkspaceRef'
         type: array
     type: object
+  http.VerifyCodeRequest:
+    properties:
+      code:
+        type: string
+      email:
+        type: string
+    required:
+    - code
+    - email
+    type: object
+  http.VerifyCodeResponse:
+    properties:
+      isNewUser:
+        type: boolean
+      me:
+        $ref: '#/definitions/http.MeResponse'
+      registerToken:
+        type: string
+    type: object
   http.VersionCompareResponse:
     properties:
       a:
@@ -1697,8 +1892,40 @@ definitions:
         type: array
       name:
         type: string
+      role:
+        description: 当前账号在该空间的角色：super / admin / member（仅列表接口填充）
+        type: string
       updatedAt:
         type: string
+    type: object
+  http.WorkspaceMemberDTO:
+    properties:
+      displayName:
+        type: string
+      email:
+        type: string
+      joinedAt:
+        type: string
+      lastLoginAt:
+        type: string
+      role:
+        description: admin / member
+        type: string
+      status:
+        type: string
+      userId:
+        type: integer
+      username:
+        type: string
+    type: object
+  http.WorkspaceMembersResponse:
+    properties:
+      canManage:
+        type: boolean
+      members:
+        items:
+          $ref: '#/definitions/http.WorkspaceMemberDTO'
+        type: array
     type: object
   http.WorkspaceRef:
     properties:
@@ -1905,6 +2132,77 @@ paths:
           schema:
             $ref: '#/definitions/http.ErrorResponse'
       summary: 当前登录账号
+      tags:
+      - admin-auth
+  /api/admin/auth/register/complete:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 注册信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.CompleteRegistrationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.MeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 完成注册并登录
+      tags:
+      - admin-auth
+  /api/admin/auth/register/send-code:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 邮箱
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SendCodeRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 发送注册/登录验证码
+      tags:
+      - admin-auth
+  /api/admin/auth/register/verify-code:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 邮箱与验证码
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.VerifyCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.VerifyCodeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 校验验证码（老用户直接登录，新用户返回注册凭证）
       tags:
       - admin-auth
   /api/admin/call-logs:
@@ -2650,6 +2948,32 @@ paths:
       summary: 预估评测调用量
       tags:
       - admin-eval-task
+  /api/admin/invitations/{token}/accept:
+    post:
+      parameters:
+      - description: 邀请 token
+        in: path
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.AcceptInvitationResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "410":
+          description: Gone
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 接受邀请（当前登录账号）
+      tags:
+      - admin-invitation
   /api/admin/models:
     get:
       parameters:
@@ -3095,6 +3419,52 @@ paths:
       summary: 加载远端模型（注册上游存在而本地缺失的模型）
       tags:
       - admin-provider
+  /api/admin/providers/export:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 供应商 ID 列表
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ExportProvidersRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/admin.TransferData'
+      summary: 导出供应商配置（含明文凭证与模型启停状态）
+      tags:
+      - admin-provider
+  /api/admin/providers/import:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 导出得到的配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.TransferData'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/admin.ImportResult'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 导入供应商配置（同名覆盖更新，其余新建）
+      tags:
+      - admin-provider
   /api/admin/scenes:
     get:
       parameters:
@@ -3238,6 +3608,33 @@ paths:
               $ref: '#/definitions/http.SceneActivationDTO'
             type: array
       summary: Scene 生效版本切换历史
+      tags:
+      - admin-scene
+  /api/admin/scenes/{id}/copy:
+    post:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: Scene ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.SceneDTO'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 复制 Scene（含全部版本，名称加「 副本」、编码加「_copy」）
       tags:
       - admin-scene
   /api/admin/scenes/{id}/versions:
@@ -3865,7 +4262,130 @@ paths:
       summary: 修改工作空间
       tags:
       - admin-workspace
+  /api/admin/workspaces/{id}/invitations:
+    get:
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.InvitationDTO'
+            type: array
+      summary: 工作空间待处理邀请
+      tags:
+      - admin-workspace
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 邀请
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.InviteRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.InviteResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 邮箱邀请成员（邮件发送失败时仍返回邀请链接）
+      tags:
+      - admin-workspace
+  /api/admin/workspaces/{id}/invitations/{invId}:
+    delete:
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 邀请 ID
+        in: path
+        name: invId
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 撤销邀请
+      tags:
+      - admin-workspace
+  /api/admin/workspaces/{id}/invitations/{invId}/resend:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 邀请 ID
+        in: path
+        name: invId
+        required: true
+        type: integer
+      - description: 站点地址
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/http.ResendInvitationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.InviteResponse'
+      summary: 重发邀请（刷新链接与有效期）
+      tags:
+      - admin-workspace
   /api/admin/workspaces/{id}/members:
+    get:
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.WorkspaceMembersResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 工作空间成员列表（空间成员与超级管理员可见）
+      tags:
+      - admin-workspace
     put:
       consumes:
       - application/json
@@ -3895,6 +4415,116 @@ paths:
       summary: 设置工作空间拥有的用户（整体替换）
       tags:
       - admin-workspace
+  /api/admin/workspaces/{id}/members/{userId}:
+    delete:
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 用户 ID
+        in: path
+        name: userId
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 移除工作空间成员
+      tags:
+      - admin-workspace
+  /api/admin/workspaces/{id}/members/{userId}/role:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 用户 ID
+        in: path
+        name: userId
+        required: true
+        type: integer
+      - description: 角色
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.SetMemberRoleRequest'
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 调整工作空间成员角色
+      tags:
+      - admin-workspace
+  /api/public/invitations/{token}:
+    get:
+      parameters:
+      - description: 邀请 token
+        in: path
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.InvitationPreviewResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "410":
+          description: Gone
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 邀请预览（无需登录）
+      tags:
+      - admin-invitation
+  /api/public/invitations/{token}/register:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 邀请 token
+        in: path
+        name: token
+        required: true
+        type: string
+      - description: 注册信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.RegisterByInvitationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.MeResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 凭邀请自助注册并登录
+      tags:
+      - admin-invitation
   /api/setup/initialize:
     post:
       consumes:
@@ -3997,6 +4627,18 @@ paths:
       summary: 版本信息
       tags:
       - system
+  /docs/usage.md:
+    get:
+      produces:
+      - text/plain
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+      summary: 使用说明（Markdown）
+      tags:
+      - system
   /healthz:
     get:
       produces:
@@ -4042,6 +4684,40 @@ paths:
       security:
       - BearerAuth: []
       summary: OpenAI 兼容入口
+      tags:
+      - openai
+  /v1/embeddings:
+    post:
+      consumes:
+      - application/json
+      description: model 填 sceneCode，取其生效版本的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志
+      parameters:
+      - description: OpenAI embeddings 请求（model、input 必填）
+        in: body
+        name: body
+        required: true
+        schema:
+          additionalProperties: true
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.OpenAIErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: OpenAI 兼容 embeddings
       tags:
       - openai
   /v1/messages:

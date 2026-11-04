@@ -16,7 +16,7 @@ import { Field } from '@/components/form-field'
 import { PasswordInput } from '@/components/password-input'
 
 const formSchema = z.object({
-  username: z.string().min(1, '请输入用户名'),
+  username: z.string().trim().min(1, '请输入用户名或邮箱'),
   password: z.string().min(1, '请输入密码'),
 })
 
@@ -24,6 +24,8 @@ type FormValues = z.infer<typeof formSchema>
 
 interface UserAuthFormProps extends React.HTMLAttributes<HTMLFormElement> {
   redirectTo?: string
+  /** 默认填入「用户名或邮箱」，如邀请邮箱 */
+  defaultIdentifier?: string
 }
 
 // 仅允许站内路径回跳，避免开放重定向
@@ -31,7 +33,7 @@ function safeRedirect(to?: string) {
   return to && to.startsWith('/') && !to.startsWith('//') ? to : '/'
 }
 
-export function UserAuthForm({ className, redirectTo, ...props }: UserAuthFormProps) {
+export function UserAuthForm({ className, redirectTo, defaultIdentifier, ...props }: UserAuthFormProps) {
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -43,7 +45,7 @@ export function UserAuthForm({ className, redirectTo, ...props }: UserAuthFormPr
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { username: '', password: '' },
+    defaultValues: { username: defaultIdentifier ?? '', password: '' },
   })
 
   async function onSubmit(values: FormValues) {
@@ -67,8 +69,8 @@ export function UserAuthForm({ className, redirectTo, ...props }: UserAuthFormPr
       className={cn('grid gap-4', className)}
       {...props}
     >
-      <Field label='用户名' error={errors.username?.message}>
-        <Input placeholder='admin' autoComplete='username' {...register('username')} />
+      <Field label='用户名或邮箱' error={errors.username?.message}>
+        <Input placeholder='用户名或邮箱' autoComplete='username' {...register('username')} />
       </Field>
       <Field label='密码' error={errors.password?.message}>
         <PasswordInput placeholder='********' autoComplete='current-password' {...register('password')} />

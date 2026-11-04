@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Loader2, MoreHorizontal, Plus, RefreshCw, Search } from 'lucide-react'
+import { Copy, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyText } from '@/lib/clipboard'
 import { modelApi, providerApi } from '@/api/client'
@@ -15,6 +15,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -27,10 +28,11 @@ import {
 } from '@/components/ui/table'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PageShell } from '@/components/page-shell'
-import { StatusBadge } from '@/components/status-badge'
+import { useWorkspaceId } from '@/hooks/use-workspace'
 import { modelsKey, providersKey } from './keys'
 import { ModelDialog } from './model-dialog'
 import { ProviderDialog } from './provider-dialog'
+import { ExportDialog, ImportDialog } from './transfer-dialogs'
 
 const TYPE_TEXT: Record<string, string> = {
   openai_compatible: 'OpenAI 兼容',
@@ -41,12 +43,14 @@ type Removing = { kind: 'provider'; item: Provider } | { kind: 'model'; item: Mo
 
 export function Providers() {
   const qc = useQueryClient()
-  const providers = useQuery({ queryKey: providersKey, queryFn: providerApi.list })
-  const models = useQuery({ queryKey: modelsKey, queryFn: () => modelApi.list() })
+  const ws = useWorkspaceId()
+  const providers = useQuery({ queryKey: providersKey(ws), queryFn: providerApi.list, enabled: ws != null })
+  const models = useQuery({ queryKey: modelsKey(ws), queryFn: () => modelApi.list(), enabled: ws != null })
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [providerTarget, setProviderTarget] = useState<Provider | 'new' | null>(null)
   const [modelTarget, setModelTarget] = useState<Model | 'new' | null>(null)
   const [removing, setRemoving] = useState<Removing>(null)
+  const [transfer, setTransfer] = useState<'export' | 'import' | null>(null)
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled'>('all')
   const [testResults, setTestResults] = useState<Record<number, { ok: boolean; latencyMs?: number }>>({})
@@ -58,7 +62,7 @@ export function Providers() {
     (a, b) => Number(b.status === 'active') - Number(a.status === 'active'),
   )
 
-  // 搜索（名称 / 上游标识 / 能力）+ 状态筛选；批量启停只作用于筛选后看到的模型
+  // 搜索（名称 / 上游标识 / 能力）+ 状态筛选
   const kw = keyword.trim().toLowerCase()
   const filteredModels = selectedModels.filter(
     (m) =>
@@ -67,9 +71,12 @@ export function Providers() {
   )
   const filtering = kw !== '' || statusFilter !== 'all'
 
+  const activeProviders = providers.data?.filter((p) => p.status === 'active') ?? []
+  const disabledProviders = providers.data?.filter((p) => p.status !== 'active') ?? []
+
   const refresh = (withModels = true) => {
-    qc.invalidateQueries({ queryKey: providersKey })
-    if (withModels) qc.invalidateQueries({ queryKey: modelsKey })
+    qc.invalidateQueries({ queryKey: providersKey(ws) })
+    if (withModels) qc.invalidateQueries({ queryKey: modelsKey(ws) })
   }
   const toggleProvider = useMutation({
     mutationFn: (p: Provider) => providerApi.setStatus(p.id, p.status === 'active' ? 'disabled' : 'active'),
@@ -78,20 +85,6 @@ export function Providers() {
   const toggleModel = useMutation({
     mutationFn: (m: Model) => modelApi.setStatus(m.id, m.status === 'active' ? 'disabled' : 'active'),
     onSuccess: () => { toast.success('状态已更新'); refresh() },
-  })
-  const allActive = filteredModels.length > 0 && filteredModels.every((m) => m.status === 'active')
-  const someActive = filteredModels.some((m) => m.status === 'active')
-  const toggleAll = useMutation({
-    mutationFn: async (target: 'active' | 'disabled') => {
-      const list = filteredModels.filter((m) => m.status !== target)
-      await Promise.all(list.map((m) => modelApi.setStatus(m.id, target)))
-      return { target, count: list.length }
-    },
-    onSuccess: (r) => {
-      toast.success(`已${r.target === 'active' ? '启用' : '停用'} ${r.count} 个模型`)
-      refresh()
-    },
-    onError: () => refresh(),
   })
   const syncModels = useMutation({
     mutationFn: (p: Provider) => providerApi.syncModels(p.id),
@@ -121,66 +114,120 @@ export function Providers() {
     onError: () => setRemoving(null),
   })
 
+  const renderProvider = (p: Provider) => (
+          <div
+            key={p.id}
+            className={cn(
+              'flex items-center gap-1 rounded-md border border-transparent transition-colors hover:bg-accent',
+              selected?.id === p.id && 'border-primary bg-accent'
+            )}
+          >
+            <button
+              type='button'
+              onClick={() => { setSelectedId(p.id); setKeyword(''); setStatusFilter('all') }}
+              className='min-w-0 flex-1 px-2.5 py-1.5 text-start'
+            >
+              <div className={cn('truncate text-sm font-medium', p.status !== 'active' && 'text-muted-foreground')}>{p.name}</div>
+              <div className='mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground'>
+                <span className='shrink-0'>{TYPE_TEXT[p.type] ?? p.type}</span>
+                <span className='truncate'>· {p.baseUrl}</span>
+              </div>
+            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant='ghost' size='icon' className='me-1 size-7 shrink-0' aria-label='供应商操作'>
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end'>
+                <DropdownMenuItem onSelect={() => setProviderTarget(p)}>编辑</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => toggleProvider.mutate(p)}>
+                  {p.status === 'active' ? '停用' : '启用'}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant='destructive' onSelect={() => setRemoving({ kind: 'provider', item: p })}>
+                  删除
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+  )
+
   return (
     <PageShell
       title='供应商与模型'
-      description='平台级配置，所有工作空间共用；被场景版本引用的模型只能停用，不能删除。'
+      description='供应商与模型按工作空间隔离，仅当前工作空间可用；被场景版本引用的模型只能停用，不能删除。'
       actions={<Button onClick={() => setProviderTarget('new')}><Plus />新建供应商</Button>}
     >
-      <div className='grid items-start gap-4 lg:grid-cols-[300px_1fr]'>
+      <div className='grid items-start gap-4 lg:grid-cols-[360px_1fr]'>
         <Card className='h-fit gap-2 self-start py-3'>
-          <CardHeader className='px-3'><CardTitle className='text-sm'>供应商</CardTitle></CardHeader>
-          <CardContent className='space-y-1 px-2'>
+          <CardHeader className='flex items-center justify-between px-3'>
+            <CardTitle className='text-sm'>供应商</CardTitle>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant='ghost' size='icon' className='size-7' aria-label='导入导出'>
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end'>
+                <DropdownMenuItem disabled={!providers.data?.length} onSelect={() => setTransfer('export')}>导出</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setTransfer('import')}>导入</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </CardHeader>
+          <CardContent className='space-y-2 px-2'>
             {providers.data?.length === 0 && <p className='px-1 text-sm text-muted-foreground'>暂无供应商</p>}
-            {providers.data?.map((p) => (
-              <button
-                key={p.id}
-                type='button'
-                onClick={() => { setSelectedId(p.id); setKeyword(''); setStatusFilter('all') }}
-                className={cn(
-                  'w-full rounded-md border border-transparent px-2.5 py-1.5 text-start transition-colors hover:bg-accent',
-                  selected?.id === p.id && 'border-primary bg-accent'
-                )}
-              >
-                <div className='flex items-center justify-between gap-2'>
-                  <span className='truncate text-sm font-medium'>{p.name}</span>
-                  <StatusBadge status={p.status} />
+            {[
+              { label: '启用', list: activeProviders },
+              { label: '禁用', list: disabledProviders },
+            ].map((g) =>
+              g.list.length > 0 && (
+                <div key={g.label} className='space-y-1'>
+                  <div className='px-1.5 pt-1 text-xs text-muted-foreground'>{g.label}（{g.list.length}）</div>
+                  {g.list.map(renderProvider)}
                 </div>
-                <div className='mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground'>
-                  <span className='shrink-0'>{TYPE_TEXT[p.type] ?? p.type}</span>
-                  <span className='truncate'>· {p.baseUrl}</span>
-                </div>
-              </button>
-            ))}
+              )
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader className='flex-row items-center justify-between'>
-            <CardTitle className='text-base'>
-              {selected ? `${selected.name} 的模型` : '模型'}
-            </CardTitle>
-            {selected && (
-              <div className='flex flex-wrap items-center gap-1'>
-                <span className='me-2 text-xs text-muted-foreground'>
+          <CardHeader className='flex items-start justify-between gap-2'>
+            <div>
+              <CardTitle className='text-base'>
+                {selected ? `${selected.name} 的模型` : '模型'}
+              </CardTitle>
+              {selected && (
+                <p className='mt-1 text-xs text-muted-foreground'>
                   凭证：{selected.credentialSet ? selected.credentialMasked : '未设置'}
-                </span>
-                <Button size='sm' variant='outline' onClick={() => setProviderTarget(selected)}>编辑</Button>
-                <Button size='sm' variant='outline' onClick={() => toggleProvider.mutate(selected)}>
-                  {selected.status === 'active' ? '停用' : '启用'}
-                </Button>
-                <Button size='sm' variant='outline' className='text-destructive' onClick={() => setRemoving({ kind: 'provider', item: selected })}>删除</Button>
-                <Button
-                  size='sm'
-                  variant='outline'
-                  disabled={selected.status !== 'active' || syncModels.isPending}
-                  onClick={() => syncModels.mutate(selected)}
-                >
-                  <RefreshCw className={syncModels.isPending ? 'animate-spin' : ''} />
-                  {syncModels.isPending ? '加载中…' : '加载远端模型'}
-                </Button>
-                <Button size='sm' onClick={() => setModelTarget('new')}><Plus />注册模型</Button>
-              </div>
+                </p>
+              )}
+            </div>
+            {selected && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant='ghost' size='icon' className='size-8 shrink-0' aria-label='更多'>
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end'>
+                  <DropdownMenuItem onSelect={() => setProviderTarget(selected)}>编辑</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => toggleProvider.mutate(selected)}>
+                    {selected.status === 'active' ? '停用' : '启用'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={selected.status !== 'active' || syncModels.isPending}
+                    onSelect={() => syncModels.mutate(selected)}
+                  >
+                    {syncModels.isPending ? '加载中…' : '加载远端模型'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setModelTarget('new')}>注册模型</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant='destructive' onSelect={() => setRemoving({ kind: 'provider', item: selected })}>
+                    删除
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </CardHeader>
           <CardContent>
@@ -213,19 +260,7 @@ export function Providers() {
                   <TableHead>模型（名称 / 上游标识）</TableHead>
                   <TableHead>上下文</TableHead>
                   <TableHead>能力</TableHead>
-                  <TableHead>
-                    <div className='flex items-center justify-end gap-2'>
-                      状态
-                      <Switch
-                        checked={allActive}
-                        className={!allActive && someActive ? 'opacity-60' : undefined}
-                        disabled={filteredModels.length === 0 || toggleAll.isPending}
-                        onCheckedChange={(v) => toggleAll.mutate(v ? 'active' : 'disabled')}
-                        aria-label={allActive ? '停用当前列表模型' : '启用当前列表模型'}
-                        title={filtering ? (allActive ? '一键停用当前筛选结果' : '一键启用当前筛选结果') : allActive ? '一键停用全部' : '一键启用全部'}
-                      />
-                    </div>
-                  </TableHead>
+                  <TableHead className='text-end'>状态</TableHead>
                   <TableHead className='w-60 text-end'>操作</TableHead>
                 </TableRow>
               </TableHeader>
@@ -316,6 +351,8 @@ export function Providers() {
         </Card>
       </div>
 
+      {transfer === 'export' && <ExportDialog providers={providers.data ?? []} onClose={() => setTransfer(null)} />}
+      {transfer === 'import' && <ImportDialog onClose={() => setTransfer(null)} onImported={() => refresh()} />}
       <ProviderDialog target={providerTarget} onClose={() => setProviderTarget(null)} onSaved={(p, changed) => { setSelectedId(p.id); refresh(changed) }} />
       <ModelDialog target={modelTarget} providerId={selected?.id} onClose={() => setModelTarget(null)} onSaved={() => refresh()} />
       <ConfirmDialog

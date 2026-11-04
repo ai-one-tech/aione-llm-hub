@@ -413,3 +413,55 @@ func (h *providerHandler) deleteModel(c *gin.Context) {
 	}
 	c.Status(204)
 }
+
+// ExportProvidersRequest 导出请求。
+type ExportProvidersRequest struct {
+	IDs []int64 `json:"ids" binding:"required"`
+}
+
+// exportProviders 导出供应商配置
+//
+//	@Summary	导出供应商配置（含明文凭证与模型启停状态）
+//	@Tags		admin-provider
+//	@Accept		json
+//	@Produce	json
+//	@Param		body	body		ExportProvidersRequest	true	"供应商 ID 列表"
+//	@Success	200		{object}	admin.TransferData
+//	@Router		/api/admin/providers/export [post]
+func (h *providerHandler) exportProviders(c *gin.Context) {
+	var req ExportProvidersRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("ids 必填"))
+		return
+	}
+	data, err := h.uc.ExportProviders(c.Request.Context(), req.IDs)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(200, data)
+}
+
+// importProviders 导入供应商配置
+//
+//	@Summary	导入供应商配置（同名覆盖更新，其余新建）
+//	@Tags		admin-provider
+//	@Accept		json
+//	@Produce	json
+//	@Param		body	body		admin.TransferData	true	"导出得到的配置"
+//	@Success	200		{object}	admin.ImportResult
+//	@Failure	400		{object}	ErrorResponse
+//	@Router		/api/admin/providers/import [post]
+func (h *providerHandler) importProviders(c *gin.Context) {
+	var req admin.TransferData
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("导入内容不是合法的 JSON"))
+		return
+	}
+	res, err := h.uc.ImportProviders(c.Request.Context(), &req)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(200, res)
+}

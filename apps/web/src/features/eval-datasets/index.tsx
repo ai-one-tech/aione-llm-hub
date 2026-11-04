@@ -57,7 +57,7 @@ function DatasetDialog({ target, onClose, onSaved }: { target: EvalDataset | 'ne
             {editing
               ? <Input disabled value={editing.sceneCode} />
               : <SearchSelect value={sceneId} onChange={setSceneId} allLabel='请选择场景'
-                  options={(scenes.data ?? []).map((s) => ({ value: String(s.id), label: s.name, hint: s.sceneCode }))} />}
+                  options={(scenes.data ?? []).filter((s) => s.taskType !== 'embedding').map((s) => ({ value: String(s.id), label: s.name, hint: s.sceneCode }))} />}
           </Field>
           <Field label='描述'><Textarea rows={3} {...register('description')} /></Field>
         </form>

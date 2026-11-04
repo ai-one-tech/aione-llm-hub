@@ -60,6 +60,13 @@ type Provider interface {
 	Headers(credential string) map[string]string
 }
 
+// Embedder Provider 可选实现：embeddings 透传。请求体与响应字节原样转发，Usage 仅旁路解析。
+type Embedder interface {
+	Embed(ctx context.Context, req *UpstreamRequest) (*UpstreamResponse, error)
+	// EmbeddingsURL 返回调用上游 embeddings 时实际请求的完整 URL。
+	EmbeddingsURL(baseURL string) string
+}
+
 // ProviderFactory 按供应商类型返回实现。
 type ProviderFactory interface {
 	For(providerType string) (Provider, error)

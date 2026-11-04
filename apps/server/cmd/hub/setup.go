@@ -43,6 +43,11 @@ func (b *setupBackend) ConfigWritable() error {
 
 func (b *setupBackend) CurrentSessionSecret() string { return b.cfg.Settings.Lookup("SESSION_SECRET") }
 
+func (b *setupBackend) CurrentEmail() setup.EmailInput {
+	l := b.cfg.Settings.Lookup
+	return setup.EmailInput{Endpoint: l("EMAIL_ENDPOINT"), APIKey: l("EMAIL_API_KEY"), FromAddress: l("EMAIL_FROM_ADDRESS"), FromName: l("EMAIL_FROM_NAME")}
+}
+
 func (b *setupBackend) Migrate(dsn string, progress func(applied, total int)) error {
 	return db.MigrateUpWithProgress(dsn, b.cfg.MigrationsDir, progress)
 }
@@ -57,7 +62,7 @@ func (b *setupBackend) Connect(ctx context.Context, dsn string) (setup.Session, 
 
 // Persist 把连接串、会话密钥与「已完成初始化」标记写入设置文件，并标记为进程已采用（系统设置页不再提示待重启）。
 // 会话密钥总是落盘到设置文件，不依赖 .env；仅当它由环境变量控制时无法写入，此时只允许与环境变量值一致。
-func (b *setupBackend) Persist(dsn, sessionSecret string) error {
+func (b *setupBackend) Persist(dsn, sessionSecret string, email map[string]string) error {
 	changes := map[string]string{"DATABASE_URL": dsn, "SETUP_COMPLETED": "true"}
 	if b.cfg.Settings.LockedByEnv("SESSION_SECRET") {
 		if sessionSecret != b.cfg.Settings.Lookup("SESSION_SECRET") {
@@ -66,10 +71,18 @@ func (b *setupBackend) Persist(dsn, sessionSecret string) error {
 	} else {
 		changes["SESSION_SECRET"] = sessionSecret
 	}
+	// 邮件配置可选；被环境变量控制的项以环境变量为准，不写入
+	applied := []string{"DATABASE_URL", "SESSION_SECRET", "SETUP_COMPLETED"}
+	for k, v := range email {
+		if !b.cfg.Settings.LockedByEnv(k) {
+			changes[k] = v
+			applied = append(applied, k)
+		}
+	}
 	if err := b.cfg.Settings.Save(changes); err != nil {
 		return err
 	}
-	b.cfg.Settings.MarkApplied("DATABASE_URL", "SESSION_SECRET", "SETUP_COMPLETED")
+	b.cfg.Settings.MarkApplied(applied...)
 	return nil
 }
 

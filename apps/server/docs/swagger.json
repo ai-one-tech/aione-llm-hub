@@ -302,6 +302,117 @@
                 }
             }
         },
+        "/api/admin/auth/register/complete": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "完成注册并登录",
+                "parameters": [
+                    {
+                        "description": "注册信息",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.CompleteRegistrationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.MeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/auth/register/send-code": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "发送注册/登录验证码",
+                "parameters": [
+                    {
+                        "description": "邮箱",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.SendCodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/auth/register/verify-code": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "校验验证码（老用户直接登录，新用户返回注册凭证）",
+                "parameters": [
+                    {
+                        "description": "邮箱与验证码",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.VerifyCodeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.VerifyCodeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/call-logs": {
             "get": {
                 "description": "不传时间范围则查询全部，显式指定开始时间时最大跨度 30 天",
@@ -1421,6 +1532,46 @@
                 }
             }
         },
+        "/api/admin/invitations/{token}/accept": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-invitation"
+                ],
+                "summary": "接受邀请（当前登录账号）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "邀请 token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.AcceptInvitationResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/models": {
             "get": {
                 "produces": [
@@ -1925,6 +2076,78 @@
                 }
             }
         },
+        "/api/admin/providers/export": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-provider"
+                ],
+                "summary": "导出供应商配置（含明文凭证与模型启停状态）",
+                "parameters": [
+                    {
+                        "description": "供应商 ID 列表",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.ExportProvidersRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/admin.TransferData"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/providers/import": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-provider"
+                ],
+                "summary": "导入供应商配置（同名覆盖更新，其余新建）",
+                "parameters": [
+                    {
+                        "description": "导出得到的配置",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admin.TransferData"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/admin.ImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/providers/{id}": {
             "get": {
                 "produces": [
@@ -2318,6 +2541,47 @@
                             "items": {
                                 "$ref": "#/definitions/http.SceneActivationDTO"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/scenes/{id}/copy": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-scene"
+                ],
+                "summary": "复制 Scene（含全部版本，名称加「 副本」、编码加「_copy」）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Scene ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/http.SceneDTO"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
                         }
                     }
                 }
@@ -3274,7 +3538,195 @@
                 }
             }
         },
+        "/api/admin/workspaces/{id}/invitations": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-workspace"
+                ],
+                "summary": "工作空间待处理邀请",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "工作空间 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/http.InvitationDTO"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-workspace"
+                ],
+                "summary": "邮箱邀请成员（邮件发送失败时仍返回邀请链接）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "工作空间 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "邀请",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.InviteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/http.InviteResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/workspaces/{id}/invitations/{invId}": {
+            "delete": {
+                "tags": [
+                    "admin-workspace"
+                ],
+                "summary": "撤销邀请",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "工作空间 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "邀请 ID",
+                        "name": "invId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/api/admin/workspaces/{id}/invitations/{invId}/resend": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-workspace"
+                ],
+                "summary": "重发邀请（刷新链接与有效期）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "工作空间 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "邀请 ID",
+                        "name": "invId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "站点地址",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/http.ResendInvitationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.InviteResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/workspaces/{id}/members": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-workspace"
+                ],
+                "summary": "工作空间成员列表（空间成员与超级管理员可见）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "工作空间 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.WorkspaceMembersResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            },
             "put": {
                 "consumes": [
                     "application/json"
@@ -3313,6 +3765,174 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/workspaces/{id}/members/{userId}": {
+            "delete": {
+                "tags": [
+                    "admin-workspace"
+                ],
+                "summary": "移除工作空间成员",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "工作空间 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "用户 ID",
+                        "name": "userId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/workspaces/{id}/members/{userId}/role": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-workspace"
+                ],
+                "summary": "调整工作空间成员角色",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "工作空间 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "用户 ID",
+                        "name": "userId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "角色",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.SetMemberRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/public/invitations/{token}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-invitation"
+                ],
+                "summary": "邀请预览（无需登录）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "邀请 token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.InvitationPreviewResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/public/invitations/{token}/register": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-invitation"
+                ],
+                "summary": "凭邀请自助注册并登录",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "邀请 token",
+                        "name": "token",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "注册信息",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.RegisterByInvitationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.MeResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/http.ErrorResponse"
                         }
@@ -3478,6 +4098,25 @@
                 }
             }
         },
+        "/docs/usage.md": {
+            "get": {
+                "produces": [
+                    "text/plain"
+                ],
+                "tags": [
+                    "system"
+                ],
+                "summary": "使用说明（Markdown）",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/healthz": {
             "get": {
                 "produces": [
@@ -3523,6 +4162,59 @@
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/http.ChatCompletionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.OpenAIErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/http.OpenAIErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/embeddings": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "model 填 sceneCode，取其生效版本的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "openai"
+                ],
+                "summary": "OpenAI 兼容 embeddings",
+                "parameters": [
+                    {
+                        "description": "OpenAI embeddings 请求（model、input 必填）",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 ],
@@ -3730,6 +4422,80 @@
         }
     },
     "definitions": {
+        "admin.ImportResult": {
+            "type": "object",
+            "properties": {
+                "models": {
+                    "type": "integer"
+                },
+                "providers": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admin.TransferData": {
+            "type": "object",
+            "properties": {
+                "providers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.TransferProvider"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admin.TransferModel": {
+            "type": "object",
+            "properties": {
+                "capabilities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "contextLength": {
+                    "type": "integer"
+                },
+                "modelId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "admin.TransferProvider": {
+            "type": "object",
+            "properties": {
+                "baseUrl": {
+                    "type": "string"
+                },
+                "credential": {
+                    "type": "string"
+                },
+                "models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.TransferModel"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "admin.VersionDiff": {
             "type": "object",
             "properties": {
@@ -3893,6 +4659,14 @@
                     "type": "string"
                 },
                 "row": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.AcceptInvitationResponse": {
+            "type": "object",
+            "properties": {
+                "workspaceId": {
                     "type": "integer"
                 }
             }
@@ -4279,6 +5053,25 @@
             "properties": {
                 "content": {},
                 "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.CompleteRegistrationRequest": {
+            "type": "object",
+            "required": [
+                "password",
+                "registerToken",
+                "username"
+            ],
+            "properties": {
+                "password": {
+                    "type": "string"
+                },
+                "registerToken": {
+                    "type": "string"
+                },
+                "username": {
                     "type": "string"
                 }
             }
@@ -4990,12 +5783,117 @@
                 }
             }
         },
+        "http.ExportProvidersRequest": {
+            "type": "object",
+            "required": [
+                "ids"
+            ],
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
         "http.HealthResponse": {
             "type": "object",
             "properties": {
                 "status": {
                     "type": "string",
                     "example": "ok"
+                }
+            }
+        },
+        "http.InvitationDTO": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "invitedBy": {
+                    "type": "string"
+                },
+                "lastSendError": {
+                    "type": "string"
+                },
+                "lastSentAt": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "status": {
+                    "description": "pending / expired",
+                    "type": "string"
+                }
+            }
+        },
+        "http.InvitationPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "invitedBy": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "userExists": {
+                    "type": "boolean"
+                },
+                "workspaceName": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.InviteRequest": {
+            "type": "object",
+            "required": [
+                "email",
+                "role"
+            ],
+            "properties": {
+                "baseUrl": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.InviteResponse": {
+            "type": "object",
+            "properties": {
+                "emailSent": {
+                    "type": "boolean"
+                },
+                "invitation": {
+                    "$ref": "#/definitions/http.InvitationDTO"
+                },
+                "inviteUrl": {
+                    "type": "string"
+                },
+                "sendError": {
+                    "type": "string"
                 }
             }
         },
@@ -5096,6 +5994,10 @@
                     "type": "string"
                 },
                 "owned_by": {
+                    "type": "string"
+                },
+                "task_type": {
+                    "description": "chat 推理 / embedding 嵌入（embedding 场景请调用 /v1/embeddings，无变量）",
                     "type": "string"
                 },
                 "variables": {
@@ -5487,6 +6389,33 @@
                 }
             }
         },
+        "http.RegisterByInvitationRequest": {
+            "type": "object",
+            "required": [
+                "displayName",
+                "password",
+                "username"
+            ],
+            "properties": {
+                "displayName": {
+                    "type": "string"
+                },
+                "password": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.ResendInvitationRequest": {
+            "type": "object",
+            "properties": {
+                "baseUrl": {
+                    "type": "string"
+                }
+            }
+        },
         "http.ResetPasswordRequest": {
             "type": "object",
             "required": [
@@ -5577,6 +6506,10 @@
                 "status": {
                     "type": "string"
                 },
+                "taskType": {
+                    "description": "chat 推理 / embedding 嵌入，创建后不可修改",
+                    "type": "string"
+                },
                 "updatedAt": {
                     "type": "string"
                 }
@@ -5595,7 +6528,11 @@
                     "type": "string"
                 },
                 "sceneCode": {
-                    "description": "创建时可选，留空由后端生成 10 位小写字母",
+                    "description": "创建时可选，留空由后端生成 10 位小写字母；修改时留空表示不变",
+                    "type": "string"
+                },
+                "taskType": {
+                    "description": "创建时可选 chat（默认）/ embedding；创建后不可修改，修改时传入不同值返回 400",
                     "type": "string"
                 }
             }
@@ -5664,8 +6601,7 @@
         "http.SceneVersionRequest": {
             "type": "object",
             "required": [
-                "modelId",
-                "promptTemplate"
+                "modelId"
             ],
             "properties": {
                 "expectedLatestVersionId": {
@@ -5683,6 +6619,7 @@
                     "additionalProperties": {}
                 },
                 "promptTemplate": {
+                    "description": "推理场景必填；嵌入场景忽略",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/domain.PromptMessage"
@@ -5702,6 +6639,28 @@
                     "items": {
                         "$ref": "#/definitions/domain.VariableDef"
                     }
+                }
+            }
+        },
+        "http.SendCodeRequest": {
+            "type": "object",
+            "required": [
+                "email"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.SetMemberRoleRequest": {
+            "type": "object",
+            "required": [
+                "role"
+            ],
+            "properties": {
+                "role": {
+                    "type": "string"
                 }
             }
         },
@@ -6216,6 +7175,35 @@
                 }
             }
         },
+        "http.VerifyCodeRequest": {
+            "type": "object",
+            "required": [
+                "code",
+                "email"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.VerifyCodeResponse": {
+            "type": "object",
+            "properties": {
+                "isNewUser": {
+                    "type": "boolean"
+                },
+                "me": {
+                    "$ref": "#/definitions/http.MeResponse"
+                },
+                "registerToken": {
+                    "type": "string"
+                }
+            }
+        },
         "http.VersionCompareResponse": {
             "type": "object",
             "properties": {
@@ -6275,8 +7263,56 @@
                 "name": {
                     "type": "string"
                 },
+                "role": {
+                    "description": "当前账号在该空间的角色：super / admin / member（仅列表接口填充）",
+                    "type": "string"
+                },
                 "updatedAt": {
                     "type": "string"
+                }
+            }
+        },
+        "http.WorkspaceMemberDTO": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "joinedAt": {
+                    "type": "string"
+                },
+                "lastLoginAt": {
+                    "type": "string"
+                },
+                "role": {
+                    "description": "admin / member",
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "integer"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.WorkspaceMembersResponse": {
+            "type": "object",
+            "properties": {
+                "canManage": {
+                    "type": "boolean"
+                },
+                "members": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.WorkspaceMemberDTO"
+                    }
                 }
             }
         },

@@ -10,7 +10,8 @@ cells:
         pnpm dev:server
     cwd: .
     delay: 0
-    env: {}
+    env:
+      APP_ENV: local-dev
     envFiles: []
     id: cell-2
     order: 2
@@ -45,7 +46,7 @@ cells:
     cwd: .
     delay: 0
     env:
-      APP_ENV: local-uat
+      APP_ENV: local-dev
     envFiles: []
     id: cell-4
     order: 4

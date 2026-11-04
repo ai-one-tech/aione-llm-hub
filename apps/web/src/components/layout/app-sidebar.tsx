@@ -7,7 +7,7 @@ import {
   SidebarHeader,
   SidebarRail,
 } from '@/components/ui/sidebar'
-import { sidebarData } from './data/sidebar-data'
+import { sidebarData, superOnlyUrls } from './data/sidebar-data'
 import { NavGroup } from './nav-group'
 import { NavUser } from './nav-user'
 import { WorkspaceSwitcher } from './workspace-switcher'
@@ -15,10 +15,10 @@ import { WorkspaceSwitcher } from './workspace-switcher'
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
   const isSuper = useAuthStore((s) => s.auth.user?.isSuper)
-  // 用户仅超级管理员可见
+  // 用户、系统设置仅超级管理员可见
   const navGroups = sidebarData.navGroups.map((g) => ({
     ...g,
-    items: g.items.filter((i) => isSuper || i.url !== '/users'),
+    items: g.items.filter((i) => isSuper || !superOnlyUrls.includes(i.url ?? '')),
   }))
   return (
     <Sidebar collapsible={collapsible} variant={variant}>

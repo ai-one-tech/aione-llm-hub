@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"errors"
+	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -28,24 +29,29 @@ func NewAuthUsecase(repo port.AdminUserRepository) *AuthUsecase {
 	return &AuthUsecase{repo: repo}
 }
 
-// Login 校验凭据并返回该用户是否为超级管理员；不区分「用户不存在」与「密码错误」，停用状态仅在密码正确后提示。
-func (u *AuthUsecase) Login(ctx context.Context, username, password string) (bool, error) {
-	user, err := u.repo.GetByUsername(ctx, username)
+// Login 校验凭据并返回该用户。identifier 可为用户名或邮箱（先按用户名查，未命中且含 @ 时再按邮箱查）；
+// 不区分「用户不存在」与「密码错误」，停用状态仅在密码正确后提示。
+func (u *AuthUsecase) Login(ctx context.Context, identifier, password string) (*domain.AdminUser, error) {
+	identifier = strings.TrimSpace(identifier)
+	user, err := u.repo.GetByUsername(ctx, identifier)
+	if errors.Is(err, domain.ErrNotFound) && strings.Contains(identifier, "@") {
+		user, err = u.repo.GetByEmail(ctx, strings.ToLower(identifier))
+	}
 	if errors.Is(err, domain.ErrNotFound) {
 		_ = bcrypt.CompareHashAndPassword([]byte(dummyHash), []byte(password))
-		return false, apperr.Unauthorized("用户名或密码错误")
+		return nil, apperr.Unauthorized("用户名或密码错误")
 	}
 	if err != nil {
-		return false, apperr.Internal(err)
+		return nil, apperr.Internal(err)
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
-		return false, apperr.Unauthorized("用户名或密码错误")
+		return nil, apperr.Unauthorized("用户名或密码错误")
 	}
 	if user.Status != domain.StatusActive {
-		return false, apperr.Forbidden("账号已停用")
+		return nil, apperr.Forbidden("账号已停用")
 	}
 	_ = u.repo.TouchLogin(ctx, user.ID) // 最近登录时间仅作展示，失败不影响登录
-	return user.IsSuper, nil
+	return user, nil
 }
 
 // CheckActive 校验会话对应的用户仍存在且启用（删除/停用后已签发的会话立即失效），并返回该用户。

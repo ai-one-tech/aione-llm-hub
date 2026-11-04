@@ -31,6 +31,16 @@ type SetupStatusResponse struct {
 	DatabasePrefill *SetupPrefillDTO `json:"databasePrefill,omitempty"`
 	// SessionSecret 已存在的会话密钥（回填用）
 	SessionSecret string `json:"sessionSecret"`
+	// Email 已配置的邮件服务（回填用）
+	Email SetupEmailDTO `json:"email"`
+}
+
+// SetupEmailDTO 邮件服务配置（Resend 兼容）；全部留空表示不配置，验证码仅写入服务日志。
+type SetupEmailDTO struct {
+	Endpoint    string `json:"endpoint"`
+	APIKey      string `json:"apiKey"`
+	FromAddress string `json:"fromAddress"`
+	FromName    string `json:"fromName"`
 }
 
 // SetupPrefillDTO 已配置的数据库连接信息（用于回填页面）。
@@ -67,6 +77,8 @@ type SetupInitializeRequest struct {
 	AdminPassword string `json:"adminPassword" binding:"required"`
 	// SessionSecret 会话密钥：留空沿用已有值或自动生成
 	SessionSecret string `json:"sessionSecret"`
+	// Email 邮件服务（注册验证码）：可选，留空沿用已有配置
+	Email SetupEmailDTO `json:"email"`
 	// ExistingDataAction 目标库已初始化时的处理方式：reset 清空所有数据重新初始化，skip 跳过数据库初始化
 	ExistingDataAction string `json:"existingDataAction" enums:"reset,skip"`
 	// ResetConfirm 选择 reset 时必须输入的数据库名（不可恢复操作的二次确认）
@@ -101,6 +113,7 @@ func toSetupStatus(s setup.Status) SetupStatusResponse {
 	}
 	return SetupStatusResponse{
 		DatabasePrefill: pf, SessionSecret: s.SessionSecret,
+		Email:       SetupEmailDTO{Endpoint: s.Email.Endpoint, APIKey: s.Email.APIKey, FromAddress: s.Email.FromAddress, FromName: s.Email.FromName},
 		Initialized: s.Initialized, State: s.State, Phase: s.Phase, Message: s.Message,
 		MigrationApplied: s.MigrationApplied, MigrationTotal: s.MigrationTotal,
 		LocalDatabaseAvailable: s.LocalDatabaseAvailable, TokenRequired: s.TokenRequired,
@@ -191,6 +204,7 @@ func (h *setupHandler) initialize(c *gin.Context) {
 	in := req.toInput()
 	in.AdminUsername, in.AdminPassword, in.SessionSecret = req.AdminUsername, req.AdminPassword, req.SessionSecret
 	in.ExistingDataAction, in.ResetConfirm = req.ExistingDataAction, req.ResetConfirm
+	in.Email = setup.EmailInput{Endpoint: req.Email.Endpoint, APIKey: req.Email.APIKey, FromAddress: req.Email.FromAddress, FromName: req.Email.FromName}
 	if err := h.uc.Initialize(in); err != nil {
 		fail(c, err)
 		return

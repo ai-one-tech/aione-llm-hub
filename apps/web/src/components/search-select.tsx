@@ -63,7 +63,7 @@ export function SearchSelect({ value, onChange, options, allLabel, placeholder =
           <CommandInput placeholder={placeholder} />
           {showTabs && (
             <div
-              className='flex w-0 min-w-full gap-1.5 overflow-x-auto border-b px-2 py-1.5 [scrollbar-width:thin]'
+              className='flex w-0 min-w-full gap-1.5 overflow-x-auto border-b px-2 pt-1.5 pb-3.5 [scrollbar-width:thin]'
               onWheel={(e) => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY }}
             >
               {[['', '全部', options.length] as const, ...[...tabCounts].map(([g, n]) => [g, g, n] as const)].map(([g, label, n]) => (

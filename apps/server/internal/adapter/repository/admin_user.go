@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aione-llm-hub/server/internal/domain"
@@ -19,7 +20,7 @@ func NewAdminUserRepository(pool *pgxpool.Pool) port.AdminUserRepository {
 
 func toAdminUser(r sqlc.AdminUser) domain.AdminUser {
 	return domain.AdminUser{
-		ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, PasswordHash: r.PasswordHash,
+		ID: r.ID, Username: r.Username, DisplayName: r.DisplayName, Email: r.Email.String, PasswordHash: r.PasswordHash,
 		IsSuper: r.IsSuper, Status: r.Status, LastLoginAt: tsPtr(r.LastLoginAt), CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
@@ -52,6 +53,19 @@ func (r *adminUserRepository) Get(ctx context.Context, id int64) (*domain.AdminU
 
 func (r *adminUserRepository) GetByUsername(ctx context.Context, username string) (*domain.AdminUser, error) {
 	row, err := r.q.GetAdminUserByUsername(ctx, username)
+	return r.one(row, err)
+}
+
+func (r *adminUserRepository) GetByEmail(ctx context.Context, email string) (*domain.AdminUser, error) {
+	row, err := r.q.GetAdminUserByEmail(ctx, pgtype.Text{String: email, Valid: true})
+	return r.one(row, err)
+}
+
+func (r *adminUserRepository) CreateWithEmail(ctx context.Context, username, displayName, email, passwordHash, createdBy string) (*domain.AdminUser, error) {
+	row, err := r.q.CreateAdminUserWithEmail(ctx, sqlc.CreateAdminUserWithEmailParams{
+		Username: username, DisplayName: displayName, PasswordHash: passwordHash, CreatedBy: createdBy,
+		Email: pgtype.Text{String: email, Valid: true},
+	})
 	return r.one(row, err)
 }
 

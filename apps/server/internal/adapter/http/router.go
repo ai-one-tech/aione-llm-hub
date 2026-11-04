@@ -21,6 +21,8 @@ type Deps struct {
 	Workspace      *admin.WorkspaceUsecase
 	Auth           *admin.AuthUsecase
 	User           *admin.UserUsecase
+	Register       *admin.RegisterUsecase
+	Team           *admin.TeamUsecase
 	Membership     *admin.MembershipUsecase
 	Provider       *admin.ProviderUsecase
 	Scene          *admin.SceneUsecase
@@ -50,6 +52,7 @@ func NewRouter(d Deps) *gin.Engine {
 	r.Use(gin.Recovery(), requestID(), accessLog())
 
 	r.GET("/healthz", healthz)
+	r.GET("/docs/usage.md", usageDocMarkdown) // 公开：无需登录，供 AI Agent 读取
 	r.GET("/api/version", version)
 	r.GET("/api/setup/status", setupStatusInitialized) // 正常模式恒为已初始化；安装接口不在此注册
 
@@ -60,6 +63,7 @@ func NewRouter(d Deps) *gin.Engine {
 	// 调用入口：API Key 鉴权，不使用管理端会话
 	gh := &gatewayHandler{svc: d.Gateway, maxBodyBytes: d.MaxBodyBytes, globalDebug: d.GlobalDebug}
 	r.POST("/v1/chat/completions", gh.chatCompletions)
+	r.POST("/v1/embeddings", gh.embeddings)
 	r.POST("/v1/responses", gh.responses)
 	r.POST("/v1/messages", gh.messages)
 	r.GET("/v1/models", gh.models)
@@ -70,6 +74,14 @@ func NewRouter(d Deps) *gin.Engine {
 		secure: d.CookieSecure,
 	}
 	r.POST("/api/admin/auth/login", ah.login)
+	rh := &registerHandler{uc: d.Register, auth: ah}
+	r.POST("/api/admin/auth/register/send-code", rh.sendCode)
+	r.POST("/api/admin/auth/register/verify-code", rh.verifyCode)
+	r.POST("/api/admin/auth/register/complete", rh.complete)
+	// 邀请落地：预览与凭邀请注册无需登录，token 即凭证
+	th := &teamHandler{uc: d.Team, auth: ah}
+	r.GET("/api/public/invitations/:token", th.previewInvitation)
+	r.POST("/api/public/invitations/:token/register", th.registerByInvitation)
 
 	api := r.Group("/api/admin", ah.requireSession())
 	api.POST("/auth/logout", ah.logout)
@@ -86,31 +98,45 @@ func NewRouter(d Deps) *gin.Engine {
 	api.PUT("/users/:id/workspaces", super, usrh.setWorkspaces)
 	api.DELETE("/users/:id", super, usrh.remove)
 
-	wh := &workspaceHandler{uc: d.Workspace, mem: d.Membership}
+	wh := &workspaceHandler{uc: d.Workspace, mem: d.Membership, team: d.Team}
 	api.GET("/workspaces", wh.list)
 	api.POST("/workspaces", super, wh.create)
 	api.GET("/workspaces/:id", wh.get)
-	api.PUT("/workspaces/:id", super, wh.update)
 	api.PUT("/workspaces/:id/members", super, wh.setMembers)
-	api.DELETE("/workspaces/:id", super, wh.remove)
 
-	ph := &providerHandler{uc: d.Provider}
-	api.GET("/providers", ph.listProviders)
-	api.POST("/providers", ph.createProvider)
-	api.GET("/providers/:id", ph.getProvider)
-	api.PUT("/providers/:id", ph.updateProvider)
-	api.PUT("/providers/:id/status", ph.setProviderStatus)
-	api.DELETE("/providers/:id", ph.deleteProvider)
-	api.POST("/providers/:id/sync-models", ph.syncModels)
-	api.GET("/models", ph.listModels)
-	api.POST("/models", ph.createModel)
-	api.PUT("/models/:id", ph.updateModel)
-	api.PUT("/models/:id/status", ph.setModelStatus)
-	api.DELETE("/models/:id", ph.deleteModel)
-	api.POST("/models/:id/test", ph.testModel)
+	// 成员与邀请：空间成员可查看成员，超级管理员与空间管理员可邀请/调整/移除
+	manage := th.requireManage()
+	// 编辑与删除：超级管理员或该空间的管理员
+	api.PUT("/workspaces/:id", manage, wh.update)
+	api.DELETE("/workspaces/:id", manage, wh.remove)
+	api.GET("/workspaces/:id/members", th.listMembers)
+	api.PUT("/workspaces/:id/members/:userId/role", manage, th.setMemberRole)
+	api.DELETE("/workspaces/:id/members/:userId", manage, th.removeMember)
+	api.GET("/workspaces/:id/invitations", manage, th.listInvitations)
+	api.POST("/workspaces/:id/invitations", manage, th.invite)
+	api.POST("/workspaces/:id/invitations/:invId/resend", manage, th.resendInvitation)
+	api.DELETE("/workspaces/:id/invitations/:invId", manage, th.revokeInvitation)
+	api.POST("/invitations/:token/accept", th.acceptInvitation)
 
 	// 工作空间级资源：需要 X-Workspace-Id
 	wsAPI := api.Group("", wh.requireWorkspace())
+	ph := &providerHandler{uc: d.Provider}
+	wsAPI.GET("/providers", ph.listProviders)
+	wsAPI.POST("/providers", ph.createProvider)
+	wsAPI.POST("/providers/export", ph.exportProviders)
+	wsAPI.POST("/providers/import", ph.importProviders)
+	wsAPI.GET("/providers/:id", ph.getProvider)
+	wsAPI.PUT("/providers/:id", ph.updateProvider)
+	wsAPI.PUT("/providers/:id/status", ph.setProviderStatus)
+	wsAPI.DELETE("/providers/:id", ph.deleteProvider)
+	wsAPI.POST("/providers/:id/sync-models", ph.syncModels)
+	wsAPI.GET("/models", ph.listModels)
+	wsAPI.POST("/models", ph.createModel)
+	wsAPI.PUT("/models/:id", ph.updateModel)
+	wsAPI.PUT("/models/:id/status", ph.setModelStatus)
+	wsAPI.DELETE("/models/:id", ph.deleteModel)
+	wsAPI.POST("/models/:id/test", ph.testModel)
+
 	kh := &apiKeyHandler{uc: d.ApiKey}
 	wsAPI.GET("/api-keys", kh.list)
 	wsAPI.POST("/api-keys", kh.create)
@@ -135,8 +161,8 @@ func NewRouter(d Deps) *gin.Engine {
 	wsAPI.POST("/playground/sessions/:id/messages", pgh.append)
 
 	sth := &settingsHandler{uc: d.Settings}
-	api.GET("/settings", sth.list)
-	api.PUT("/settings", sth.update)
+	api.GET("/settings", super, sth.list)
+	api.PUT("/settings", super, sth.update)
 
 	sh := &sceneHandler{uc: d.Scene}
 	wsAPI.GET("/scenes", sh.list)

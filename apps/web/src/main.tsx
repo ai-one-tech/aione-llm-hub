@@ -23,7 +23,9 @@ import './styles/index.css'
 // 会话过期：清理登录态并跳转登录页（带回跳地址）
 function handleUnauthorized() {
   const { auth } = useAuthStore.getState()
-  if (!auth.user && router.history.location.pathname === '/sign-in') return
+  const path = router.history.location.pathname
+  // 公开页面：未登录是正常状态（邀请页用 401 探测登录态），不提示过期也不跳转
+  if (path === '/sign-in' || path === '/sign-up' || path.startsWith('/invitations/')) return
   auth.reset()
   toast.error('登录已过期，请重新登录')
   router.navigate({

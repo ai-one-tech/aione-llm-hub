@@ -22,6 +22,7 @@ type AdminUser struct {
 	UpdatedAt    time.Time
 	DeletedAt    pgtype.Timestamptz
 	IsSuper      bool
+	Email        pgtype.Text
 }
 
 type ApiKey struct {
@@ -64,6 +65,16 @@ type CallLog struct {
 	LatencyMs        int64
 	CreatedAt        time.Time
 	Source           string
+}
+
+type EmailVerificationCode struct {
+	ID         int64
+	Email      string
+	CodeHash   string
+	Attempts   int32
+	ExpiresAt  time.Time
+	ConsumedAt pgtype.Timestamptz
+	CreatedAt  time.Time
 }
 
 type EvalCandidate struct {
@@ -171,6 +182,7 @@ type Model struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeletedAt     pgtype.Timestamptz
+	WorkspaceID   int64
 }
 
 type PlaygroundMessage struct {
@@ -207,16 +219,17 @@ type PlaygroundSession struct {
 }
 
 type Provider struct {
-	ID         int64
-	Name       string
-	Type       string
-	BaseUrl    string
-	Credential string
-	Status     string
-	CreatedBy  string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	DeletedAt  pgtype.Timestamptz
+	ID          int64
+	Name        string
+	Type        string
+	BaseUrl     string
+	Credential  string
+	Status      string
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   pgtype.Timestamptz
+	WorkspaceID int64
 }
 
 type Scene struct {
@@ -291,8 +304,26 @@ type Workspace struct {
 	DeletedAt pgtype.Timestamptz
 }
 
+type WorkspaceInvitation struct {
+	ID             int64
+	WorkspaceID    int64
+	Email          string
+	Role           string
+	TokenHash      string
+	Status         string
+	InvitedBy      string
+	ExpiresAt      time.Time
+	LastSentAt     pgtype.Timestamptz
+	LastSendError  string
+	AcceptedUserID pgtype.Int8
+	AcceptedAt     pgtype.Timestamptz
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type WorkspaceMember struct {
 	WorkspaceID int64
 	UserID      int64
 	CreatedAt   time.Time
+	Role        string
 }

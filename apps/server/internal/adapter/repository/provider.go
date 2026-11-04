@@ -10,10 +10,11 @@ import (
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
-type providerRepository struct{ q *sqlc.Queries }
+// 供应商为工作空间级资源：所有访问经 withWorkspace，由 RLS 兜底隔离。
+type providerRepository struct{ pool *pgxpool.Pool }
 
 func NewProviderRepository(pool *pgxpool.Pool) port.ProviderRepository {
-	return &providerRepository{q: sqlc.New(pool)}
+	return &providerRepository{pool: pool}
 }
 
 func toProvider(r sqlc.Provider) *domain.Provider {
@@ -24,65 +25,101 @@ func toProvider(r sqlc.Provider) *domain.Provider {
 }
 
 func (r *providerRepository) List(ctx context.Context) ([]domain.Provider, error) {
-	rows, err := r.q.ListProviders(ctx)
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	out := make([]domain.Provider, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, *toProvider(row))
-	}
-	return out, nil
+	out := []domain.Provider{}
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		rows, err := q.ListProviders(ctx, ws)
+		for _, row := range rows {
+			out = append(out, *toProvider(row))
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *providerRepository) Get(ctx context.Context, id int64) (*domain.Provider, error) {
-	row, err := r.q.GetProvider(ctx, id)
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	return toProvider(row), nil
+	var out *domain.Provider
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.GetProvider(ctx, sqlc.GetProviderParams{WorkspaceID: ws, ID: id})
+		if err == nil {
+			out = toProvider(row)
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *providerRepository) Create(ctx context.Context, p *domain.Provider) (*domain.Provider, error) {
-	row, err := r.q.CreateProvider(ctx, sqlc.CreateProviderParams{
-		Name: p.Name, Type: p.Type, BaseUrl: p.BaseURL, Credential: p.Credential, CreatedBy: p.CreatedBy,
-	})
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	return toProvider(row), nil
+	var out *domain.Provider
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.CreateProvider(ctx, sqlc.CreateProviderParams{
+			WorkspaceID: ws, Name: p.Name, Type: p.Type, BaseUrl: p.BaseURL, Credential: p.Credential, CreatedBy: p.CreatedBy,
+		})
+		if err == nil {
+			out = toProvider(row)
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *providerRepository) Update(ctx context.Context, id int64, name, baseURL, credential string) (*domain.Provider, error) {
-	row, err := r.q.UpdateProvider(ctx, sqlc.UpdateProviderParams{ID: id, Name: name, BaseUrl: baseURL, Column4: credential})
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	return toProvider(row), nil
+	var out *domain.Provider
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.UpdateProvider(ctx, sqlc.UpdateProviderParams{WorkspaceID: ws, ID: id, Name: name, BaseUrl: baseURL, Column5: credential})
+		if err == nil {
+			out = toProvider(row)
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *providerRepository) SetStatus(ctx context.Context, id int64, status string) error {
-	n, err := r.q.SetProviderStatus(ctx, sqlc.SetProviderStatusParams{ID: id, Status: status})
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return mapErr(err)
+		return err
 	}
-	if n == 0 {
-		return domain.ErrNotFound
-	}
-	return nil
+	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
+		return q.SetProviderStatus(ctx, sqlc.SetProviderStatusParams{WorkspaceID: ws, ID: id, Status: status})
+	}))
 }
 
 func (r *providerRepository) Delete(ctx context.Context, id int64) error {
-	n, err := r.q.DeleteProvider(ctx, id)
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return mapErr(err)
+		return err
 	}
-	if n == 0 {
-		return domain.ErrNotFound
-	}
-	return nil
+	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
+		return q.DeleteProvider(ctx, sqlc.DeleteProviderParams{WorkspaceID: ws, ID: id})
+	}))
 }
 
 func (r *providerRepository) CountModels(ctx context.Context, id int64) (int64, error) {
-	return r.q.CountModelsOfProvider(ctx, id)
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		var err error
+		n, err = q.CountModelsOfProvider(ctx, sqlc.CountModelsOfProviderParams{WorkspaceID: ws, ProviderID: id})
+		return err
+	})
+	return n, err
 }

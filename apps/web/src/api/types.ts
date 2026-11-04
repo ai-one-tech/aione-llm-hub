@@ -14,8 +14,13 @@ export type VariableDef = {
 
 export type WorkspaceRef = Req<S['http.WorkspaceRef']>
 export type MemberRef = Req<S['http.MemberRef']>
-export type Workspace = Omit<Req<S['http.WorkspaceDTO']>, 'members'> & { members: MemberRef[] }
-export type AdminUser = Omit<Req<S['http.UserDTO']>, 'lastLoginAt' | 'workspaces'> & {
+export type WorkspaceRole = 'super' | 'admin' | 'member'
+export type Workspace = Omit<Req<S['http.WorkspaceDTO']>, 'members' | 'role'> & {
+  members: MemberRef[]
+  role: WorkspaceRole // 当前登录人在该空间的角色
+}
+export type AdminUser = Omit<Req<S['http.UserDTO']>, 'lastLoginAt' | 'workspaces' | 'email'> & {
+  email: string
   lastLoginAt: string | null
   workspaces: WorkspaceRef[]
 }
@@ -28,10 +33,13 @@ export type ApiKey = Omit<Req<S['http.ApiKeyDTO']>, 'expireAt' | 'lastUsedAt'> &
   lastUsedAt: string | null
 }
 export type ApiKeyDetail = ApiKey & { key: string }
+/** 场景类型：chat 推理 / embedding 嵌入；创建后不可修改 */
+export type SceneTaskType = 'chat' | 'embedding'
+export const SCENE_TASK_LABEL: Record<SceneTaskType, string> = { chat: '推理', embedding: '嵌入' }
 export type Scene = Omit<
   Req<S['http.SceneDTO']>,
-  'activeVersionId' | 'activatedAt'
-> & { activeVersionId: number | null; activatedAt: string | null }
+  'activeVersionId' | 'activatedAt' | 'taskType'
+> & { activeVersionId: number | null; activatedAt: string | null; taskType: SceneTaskType }
 export type SceneVersion = Omit<
   Req<S['http.SceneVersionDTO']>,
   'fallbackModelId' | 'variableDefs' | 'promptTemplate'
@@ -50,9 +58,10 @@ export type UsagePoint = Req<S['http.UsagePointDTO']>
 export type UsageRank = Req<S['http.UsageRankDTO']>
 
 export type SceneVersionInput = {
-  promptTemplate: PromptMessage[]
-  variableDefs: VariableDef[]
-  params: Record<string, unknown>
+  // 嵌入场景不含提示词模板、变量与调用参数，后端会忽略
+  promptTemplate?: PromptMessage[]
+  variableDefs?: VariableDef[]
+  params?: Record<string, unknown>
   modelId: number
   fallbackModelId?: number | null
   timeoutMs: number
@@ -264,7 +273,11 @@ export type EvalPublishResult = { versionId: number; versionNo: number; created:
 
 // 首次安装向导
 export type SetupPrefill = Req<S['http.SetupPrefillDTO']>
-export type SetupStatus = Omit<Req<S['http.SetupStatusResponse']>, 'databasePrefill'> & { databasePrefill?: SetupPrefill }
+export type SetupEmail = { endpoint: string; apiKey: string; fromAddress: string; fromName: string }
+export type SetupStatus = Omit<Req<S['http.SetupStatusResponse']>, 'databasePrefill'> & {
+  databasePrefill?: SetupPrefill
+  email?: SetupEmail
+}
 export type SetupCheck = Req<S['http.SetupCheckDTO']>
 export type SetupTestResult = Omit<Req<S['http.SetupTestResponse']>, 'checks'> & { checks: SetupCheck[] }
 export type SetupDatabaseInput = {
@@ -281,6 +294,45 @@ export type SetupInitializeInput = SetupDatabaseInput & {
   adminUsername: string
   adminPassword: string
   sessionSecret?: string
+  email?: Partial<SetupEmail>
   existingDataAction?: ExistingDataAction
   resetConfirm?: string
+}
+
+export type MemberRole = 'admin' | 'member'
+export type WorkspaceMember = {
+  userId: number
+  username: string
+  displayName: string
+  email: string
+  role: MemberRole
+  joinedAt: string
+  lastLoginAt: string | null
+  status: 'active' | 'disabled'
+}
+export type WorkspaceMembers = { canManage: boolean; members: WorkspaceMember[] }
+export type Invitation = {
+  id: number
+  email: string
+  role: MemberRole
+  status: 'pending' | 'expired'
+  invitedBy: string
+  expiresAt: string
+  lastSentAt: string | null
+  lastSendError: string
+  createdAt: string
+}
+export type InviteResult = {
+  invitation: Invitation
+  inviteUrl: string
+  emailSent: boolean
+  sendError: string
+}
+export type InvitationPreview = {
+  workspaceName: string
+  email: string
+  role: MemberRole
+  invitedBy: string
+  expiresAt: string
+  userExists: boolean
 }

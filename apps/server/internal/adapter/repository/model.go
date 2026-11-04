@@ -11,13 +11,11 @@ import (
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
-type modelRepository struct {
-	q    *sqlc.Queries
-	pool *pgxpool.Pool
-}
+// 模型为工作空间级资源：所有访问经 withWorkspace，由 RLS 兜底隔离。
+type modelRepository struct{ pool *pgxpool.Pool }
 
 func NewModelRepository(pool *pgxpool.Pool) port.ModelRepository {
-	return &modelRepository{q: sqlc.New(pool), pool: pool}
+	return &modelRepository{pool: pool}
 }
 
 func toModel(r sqlc.Model) *domain.Model {
@@ -33,68 +31,94 @@ func toModel(r sqlc.Model) *domain.Model {
 }
 
 func (r *modelRepository) List(ctx context.Context, providerID *int64) ([]domain.Model, error) {
-	arg := pgtype.Int8{}
-	if providerID != nil {
-		arg = pgtype.Int8{Int64: *providerID, Valid: true}
-	}
-	rows, err := r.q.ListModels(ctx, arg)
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	out := make([]domain.Model, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, *toModel(row))
+	arg := sqlc.ListModelsParams{WorkspaceID: ws}
+	if providerID != nil {
+		arg.ProviderID = pgtype.Int8{Int64: *providerID, Valid: true}
 	}
-	return out, nil
+	out := []domain.Model{}
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		rows, err := q.ListModels(ctx, arg)
+		for _, row := range rows {
+			out = append(out, *toModel(row))
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *modelRepository) Get(ctx context.Context, id int64) (*domain.Model, error) {
-	row, err := r.q.GetModel(ctx, id)
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	return toModel(row), nil
+	var out *domain.Model
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.GetModel(ctx, sqlc.GetModelParams{WorkspaceID: ws, ID: id})
+		if err == nil {
+			out = toModel(row)
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *modelRepository) Create(ctx context.Context, m *domain.Model) (*domain.Model, error) {
-	row, err := r.q.CreateModel(ctx, sqlc.CreateModelParams{
-		ProviderID: m.ProviderID, Name: m.Name, ModelID: m.ModelID,
-		ContextLength: m.ContextLength, Capabilities: m.Capabilities, CreatedBy: m.CreatedBy,
-	})
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	return toModel(row), nil
+	var out *domain.Model
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.CreateModel(ctx, sqlc.CreateModelParams{
+			WorkspaceID: ws, ProviderID: m.ProviderID, Name: m.Name, ModelID: m.ModelID,
+			ContextLength: m.ContextLength, Capabilities: m.Capabilities, CreatedBy: m.CreatedBy,
+		})
+		if err == nil {
+			out = toModel(row)
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *modelRepository) Update(ctx context.Context, id int64, name string, contextLength int32, capabilities []string) (*domain.Model, error) {
-	row, err := r.q.UpdateModel(ctx, sqlc.UpdateModelParams{ID: id, Name: name, ContextLength: contextLength, Capabilities: capabilities})
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return nil, mapErr(err)
+		return nil, err
 	}
-	return toModel(row), nil
+	var out *domain.Model
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.UpdateModel(ctx, sqlc.UpdateModelParams{WorkspaceID: ws, ID: id, Name: name, ContextLength: contextLength, Capabilities: capabilities})
+		if err == nil {
+			out = toModel(row)
+		}
+		return err
+	})
+	return out, mapErr(err)
 }
 
 func (r *modelRepository) SetStatus(ctx context.Context, id int64, status string) error {
-	n, err := r.q.SetModelStatus(ctx, sqlc.SetModelStatusParams{ID: id, Status: status})
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return mapErr(err)
+		return err
 	}
-	if n == 0 {
-		return domain.ErrNotFound
-	}
-	return nil
+	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
+		return q.SetModelStatus(ctx, sqlc.SetModelStatusParams{WorkspaceID: ws, ID: id, Status: status})
+	}))
 }
 
 func (r *modelRepository) Delete(ctx context.Context, id int64) error {
-	n, err := r.q.DeleteModel(ctx, id)
+	ws, err := wsOf(ctx)
 	if err != nil {
-		return mapErr(err)
+		return err
 	}
-	if n == 0 {
-		return domain.ErrNotFound
-	}
-	return nil
+	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
+		return q.DeleteModel(ctx, sqlc.DeleteModelParams{WorkspaceID: ws, ID: id})
+	}))
 }
 
 // IsReferenced 模型是否被任一工作空间的 Scene 版本引用（跨空间，使用 RLS 绕过）。
