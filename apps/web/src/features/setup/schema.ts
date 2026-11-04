@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { SetupDatabaseInput, SetupStatus } from '@/api/types'
+import type { SetupDatabaseInput, SetupInitializeInput, SetupStatus } from '@/api/types'
 
 const usernameRe = /^[A-Za-z0-9][A-Za-z0-9_.@-]{1,62}$/
 
@@ -22,12 +22,27 @@ export function makeSetupSchema(opts: { tokenRequired: boolean }) {
       sslMode: z.enum(sslModes),
       // 留空：沿用已有值或自动生成；否则按自定义值校验
       sessionSecret: z.string(),
+      // 邮件服务（注册验证码）：全部留空表示不配置
+      emailEndpoint: z.string(),
+      emailApiKey: z.string(),
+      emailFromAddress: z.string(),
+      emailFromName: z.string(),
     })
     .superRefine((v, ctx) => {
       const add = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
       if (opts.tokenRequired && !v.token.trim()) add('token', '请输入安装令牌')
       if (v.sessionSecret && v.sessionSecret.length < 16)
         add('sessionSecret', '会话密钥至少 16 个字符')
+      const mailFilled = [v.emailEndpoint, v.emailApiKey, v.emailFromAddress].filter((x) => x.trim()).length
+      if (mailFilled > 0 && mailFilled < 3) {
+        if (!v.emailEndpoint.trim()) add('emailEndpoint', '请输入邮件服务地址')
+        if (!v.emailApiKey.trim()) add('emailApiKey', '请输入 API Key')
+        if (!v.emailFromAddress.trim()) add('emailFromAddress', '请输入发件人邮箱')
+      }
+      if (v.emailEndpoint.trim() && !/^https?:\/\/[^/]+/i.test(v.emailEndpoint.trim()))
+        add('emailEndpoint', '必须是 http(s) 地址')
+      if (v.emailFromAddress.trim() && !z.string().email().safeParse(v.emailFromAddress.trim()).success)
+        add('emailFromAddress', '邮箱格式不正确')
       if (v.adminPassword !== v.confirmPassword) add('confirmPassword', '两次输入的密码不一致')
       if (v.dbType === 'remote') {
         if (!v.host.trim()) add('host', '请输入数据库地址')
@@ -42,7 +57,7 @@ export function makeSetupSchema(opts: { tokenRequired: boolean }) {
 export type SetupFormValues = z.infer<ReturnType<typeof makeSetupSchema>>
 
 // 已配置 DATABASE_URL / SESSION_SECRET 时回填到页面。
-export const defaultSetupValues = (status: Pick<SetupStatus, 'localDatabaseAvailable' | 'databasePrefill' | 'sessionSecret'>): SetupFormValues => {
+export const defaultSetupValues = (status: Pick<SetupStatus, 'localDatabaseAvailable' | 'databasePrefill' | 'sessionSecret' | 'email'>): SetupFormValues => {
   const pf = status.databasePrefill
   return {
     token: '',
@@ -57,6 +72,10 @@ export const defaultSetupValues = (status: Pick<SetupStatus, 'localDatabaseAvail
     database: pf?.database ?? '',
     sslMode: (sslModes as readonly string[]).includes(pf?.sslMode ?? '') ? (pf!.sslMode as (typeof sslModes)[number]) : 'prefer',
     sessionSecret: status.sessionSecret || '',
+    emailEndpoint: status.email?.endpoint ?? '',
+    emailApiKey: status.email?.apiKey ?? '',
+    emailFromAddress: status.email?.fromAddress ?? '',
+    emailFromName: status.email?.fromName ?? '',
   }
 }
 
@@ -72,4 +91,15 @@ export function toDatabaseInput(v: SetupFormValues): SetupDatabaseInput {
     database: v.database.trim(),
     sslMode: v.sslMode,
   }
+}
+
+// 邮件配置全部留空时不提交，沿用已有配置。
+export function toEmailInput(v: SetupFormValues): SetupInitializeInput['email'] {
+  const email = {
+    endpoint: v.emailEndpoint.trim(),
+    apiKey: v.emailApiKey.trim(),
+    fromAddress: v.emailFromAddress.trim(),
+    fromName: v.emailFromName.trim(),
+  }
+  return email.endpoint || email.apiKey || email.fromAddress ? email : undefined
 }

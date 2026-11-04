@@ -85,7 +85,7 @@ const EMPTY_FILTERS: LogFilters = { from: '', to: '', status: 'success', apiKeyI
 
 function FromLogsDialog({ datasetId, open, onClose, onSaved }: { datasetId: number; open: boolean; onClose: () => void; onSaved: () => void }) {
   const ws = useWorkspaceId()
-  const models = useQuery({ queryKey: ['models'], queryFn: () => modelApi.list(), enabled: open })
+  const models = useQuery({ queryKey: ['models', ws], queryFn: () => modelApi.list(), enabled: open })
   const apiKeys = useQuery({ queryKey: ['api-keys', ws], queryFn: apiKeyApi.list, enabled: open && ws != null })
   const [f, setF] = useState<LogFilters>(EMPTY_FILTERS)
   const [matched, setMatched] = useState<number | null>(null)

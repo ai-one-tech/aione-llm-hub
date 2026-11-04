@@ -5,7 +5,7 @@ import { setupApi } from '@/api/client'
 import type { ExistingDataAction, SetupStatus } from '@/api/types'
 import { errorMessage } from '@/lib/handle-server-error'
 import { Button } from '@/components/ui/button'
-import { toDatabaseInput, type SetupFormValues } from '../schema'
+import { toDatabaseInput, toEmailInput, type SetupFormValues } from '../schema'
 
 const allPhases = [
   { key: 'validating', label: '校验数据库' },
@@ -73,6 +73,7 @@ export function ProgressStep({ values, existingAction, resetConfirm, onBack, onD
             adminUsername: values.adminUsername.trim(),
             adminPassword: values.adminPassword,
             sessionSecret: values.sessionSecret.trim() || undefined,
+            email: toEmailInput(values),
             existingDataAction: existingAction,
             resetConfirm,
           },

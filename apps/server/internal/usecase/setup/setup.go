@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -60,6 +61,28 @@ const (
 // minServerVersionNum 最低 PostgreSQL 版本 13。
 const minServerVersionNum = 130000
 
+// EmailInput 邮件服务配置（Resend 兼容）。
+type EmailInput struct {
+	Endpoint    string
+	APIKey      string
+	FromAddress string
+	FromName    string
+}
+
+// Values 转为设置键值；仅包含非空项，空值表示沿用已有配置。
+func (e EmailInput) Values() map[string]string {
+	out := map[string]string{}
+	for k, v := range map[string]string{
+		"EMAIL_ENDPOINT": e.Endpoint, "EMAIL_API_KEY": e.APIKey,
+		"EMAIL_FROM_ADDRESS": e.FromAddress, "EMAIL_FROM_NAME": e.FromName,
+	} {
+		if v = strings.TrimSpace(v); v != "" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 // Input 向导提交的全部输入。
 type Input struct {
 	AdminUsername string
@@ -73,6 +96,8 @@ type Input struct {
 	SSLMode       string
 	// SessionSecret 会话签名密钥：留空沿用已有值或自动生成。
 	SessionSecret string
+	// Email 邮件服务（注册验证码）：可选，全部留空则不写入、沿用已有配置。
+	Email EmailInput
 	// ExistingDataAction 目标库已初始化时的选择：reset 清空重新初始化，skip 跳过数据库初始化；未初始化时留空。
 	ExistingDataAction string
 	// ResetConfirm 选择 reset 时必须原样输入的数据库名，作为不可恢复操作的二次确认。
@@ -118,8 +143,9 @@ type Status struct {
 	MigrationTotal         int
 	LocalDatabaseAvailable bool
 	TokenRequired          bool
-	Prefill                *Prefill // 已配置 DATABASE_URL 时的回填信息
-	SessionSecret          string   // 已存在的会话密钥（回填用）
+	Prefill                *Prefill   // 已配置 DATABASE_URL 时的回填信息
+	SessionSecret          string     // 已存在的会话密钥（回填用）
+	Email                  EmailInput // 已配置的邮件服务（回填用）
 }
 
 // Session 一次初始化中持有的数据库会话。Activate 成功后连接池所有权转移给应用，之后 Close 为空操作。
@@ -136,9 +162,10 @@ type Backend interface {
 	Probe(ctx context.Context, dsn string) port.DBProbeResult
 	ConfigWritable() error
 	CurrentSessionSecret() string
+	CurrentEmail() EmailInput
 	Migrate(dsn string, progress func(applied, total int)) error
 	Connect(ctx context.Context, dsn string) (Session, error)
-	Persist(dsn, sessionSecret string) error
+	Persist(dsn, sessionSecret string, email map[string]string) error
 }
 
 // Usecase 安装向导用例。
@@ -194,7 +221,7 @@ func (u *Usecase) Status() Status {
 		State: u.state, Phase: u.phase, Message: u.message,
 		MigrationApplied: u.applied, MigrationTotal: u.total,
 		LocalDatabaseAvailable: u.localDSN != "", TokenRequired: u.needTok,
-		Prefill: u.prefill, SessionSecret: u.be.CurrentSessionSecret(),
+		Prefill: u.prefill, SessionSecret: u.be.CurrentSessionSecret(), Email: u.be.CurrentEmail(),
 	}
 }
 
@@ -391,6 +418,9 @@ func (u *Usecase) Initialize(in Input) error {
 	if err != nil {
 		return apperr.As(err)
 	}
+	if err := validateEmail(in.Email); err != nil {
+		return err
+	}
 	u.mu.Lock()
 	if u.state == StateRunning || u.state == StateDone {
 		u.mu.Unlock()
@@ -471,7 +501,7 @@ func (u *Usecase) execute(ctx context.Context, in Input, dsn, pw, sessionSecret 
 	}
 
 	u.set(StateRunning, PhasePersisting, "")
-	if err := u.be.Persist(dsn, sessionSecret); err != nil {
+	if err := u.be.Persist(dsn, sessionSecret, in.Email.Values()); err != nil {
 		return PhasePersisting, "保存配置失败：" + redact(err)
 	}
 
@@ -484,3 +514,21 @@ func (u *Usecase) execute(ctx context.Context, in Input, dsn, pw, sessionSecret 
 
 // ErrInitialized 供实现 Session.SeedAdmin 的一方表示库中已有管理员。
 var ErrInitialized = errors.New("数据库已初始化")
+
+// validateEmail 邮件配置要么全空，要么地址、Key、发件人齐全，避免保存后只配一半而无法发信。
+func validateEmail(e EmailInput) error {
+	v := e.Values()
+	if len(v) == 0 || (len(v) == 1 && v["EMAIL_FROM_NAME"] != "") {
+		return nil
+	}
+	if v["EMAIL_ENDPOINT"] == "" || v["EMAIL_API_KEY"] == "" || v["EMAIL_FROM_ADDRESS"] == "" {
+		return apperr.BadRequest("邮件服务需同时填写服务地址、API Key 和发件人邮箱，或全部留空")
+	}
+	if u, err := url.Parse(v["EMAIL_ENDPOINT"]); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return apperr.BadRequest("邮件服务地址必须是 http(s) 地址")
+	}
+	if a, err := mail.ParseAddress(v["EMAIL_FROM_ADDRESS"]); err != nil || a.Address != v["EMAIL_FROM_ADDRESS"] {
+		return apperr.BadRequest("发件人邮箱格式不正确")
+	}
+	return nil
+}

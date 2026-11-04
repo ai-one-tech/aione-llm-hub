@@ -75,6 +75,7 @@ func (b *fakeBackend) Probe(_ context.Context, dsn string) port.DBProbeResult {
 }
 func (b *fakeBackend) ConfigWritable() error        { return b.cfgErr }
 func (b *fakeBackend) CurrentSessionSecret() string { return b.secret }
+func (b *fakeBackend) CurrentEmail() EmailInput     { return EmailInput{} }
 func (b *fakeBackend) Migrate(_ string, cb func(a, t int)) error {
 	b.order = append(b.order, "migrate")
 	cb(1, 2)
@@ -89,7 +90,7 @@ func (b *fakeBackend) Connect(context.Context, string) (Session, error) {
 	b.sess = &fakeSession{be: b}
 	return b.sess, nil
 }
-func (b *fakeBackend) Persist(dsn, sec string) error {
+func (b *fakeBackend) Persist(dsn, sec string, _ map[string]string) error {
 	b.persisted = [2]string{dsn, sec}
 	return b.persistErr
 }
@@ -505,5 +506,26 @@ func TestInvalidExistingDataAction(t *testing.T) {
 	in.ExistingDataAction = "drop"
 	if apperr.As(New(&fakeBackend{probe: okProbe()}, "", false).Initialize(in)).Status != 400 {
 		t.Fatal("非法的处理方式应 400")
+	}
+}
+
+func TestValidateEmail(t *testing.T) {
+	ok := EmailInput{Endpoint: "https://api.resend.com", APIKey: "k", FromAddress: "noreply@example.com"}
+	cases := []struct {
+		name string
+		in   EmailInput
+		ok   bool
+	}{
+		{"全空", EmailInput{}, true},
+		{"仅发件人名称", EmailInput{FromName: "Hub"}, true},
+		{"齐全", ok, true},
+		{"缺 Key", EmailInput{Endpoint: ok.Endpoint, FromAddress: ok.FromAddress}, false},
+		{"地址非法", EmailInput{Endpoint: "ftp://x", APIKey: "k", FromAddress: ok.FromAddress}, false},
+		{"发件人非法", EmailInput{Endpoint: ok.Endpoint, APIKey: "k", FromAddress: "bad"}, false},
+	}
+	for _, c := range cases {
+		if err := validateEmail(c.in); (err == nil) != c.ok {
+			t.Errorf("%s: err=%v", c.name, err)
+		}
 	}
 }

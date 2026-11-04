@@ -144,6 +144,45 @@ export function ConfigStep({ status, initial, onNext }: Props) {
         </Field>
       </section>
 
+      <section className='grid gap-4'>
+        <div className='grid gap-1'>
+          <h3 className='text-sm font-medium'>邮件服务（可选）</h3>
+          <p className='text-xs text-muted-foreground'>
+            用于注册验证码邮件，Resend 兼容接口。全部留空则不发送邮件，验证码仅写入服务日志；之后可在系统设置中修改（需重启生效）。
+          </p>
+        </div>
+        <div className='grid gap-4 sm:grid-cols-2'>
+          <Field label='服务地址' error={errors.emailEndpoint?.message}>
+            <Input placeholder='https://api.resend.com' autoComplete='off' {...register('emailEndpoint')} />
+          </Field>
+          <Field
+            label='API Key'
+            error={errors.emailApiKey?.message}
+            hint={
+              <>
+                没有 Key？
+                <a
+                  href='https://resend.com/api-keys'
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className='underline underline-offset-4 hover:text-primary'
+                >
+                  前往 Resend 获取
+                </a>
+              </>
+            }
+          >
+            <PasswordInput autoComplete='new-password' {...register('emailApiKey')} />
+          </Field>
+          <Field label='发件人邮箱' error={errors.emailFromAddress?.message} hint='需为邮件服务已验证的域名'>
+            <Input placeholder='noreply@example.com' autoComplete='off' {...register('emailFromAddress')} />
+          </Field>
+          <Field label='发件人名称' error={errors.emailFromName?.message}>
+            <Input placeholder='AiOne LLM Hub' autoComplete='off' {...register('emailFromName')} />
+          </Field>
+        </div>
+      </section>
+
       <Button type='submit' className='justify-self-end'>
         下一步
         <ArrowRight />

@@ -14,6 +14,9 @@ import {
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
+// 仅超级管理员可见/可进入的页面
+export const superOnlyUrls = ['/users', '/settings']
+
 export const sidebarData: SidebarData = {
   navGroups: [
     {
@@ -43,16 +46,11 @@ export const sidebarData: SidebarData = {
       ],
     },
     {
-      title: '访问控制',
-      items: [
-        { title: '工作空间', url: '/workspaces', icon: Building2 },
-        { title: '用户', url: '/users', icon: Users },
-      ],
-    },
-    {
-      title: '平台配置',
+      title: '设置',
       items: [
         { title: '供应商与模型', url: '/providers', icon: Cpu },
+        { title: '工作空间', url: '/workspaces', icon: Building2 },
+        { title: '用户', url: '/users', icon: Users },
         { title: '系统设置', url: '/settings', icon: Settings },
       ],
     },

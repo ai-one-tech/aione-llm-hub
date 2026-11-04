@@ -17,6 +17,7 @@ type SceneDTO struct {
 	SceneCode       string     `json:"sceneCode"`
 	Name            string     `json:"name"`
 	Description     string     `json:"description"`
+	TaskType        string     `json:"taskType"` // chat 推理 / embedding 嵌入，创建后不可修改
 	Status          string     `json:"status"`
 	ActiveVersionID *int64     `json:"activeVersionId"`
 	ActivatedBy     string     `json:"activatedBy"`
@@ -31,6 +32,7 @@ type SceneRequest struct {
 	SceneCode   string `json:"sceneCode"` // 创建时可选，留空由后端生成 10 位小写字母；修改时留空表示不变
 	Name        string `json:"name" binding:"required"`
 	Description string `json:"description"`
+	TaskType    string `json:"taskType"` // 创建时可选 chat（默认）/ embedding；创建后不可修改，修改时传入不同值返回 400
 }
 
 // SceneVersionDTO 版本响应。
@@ -64,7 +66,7 @@ type SceneActivationDTO struct {
 
 // SceneVersionRequest 新建版本。
 type SceneVersionRequest struct {
-	PromptTemplate  []domain.PromptMessage `json:"promptTemplate" binding:"required"`
+	PromptTemplate  []domain.PromptMessage `json:"promptTemplate"` // 推理场景必填；嵌入场景忽略
 	VariableDefs    []domain.VariableDef   `json:"variableDefs"`
 	Params          map[string]any         `json:"params"`
 	ModelID         int64                  `json:"modelId" binding:"required"`
@@ -85,7 +87,7 @@ type VersionCompareResponse struct {
 
 func toSceneDTO(s *domain.Scene) SceneDTO {
 	return SceneDTO{
-		ID: s.ID, SceneCode: s.Code, Name: s.Name, Description: s.Description, Status: s.Status,
+		ID: s.ID, SceneCode: s.Code, Name: s.Name, Description: s.Description, TaskType: s.TaskType, Status: s.Status,
 		ActiveVersionID: s.ActiveVersionID, ActivatedBy: s.ActivatedBy, ActivatedAt: s.ActivatedAt,
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
@@ -171,7 +173,7 @@ func (h *sceneHandler) create(c *gin.Context) {
 		fail(c, apperr.BadRequest("name 必填"))
 		return
 	}
-	s, err := h.uc.Create(c.Request.Context(), req.SceneCode, req.Name, req.Description)
+	s, err := h.uc.Create(c.Request.Context(), req.SceneCode, req.Name, req.Description, req.TaskType)
 	if err != nil {
 		fail(c, err)
 		return
@@ -200,7 +202,7 @@ func (h *sceneHandler) update(c *gin.Context) {
 		fail(c, apperr.BadRequest("name 必填"))
 		return
 	}
-	s, err := h.uc.Update(c.Request.Context(), id, req.SceneCode, req.Name, req.Description)
+	s, err := h.uc.Update(c.Request.Context(), id, req.SceneCode, req.Name, req.Description, req.TaskType)
 	if err != nil {
 		fail(c, err)
 		return
@@ -328,7 +330,7 @@ func (h *sceneHandler) createVersion(c *gin.Context) {
 	}
 	var req SceneVersionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, apperr.BadRequest("promptTemplate 与 modelId 必填"))
+		fail(c, apperr.BadRequest("modelId 必填"))
 		return
 	}
 	v, err := h.uc.CreateVersion(c.Request.Context(), id, admin.VersionInput{
@@ -367,7 +369,7 @@ func (h *sceneHandler) updateVersion(c *gin.Context) {
 	}
 	var req SceneVersionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, apperr.BadRequest("promptTemplate 与 modelId 必填"))
+		fail(c, apperr.BadRequest("modelId 必填"))
 		return
 	}
 	v, err := h.uc.UpdateVersion(c.Request.Context(), id, vid, admin.VersionInput{

@@ -10,32 +10,39 @@ import (
 )
 
 const countModelsOfProvider = `-- name: CountModelsOfProvider :one
-SELECT count(*) FROM model WHERE provider_id = $1 AND deleted_at IS NULL
+SELECT count(*) FROM model WHERE workspace_id = $1 AND provider_id = $2 AND deleted_at IS NULL
 `
 
-func (q *Queries) CountModelsOfProvider(ctx context.Context, providerID int64) (int64, error) {
-	row := q.db.QueryRow(ctx, countModelsOfProvider, providerID)
+type CountModelsOfProviderParams struct {
+	WorkspaceID int64
+	ProviderID  int64
+}
+
+func (q *Queries) CountModelsOfProvider(ctx context.Context, arg CountModelsOfProviderParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countModelsOfProvider, arg.WorkspaceID, arg.ProviderID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createProvider = `-- name: CreateProvider :one
-INSERT INTO provider (name, type, base_url, credential, created_by)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at
+INSERT INTO provider (workspace_id, name, type, base_url, credential, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at, workspace_id
 `
 
 type CreateProviderParams struct {
-	Name       string
-	Type       string
-	BaseUrl    string
-	Credential string
-	CreatedBy  string
+	WorkspaceID int64
+	Name        string
+	Type        string
+	BaseUrl     string
+	Credential  string
+	CreatedBy   string
 }
 
 func (q *Queries) CreateProvider(ctx context.Context, arg CreateProviderParams) (Provider, error) {
 	row := q.db.QueryRow(ctx, createProvider,
+		arg.WorkspaceID,
 		arg.Name,
 		arg.Type,
 		arg.BaseUrl,
@@ -54,16 +61,22 @@ func (q *Queries) CreateProvider(ctx context.Context, arg CreateProviderParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const deleteProvider = `-- name: DeleteProvider :execrows
-UPDATE provider SET deleted_at = now(), updated_at = now() WHERE id = $1 AND deleted_at IS NULL
+UPDATE provider SET deleted_at = now(), updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
-func (q *Queries) DeleteProvider(ctx context.Context, id int64) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteProvider, id)
+type DeleteProviderParams struct {
+	WorkspaceID int64
+	ID          int64
+}
+
+func (q *Queries) DeleteProvider(ctx context.Context, arg DeleteProviderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProvider, arg.WorkspaceID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -71,11 +84,16 @@ func (q *Queries) DeleteProvider(ctx context.Context, id int64) (int64, error) {
 }
 
 const getProvider = `-- name: GetProvider :one
-SELECT id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at FROM provider WHERE id = $1 AND deleted_at IS NULL
+SELECT id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM provider WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
-func (q *Queries) GetProvider(ctx context.Context, id int64) (Provider, error) {
-	row := q.db.QueryRow(ctx, getProvider, id)
+type GetProviderParams struct {
+	WorkspaceID int64
+	ID          int64
+}
+
+func (q *Queries) GetProvider(ctx context.Context, arg GetProviderParams) (Provider, error) {
+	row := q.db.QueryRow(ctx, getProvider, arg.WorkspaceID, arg.ID)
 	var i Provider
 	err := row.Scan(
 		&i.ID,
@@ -88,16 +106,17 @@ func (q *Queries) GetProvider(ctx context.Context, id int64) (Provider, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const listProviders = `-- name: ListProviders :many
-SELECT id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at FROM provider WHERE deleted_at IS NULL ORDER BY id
+SELECT id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM provider WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY id
 `
 
-func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
-	rows, err := q.db.Query(ctx, listProviders)
+func (q *Queries) ListProviders(ctx context.Context, workspaceID int64) ([]Provider, error) {
+	rows, err := q.db.Query(ctx, listProviders, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +135,7 @@ func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -128,16 +148,17 @@ func (q *Queries) ListProviders(ctx context.Context) ([]Provider, error) {
 }
 
 const setProviderStatus = `-- name: SetProviderStatus :execrows
-UPDATE provider SET status = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL
+UPDATE provider SET status = $3, updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
 type SetProviderStatusParams struct {
-	ID     int64
-	Status string
+	WorkspaceID int64
+	ID          int64
+	Status      string
 }
 
 func (q *Queries) SetProviderStatus(ctx context.Context, arg SetProviderStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setProviderStatus, arg.ID, arg.Status)
+	result, err := q.db.Exec(ctx, setProviderStatus, arg.WorkspaceID, arg.ID, arg.Status)
 	if err != nil {
 		return 0, err
 	}
@@ -146,26 +167,28 @@ func (q *Queries) SetProviderStatus(ctx context.Context, arg SetProviderStatusPa
 
 const updateProvider = `-- name: UpdateProvider :one
 UPDATE provider
-SET name = $2, base_url = $3,
-    credential = CASE WHEN $4::text = '' THEN credential ELSE $4::text END,
+SET name = $3, base_url = $4,
+    credential = CASE WHEN $5::text = '' THEN credential ELSE $5::text END,
     updated_at = now()
-WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at
+WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
+RETURNING id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at, workspace_id
 `
 
 type UpdateProviderParams struct {
-	ID      int64
-	Name    string
-	BaseUrl string
-	Column4 string
+	WorkspaceID int64
+	ID          int64
+	Name        string
+	BaseUrl     string
+	Column5     string
 }
 
 func (q *Queries) UpdateProvider(ctx context.Context, arg UpdateProviderParams) (Provider, error) {
 	row := q.db.QueryRow(ctx, updateProvider,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Name,
 		arg.BaseUrl,
-		arg.Column4,
+		arg.Column5,
 	)
 	var i Provider
 	err := row.Scan(
@@ -179,6 +202,7 @@ func (q *Queries) UpdateProvider(ctx context.Context, arg UpdateProviderParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

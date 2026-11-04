@@ -37,3 +37,11 @@ WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: TouchAdminUserLogin :exec
 UPDATE admin_user SET last_login_at = now() WHERE id = $1;
+
+-- name: GetAdminUserByEmail :one
+SELECT * FROM admin_user WHERE email = $1 AND deleted_at IS NULL;
+
+-- name: CreateAdminUserWithEmail :one
+INSERT INTO admin_user (username, display_name, password_hash, created_by, is_super, email)
+VALUES ($1, $2, $3, $4, false, $5)
+RETURNING *;

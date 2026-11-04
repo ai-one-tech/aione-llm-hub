@@ -12,12 +12,13 @@ import (
 )
 
 const createModel = `-- name: CreateModel :one
-INSERT INTO model (provider_id, name, model_id, context_length, capabilities, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at
+INSERT INTO model (workspace_id, provider_id, name, model_id, context_length, capabilities, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id
 `
 
 type CreateModelParams struct {
+	WorkspaceID   int64
 	ProviderID    int64
 	Name          string
 	ModelID       string
@@ -28,6 +29,7 @@ type CreateModelParams struct {
 
 func (q *Queries) CreateModel(ctx context.Context, arg CreateModelParams) (Model, error) {
 	row := q.db.QueryRow(ctx, createModel,
+		arg.WorkspaceID,
 		arg.ProviderID,
 		arg.Name,
 		arg.ModelID,
@@ -49,16 +51,22 @@ func (q *Queries) CreateModel(ctx context.Context, arg CreateModelParams) (Model
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const deleteModel = `-- name: DeleteModel :execrows
-UPDATE model SET deleted_at = now(), updated_at = now() WHERE id = $1 AND deleted_at IS NULL
+UPDATE model SET deleted_at = now(), updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
-func (q *Queries) DeleteModel(ctx context.Context, id int64) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteModel, id)
+type DeleteModelParams struct {
+	WorkspaceID int64
+	ID          int64
+}
+
+func (q *Queries) DeleteModel(ctx context.Context, arg DeleteModelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteModel, arg.WorkspaceID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -66,11 +74,16 @@ func (q *Queries) DeleteModel(ctx context.Context, id int64) (int64, error) {
 }
 
 const getModel = `-- name: GetModel :one
-SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at FROM model WHERE id = $1 AND deleted_at IS NULL
+SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM model WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
-func (q *Queries) GetModel(ctx context.Context, id int64) (Model, error) {
-	row := q.db.QueryRow(ctx, getModel, id)
+type GetModelParams struct {
+	WorkspaceID int64
+	ID          int64
+}
+
+func (q *Queries) GetModel(ctx context.Context, arg GetModelParams) (Model, error) {
+	row := q.db.QueryRow(ctx, getModel, arg.WorkspaceID, arg.ID)
 	var i Model
 	err := row.Scan(
 		&i.ID,
@@ -85,18 +98,25 @@ func (q *Queries) GetModel(ctx context.Context, id int64) (Model, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const listModels = `-- name: ListModels :many
-SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at FROM model
-WHERE deleted_at IS NULL AND ($1::bigint IS NULL OR provider_id = $1)
+SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM model
+WHERE workspace_id = $1 AND deleted_at IS NULL
+  AND ($2::bigint IS NULL OR provider_id = $2)
 ORDER BY id
 `
 
-func (q *Queries) ListModels(ctx context.Context, providerID pgtype.Int8) ([]Model, error) {
-	rows, err := q.db.Query(ctx, listModels, providerID)
+type ListModelsParams struct {
+	WorkspaceID int64
+	ProviderID  pgtype.Int8
+}
+
+func (q *Queries) ListModels(ctx context.Context, arg ListModelsParams) ([]Model, error) {
+	rows, err := q.db.Query(ctx, listModels, arg.WorkspaceID, arg.ProviderID)
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +137,7 @@ func (q *Queries) ListModels(ctx context.Context, providerID pgtype.Int8) ([]Mod
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -129,16 +150,17 @@ func (q *Queries) ListModels(ctx context.Context, providerID pgtype.Int8) ([]Mod
 }
 
 const setModelStatus = `-- name: SetModelStatus :execrows
-UPDATE model SET status = $2, updated_at = now() WHERE id = $1 AND deleted_at IS NULL
+UPDATE model SET status = $3, updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
 type SetModelStatusParams struct {
-	ID     int64
-	Status string
+	WorkspaceID int64
+	ID          int64
+	Status      string
 }
 
 func (q *Queries) SetModelStatus(ctx context.Context, arg SetModelStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setModelStatus, arg.ID, arg.Status)
+	result, err := q.db.Exec(ctx, setModelStatus, arg.WorkspaceID, arg.ID, arg.Status)
 	if err != nil {
 		return 0, err
 	}
@@ -146,12 +168,13 @@ func (q *Queries) SetModelStatus(ctx context.Context, arg SetModelStatusParams) 
 }
 
 const updateModel = `-- name: UpdateModel :one
-UPDATE model SET name = $2, context_length = $3, capabilities = $4, updated_at = now()
-WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at
+UPDATE model SET name = $3, context_length = $4, capabilities = $5, updated_at = now()
+WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
+RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id
 `
 
 type UpdateModelParams struct {
+	WorkspaceID   int64
 	ID            int64
 	Name          string
 	ContextLength int32
@@ -160,6 +183,7 @@ type UpdateModelParams struct {
 
 func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model, error) {
 	row := q.db.QueryRow(ctx, updateModel,
+		arg.WorkspaceID,
 		arg.ID,
 		arg.Name,
 		arg.ContextLength,
@@ -179,6 +203,7 @@ func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

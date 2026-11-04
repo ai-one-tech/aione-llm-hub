@@ -101,7 +101,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
 
   const sceneOptions = onlyKey
     ? (keyScenes.data ?? []).map((c) => ({ value: c.id, label: c.description || c.id, hint: c.description ? c.id : undefined }))
-    : (allScenes.data ?? []).map((c) => ({
+    : (allScenes.data ?? []).filter((c) => c.taskType !== 'embedding').map((c) => ({
         value: c.sceneCode,
         label: `${c.name}${c.activeVersionId ? '' : '（未生效）'}`,
         hint: c.sceneCode,
@@ -318,12 +318,12 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
               )}
               {input.mode === 'json' && (
                 <Field label='变量（JSON 对象）' hint='缺失的变量使用场景默认值'>
-                  <Textarea className='min-h-28 font-mono text-xs' value={input.json} onChange={(e) => setInput((s) => ({ ...s, json: e.target.value }))} />
+                  <Textarea className='min-h-28 max-h-[calc(20lh+1rem+2px)] overflow-y-auto font-mono text-xs' value={input.json} onChange={(e) => setInput((s) => ({ ...s, json: e.target.value }))} />
                 </Field>
               )}
               {input.mode === 'text' && (
                 <Field label='文本' hint='不渲染场景模板，消息原样发给上游'>
-                  <Textarea className='min-h-28' value={input.text} onChange={(e) => setInput((s) => ({ ...s, text: e.target.value }))} />
+                  <Textarea className='min-h-28 max-h-[calc(20lh+1rem+2px)] overflow-y-auto' value={input.text} onChange={(e) => setInput((s) => ({ ...s, text: e.target.value }))} />
                 </Field>
               )}
 

@@ -61,7 +61,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
     staleTime: 0, // 日志是实时增长的数据，不走全局 10s 缓存
     refetchOnMount: 'always',
   })
-  const models = useQuery({ queryKey: ['models'], queryFn: () => modelApi.list() })
+  const models = useQuery({ queryKey: ['models', ws], queryFn: () => modelApi.list() })
   const scenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null })
   const apiKeys = useQuery({ queryKey: ['api-keys', ws], queryFn: apiKeyApi.list, enabled: ws != null })
   const sceneName = (code: string) => scenes.data?.find((x) => x.sceneCode === code)?.name

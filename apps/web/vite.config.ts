@@ -47,6 +47,12 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      // 公开使用说明（Markdown），无需登录
+      '^/docs/usage\\.md$': {
+        target: 'http://127.0.0.1:40001',
+        changeOrigin: true,
+        secure: false,
+      },
       // OpenAI 兼容 / 自有调用入口，便于本地联调
       '^/v1(/|$)': {
         target: 'http://127.0.0.1:40001',

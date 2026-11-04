@@ -75,11 +75,18 @@ func (u *SceneUsecase) Get(ctx context.Context, id int64) (*domain.Scene, error)
 }
 
 // Create code 留空时自动生成 10 位小写字母编码，冲突（唯一索引）则重试。
-func (u *SceneUsecase) Create(ctx context.Context, code, name, description string) (*domain.Scene, error) {
+// taskType 留空视为推理场景（chat）；类型创建后不可修改。
+func (u *SceneUsecase) Create(ctx context.Context, code, name, description, taskType string) (*domain.Scene, error) {
 	name = strings.TrimSpace(name)
 	code = strings.TrimSpace(code)
 	if name == "" {
 		return nil, apperr.BadRequest("name 不能为空")
+	}
+	if taskType == "" {
+		taskType = domain.SceneTaskChat
+	}
+	if !domain.ValidSceneTask(taskType) {
+		return nil, apperr.BadRequest("场景类型仅支持 chat（推理）或 embedding（嵌入）")
 	}
 	auto := code == ""
 	if !auto && !sceneCodeRe.MatchString(code) {
@@ -92,7 +99,7 @@ func (u *SceneUsecase) Create(ctx context.Context, code, name, description strin
 				return nil, apperr.Internal(err)
 			}
 		}
-		s, err := u.repo.Create(ctx, &domain.Scene{Code: code, Name: name, Description: description, CreatedBy: reqctx.Operator(ctx)})
+		s, err := u.repo.Create(ctx, &domain.Scene{Code: code, Name: name, Description: description, TaskType: taskType, CreatedBy: reqctx.Operator(ctx)})
 		if auto && errors.Is(err, domain.ErrConflict) && i+1 < autoCodeAttempts {
 			continue
 		}
@@ -101,7 +108,8 @@ func (u *SceneUsecase) Create(ctx context.Context, code, name, description strin
 }
 
 // Update 修改名称、描述与场景编码；code 留空表示保持不变。编码变更后新旧编码的缓存均需失效。
-func (u *SceneUsecase) Update(ctx context.Context, id int64, code, name, description string) (*domain.Scene, error) {
+// taskType 非空且与现有类型不一致时拒绝：场景类型创建后不可修改。
+func (u *SceneUsecase) Update(ctx context.Context, id int64, code, name, description, taskType string) (*domain.Scene, error) {
 	name = strings.TrimSpace(name)
 	code = strings.TrimSpace(code)
 	if name == "" {
@@ -110,6 +118,9 @@ func (u *SceneUsecase) Update(ctx context.Context, id int64, code, name, descrip
 	old, err := u.repo.Get(ctx, id)
 	if err != nil {
 		return nil, mapRepoErr(err, "Scene 不存在", "")
+	}
+	if taskType != "" && taskType != sceneTaskOf(old) {
+		return nil, apperr.BadRequest("场景类型创建后不可修改")
 	}
 	if code == "" {
 		code = old.Code
@@ -139,7 +150,7 @@ func (u *SceneUsecase) Copy(ctx context.Context, id int64) (*domain.Scene, error
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	ns, err := u.Create(ctx, src.Code+"_copy", src.Name+" 副本", src.Description)
+	ns, err := u.Create(ctx, src.Code+"_copy", src.Name+" 副本", src.Description, sceneTaskOf(src))
 	if err != nil {
 		return nil, err
 	}
@@ -197,9 +208,20 @@ func (u *SceneUsecase) usableModel(ctx context.Context, id int64, label string) 
 	return nil
 }
 
+// sceneTaskOf 场景类型；空值（历史数据/测试替身）视为推理场景。
+func sceneTaskOf(s *domain.Scene) string {
+	if s.TaskType == "" {
+		return domain.SceneTaskChat
+	}
+	return s.TaskType
+}
+
 // validateVersion 校验并规整版本输入（新建与修改共用）。
-func (u *SceneUsecase) validateVersion(ctx context.Context, in *VersionInput) error {
-	if err := domain.ValidateTemplate(in.Messages, in.Variables); err != nil {
+// 嵌入场景不含提示词模板、变量与调用参数（请求体由调用方透传），这些字段一律清空。
+func (u *SceneUsecase) validateVersion(ctx context.Context, taskType string, in *VersionInput) error {
+	if taskType == domain.SceneTaskEmbedding {
+		in.Messages, in.Variables, in.Params = []domain.PromptMessage{}, []domain.VariableDef{}, map[string]any{}
+	} else if err := domain.ValidateTemplate(in.Messages, in.Variables); err != nil {
 		return apperr.BadRequest(err.Error())
 	}
 	if in.TimeoutMS <= 0 {
@@ -237,10 +259,11 @@ func errNoChange(versionNo int32) error {
 
 // CreateVersion 保存即生成新版本；内容与当前最新版本完全一致时拒绝（避免无意义版本）。
 func (u *SceneUsecase) CreateVersion(ctx context.Context, sceneID int64, in VersionInput) (*domain.SceneVersion, error) {
-	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+	sc, err := u.repo.Get(ctx, sceneID)
+	if err != nil {
 		return nil, mapRepoErr(err, "Scene 不存在", "")
 	}
-	if err := u.validateVersion(ctx, &in); err != nil {
+	if err := u.validateVersion(ctx, sceneTaskOf(sc), &in); err != nil {
 		return nil, err
 	}
 	nv := in.toDomain(reqctx.Operator(ctx))
@@ -258,14 +281,15 @@ func (u *SceneUsecase) CreateVersion(ctx context.Context, sceneID int64, in Vers
 // UpdateVersion 保存即新增：以 versionID 为基础提交新内容，生成一条新版本（版本号 = 最大值 +1），
 // 原版本保留为历史记录；不自动设为生效，需显式 Activate。
 func (u *SceneUsecase) UpdateVersion(ctx context.Context, sceneID, versionID int64, in VersionInput) (*domain.SceneVersion, error) {
-	if _, err := u.repo.Get(ctx, sceneID); err != nil {
+	sc, err := u.repo.Get(ctx, sceneID)
+	if err != nil {
 		return nil, mapRepoErr(err, "Scene 不存在", "")
 	}
 	base, err := u.repo.GetVersion(ctx, sceneID, versionID)
 	if err != nil {
 		return nil, mapRepoErr(err, "版本不存在", "")
 	}
-	if err := u.validateVersion(ctx, &in); err != nil {
+	if err := u.validateVersion(ctx, sceneTaskOf(sc), &in); err != nil {
 		return nil, err
 	}
 	if SameContent(base, in.toDomain("")) {

@@ -7,6 +7,7 @@ type AdminUser struct {
 	ID           int64
 	Username     string
 	DisplayName  string
+	Email        string // 自助注册用户的邮箱（小写）；管理员创建/存量用户为空
 	PasswordHash string
 	IsSuper      bool   // 超级管理员：无需关联工作空间，拥有全部权限
 	Status       string // active / disabled

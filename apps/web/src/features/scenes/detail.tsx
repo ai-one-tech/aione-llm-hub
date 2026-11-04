@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, GitCompare, MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { modelApi, providerApi, sceneApi } from '@/api/client'
-import type { SceneVersion } from '@/api/types'
+import { SCENE_TASK_LABEL, type SceneVersion } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
@@ -30,8 +30,8 @@ export function SceneDetail({ sceneId }: { sceneId: number }) {
   const versions = useQuery({ queryKey: versionsKey, queryFn: () => sceneApi.versions(sceneId), enabled: ws != null })
   const activationsKey = ['scene-activations', ws, sceneId]
   const activations = useQuery({ queryKey: activationsKey, queryFn: () => sceneApi.activations(sceneId), enabled: ws != null })
-  const models = useQuery({ queryKey: ['models'], queryFn: () => modelApi.list() })
-  const providers = useQuery({ queryKey: ['providers'], queryFn: providerApi.list })
+  const models = useQuery({ queryKey: ['models', ws], queryFn: () => modelApi.list() })
+  const providers = useQuery({ queryKey: ['providers', ws], queryFn: providerApi.list })
 
   const [dialog, setDialog] = useState<VersionDialogState | null>(null)
   const [confirm, setConfirm] = useState<Confirm>(null)
@@ -77,7 +77,7 @@ export function SceneDetail({ sceneId }: { sceneId: number }) {
     <PageShell
       backTo='/scenes'
       title={scene.data ? `${scene.data.name}` : '场景'}
-      description={scene.data ? <span className='font-mono'>{scene.data.sceneCode}</span> : undefined}
+      description={scene.data ? <><span className='font-mono'>{scene.data.sceneCode}</span><Badge variant='outline' className='ms-2'>{SCENE_TASK_LABEL[scene.data.taskType] ?? scene.data.taskType}</Badge></> : undefined}
       actions={
         <>
           <Button variant='outline' disabled={selected.length !== 2} onClick={() => setComparing(true)}>
@@ -197,7 +197,7 @@ export function SceneDetail({ sceneId }: { sceneId: number }) {
           </CardContent>
         </Card>
 
-        <VersionDialog sceneId={sceneId} latestVersionId={versions.data ? (latestId ?? 0) : undefined} state={dialog} onClose={() => setDialog(null)} onSaved={refresh} />
+        <VersionDialog sceneId={sceneId} taskType={scene.data?.taskType ?? 'chat'} latestVersionId={versions.data ? (latestId ?? 0) : undefined} state={dialog} onClose={() => setDialog(null)} onSaved={refresh} />
         <SceneConfigSheet
           open={!!viewing}
           onClose={() => setViewing(null)}

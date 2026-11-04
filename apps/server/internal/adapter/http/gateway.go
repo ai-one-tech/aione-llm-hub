@@ -58,13 +58,14 @@ func toModelInfo(info *domain.SceneInfo) ModelInfo {
 	}
 	return ModelInfo{
 		ModelListItem: ModelListItem{ID: info.Code, Object: "model", OwnedBy: "aione"},
-		Description:   info.Description, Variables: vars,
+		TaskType:      info.TaskType, Description: info.Description, Variables: vars,
 	}
 }
 
 // ModelInfo 模型检索响应：OpenAI 标准字段之外，附带场景描述与生效版本的变量定义。
 type ModelInfo struct {
 	ModelListItem
+	TaskType    string          `json:"task_type"` // chat 推理 / embedding 嵌入（embedding 场景请调用 /v1/embeddings，无变量）
 	Description string          `json:"description"`
 	Variables   []ModelVariable `json:"variables"`
 }
@@ -424,6 +425,59 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 	}
 	err = h.svc.Execute(c.Request.Context(), in, sink)
 	if err != nil && !sink.started {
+		openAIError(c, err)
+	}
+}
+
+// embeddings OpenAI 兼容 embeddings 透传
+//
+//	@Summary		OpenAI 兼容 embeddings
+//	@Description	model 填 sceneCode，取其生效版本的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志
+//	@Tags			openai
+//	@Security		BearerAuth
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		map[string]any	true	"OpenAI embeddings 请求（model、input 必填）"
+//	@Success		200		{object}	map[string]any
+//	@Failure		400		{object}	OpenAIErrorResponse
+//	@Failure		401		{object}	OpenAIErrorResponse
+//	@Router			/v1/embeddings [post]
+func (h *gatewayHandler) embeddings(c *gin.Context) {
+	key, err := h.svc.Authenticate(c.Request.Context(), bearerToken(c))
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
+	var req struct {
+		Model string `json:"model"`
+		Input any    `json:"input"`
+		BizID string `json:"biz_id"`
+	}
+	if err := h.readJSON(c, &req); err != nil {
+		openAIError(c, err)
+		return
+	}
+	if strings.TrimSpace(req.Model) == "" {
+		openAIError(c, apperr.BadRequest("model 必填，应填写 sceneCode"))
+		return
+	}
+	if req.Input == nil {
+		openAIError(c, apperr.BadRequest("input 必填"))
+		return
+	}
+	bizID, err := bizIDOf(c, req.BizID)
+	if err != nil {
+		openAIError(c, err)
+		return
+	}
+	logDebug := h.logDebugOn(false)
+	ch, cb := clientRequest(c, true) // 上下文日志始终记录客户端请求
+	sink := &ginSink{c: c}
+	in := gateway.EmbeddingInput{
+		Key: key, SceneCode: req.Model, Body: passthroughFields(c, "biz_id"), BizID: bizID, Source: callSourceOf(c),
+		APIPath: c.Request.URL.Path, ClientHeaders: ch, ClientBody: cb, LogDebug: logDebug,
+	}
+	if err := h.svc.Embeddings(c.Request.Context(), in, sink); err != nil && !sink.started {
 		openAIError(c, err)
 	}
 }

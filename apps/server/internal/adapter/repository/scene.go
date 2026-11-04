@@ -42,7 +42,7 @@ func int8Ptr(v pgtype.Int8) *int64 {
 func toScene(r sqlc.Scene) domain.Scene {
 	s := domain.Scene{
 		ID: r.ID, WorkspaceID: r.WorkspaceID, Code: r.SceneCode, Name: r.Name, Description: r.Description,
-		Status: r.Status, ActiveVersionID: int8Ptr(r.ActiveVersionID), ActivatedBy: r.ActivatedBy.String,
+		TaskType: r.TaskType, Status: r.Status, ActiveVersionID: int8Ptr(r.ActiveVersionID), ActivatedBy: r.ActivatedBy.String,
 		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.ActivatedAt.Valid {
@@ -112,7 +112,7 @@ func (r *sceneRepository) Create(ctx context.Context, s *domain.Scene) (*domain.
 	var out domain.Scene
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		row, err := q.CreateScene(ctx, sqlc.CreateSceneParams{
-			WorkspaceID: ws, SceneCode: s.Code, Name: s.Name, Description: s.Description, CreatedBy: s.CreatedBy,
+			WorkspaceID: ws, SceneCode: s.Code, Name: s.Name, Description: s.Description, TaskType: s.TaskType, CreatedBy: s.CreatedBy,
 		})
 		out = toScene(row)
 		return err
@@ -327,7 +327,7 @@ func (r *sceneRepository) ListInfos(ctx context.Context, workspaceID int64) ([]d
 			if vars == nil {
 				vars = []domain.VariableDef{}
 			}
-			out = append(out, domain.SceneInfo{Code: row.SceneCode, Description: domain.SceneDisplayDesc(row.Name, row.Description), Variables: vars})
+			out = append(out, domain.SceneInfo{Code: row.SceneCode, TaskType: row.TaskType, Description: domain.SceneDisplayDesc(row.Name, row.Description), Variables: vars})
 		}
 		return err
 	})
@@ -382,21 +382,30 @@ func (r *sceneRepository) LoadRuntime(ctx context.Context, workspaceID int64, sc
 	return &out, nil
 }
 
+// ModelUsable 当前工作空间内模型与其供应商是否均存在且启用。
 func (r *sceneRepository) ModelUsable(ctx context.Context, modelID int64) (bool, error) {
-	q := sqlc.New(r.pool)
-	m, err := q.GetModel(ctx, modelID)
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return false, err
+	}
+	usable := false
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		m, err := q.GetModel(ctx, sqlc.GetModelParams{WorkspaceID: ws, ID: modelID})
+		if err != nil {
+			return err
+		}
+		p, err := q.GetProvider(ctx, sqlc.GetProviderParams{WorkspaceID: ws, ID: m.ProviderID})
+		if err != nil {
+			return err
+		}
+		usable = m.Status == domain.StatusActive && p.Status == domain.StatusActive
+		return nil
+	})
 	if err != nil {
 		if e := mapErr(err); errors.Is(e, domain.ErrNotFound) {
 			return false, nil
 		}
 		return false, err
 	}
-	p, err := q.GetProvider(ctx, m.ProviderID)
-	if err != nil {
-		if e := mapErr(err); errors.Is(e, domain.ErrNotFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	return m.Status == domain.StatusActive && p.Status == domain.StatusActive, nil
+	return usable, nil
 }

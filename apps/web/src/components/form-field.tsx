@@ -3,7 +3,7 @@ import { Label } from '@/components/ui/label'
 type FieldProps = {
   label: string
   error?: string
-  hint?: string
+  hint?: React.ReactNode
   /** 标签行内、紧跟在标签（及必填星号）后面的说明 */
   desc?: string
   required?: boolean

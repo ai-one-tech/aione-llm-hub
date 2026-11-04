@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PARAM_DESC } from '@/features/scenes/version-dialog'
 import { MessageCard } from './shared'
+import { useWorkspaceId } from '@/hooks/use-workspace'
 
 const Item = ({ k, children }: { k: string; children: React.ReactNode }) => (
   <div className='bg-background px-3 py-2.5'>
@@ -26,8 +27,9 @@ export function SceneConfigSheet({ open, onClose, sceneId, versionId, sceneCode,
     queryFn: () => sceneApi.versions(sceneId),
     enabled: open,
   })
-  const models = useQuery({ queryKey: ['models'], queryFn: () => modelApi.list(), enabled: open })
-  const providers = useQuery({ queryKey: ['providers'], queryFn: () => providerApi.list(), enabled: open })
+  const ws = useWorkspaceId()
+  const models = useQuery({ queryKey: ['models', ws], queryFn: () => modelApi.list(), enabled: open })
+  const providers = useQuery({ queryKey: ['providers', ws], queryFn: () => providerApi.list(), enabled: open })
   // 模型 + 其所属供应商
   const modelInfo = (id: number) => {
     const p = providers.data?.find((x) => x.id === models.data?.find((m) => m.id === id)?.providerId)
@@ -47,7 +49,7 @@ export function SceneConfigSheet({ open, onClose, sceneId, versionId, sceneCode,
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className='w-full sm:max-w-[640px]'>
+      <SheetContent className='w-full sm:max-w-[800px]'>
         <SheetHeader>
           <SheetTitle className='flex items-center gap-2'>场景配置{v && <StatusBadge status={v.status} />}</SheetTitle>
           <SheetDescription><span className='font-mono'>{sceneCode}</span> {v && `v${v.versionNo}`}</SheetDescription>

@@ -248,7 +248,7 @@ export function Users() {
           key={assigning.id}
           open
           title={`分配工作空间：${assigning.displayName}（${assigning.username}）`}
-          options={(workspaces ?? []).map((w) => ({ id: w.id, label: w.name, sub: w.code }))}
+          options={(workspaces ?? []).map((w) => ({ id: w.id, label: w.name, sub: w.code, people: (w.members ?? []).map((m) => m.displayName || m.username) }))}
           initial={assigning.workspaces.map((w) => w.id)}
           emptyText='暂无工作空间'
           isPending={assign.isPending}

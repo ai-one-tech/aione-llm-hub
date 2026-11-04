@@ -51,6 +51,12 @@ type Config struct {
 	EvalMaxCalls       int
 	EvalMaxCandidates  int
 
+	// 邮件服务（注册验证码）；任一必填项为空时不真实发送，仅写日志
+	EmailEndpoint    string
+	EmailAPIKey      string
+	EmailFromAddress string
+	EmailFromName    string
+
 	// SetupMode 为真时服务以安装模式启动，由首次安装向导完成配置。
 	// 仅由 SETUP_COMPLETED 控制：未设置或为 false 即安装模式，为 true 才是正常模式。
 	SetupMode bool
@@ -104,6 +110,10 @@ func Load() (*Config, error) {
 		LogRetentionDays: 30,
 		SessionSecret:    get("SESSION_SECRET"),
 		LogLevel:         getString(get, "LOG_LEVEL", "info"),
+		EmailEndpoint:    get("EMAIL_ENDPOINT"),
+		EmailAPIKey:      get("EMAIL_API_KEY"),
+		EmailFromAddress: get("EMAIL_FROM_ADDRESS"),
+		EmailFromName:    getString(get, "EMAIL_FROM_NAME", "AiOne LLM Hub"),
 		Settings:         store,
 	}
 

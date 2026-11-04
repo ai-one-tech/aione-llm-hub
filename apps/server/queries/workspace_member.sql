@@ -18,11 +18,12 @@ SELECT EXISTS (
     SELECT 1 FROM workspace_member WHERE workspace_id = $1 AND user_id = $2
 );
 
--- name: DeleteMembersByWorkspace :exec
-DELETE FROM workspace_member WHERE workspace_id = $1;
+-- 整体替换时只删除不在新名单内的成员，保留留任成员的角色
+-- name: DeleteMembersByWorkspaceNotIn :exec
+DELETE FROM workspace_member WHERE workspace_id = $1 AND NOT (user_id = ANY(sqlc.arg(user_ids)::bigint[]));
 
--- name: DeleteMembersByUser :exec
-DELETE FROM workspace_member WHERE user_id = $1;
+-- name: DeleteMembersByUserNotIn :exec
+DELETE FROM workspace_member WHERE user_id = $1 AND NOT (workspace_id = ANY(sqlc.arg(workspace_ids)::bigint[]));
 
 -- name: AddWorkspaceMembers :exec
 INSERT INTO workspace_member (workspace_id, user_id)

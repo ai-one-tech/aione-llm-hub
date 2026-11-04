@@ -37,8 +37,8 @@ func (q *Queries) ActivateSceneVersion(ctx context.Context, arg ActivateSceneVer
 }
 
 const createScene = `-- name: CreateScene :one
-INSERT INTO scene (workspace_id, scene_code, name, description, created_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO scene (workspace_id, scene_code, name, description, task_type, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, workspace_id, scene_code, name, description, task_type, status, active_version_id, activated_by, activated_at, created_by, created_at, updated_at, deleted_at
 `
 
@@ -47,6 +47,7 @@ type CreateSceneParams struct {
 	SceneCode   string
 	Name        string
 	Description string
+	TaskType    string
 	CreatedBy   string
 }
 
@@ -56,6 +57,7 @@ func (q *Queries) CreateScene(ctx context.Context, arg CreateSceneParams) (Scene
 		arg.SceneCode,
 		arg.Name,
 		arg.Description,
+		arg.TaskType,
 		arg.CreatedBy,
 	)
 	var i Scene
@@ -167,7 +169,7 @@ func (q *Queries) GetLatestSceneVersionID(ctx context.Context, sceneID int64) (i
 }
 
 const getModelAny = `-- name: GetModelAny :one
-SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at FROM model WHERE id = $1
+SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM model WHERE id = $1
 `
 
 func (q *Queries) GetModelAny(ctx context.Context, id int64) (Model, error) {
@@ -186,12 +188,13 @@ func (q *Queries) GetModelAny(ctx context.Context, id int64) (Model, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const getProviderAny = `-- name: GetProviderAny :one
-SELECT id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at FROM provider WHERE id = $1
+SELECT id, name, type, base_url, credential, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM provider WHERE id = $1
 `
 
 func (q *Queries) GetProviderAny(ctx context.Context, id int64) (Provider, error) {
@@ -208,6 +211,7 @@ func (q *Queries) GetProviderAny(ctx context.Context, id int64) (Provider, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -403,7 +407,7 @@ func (q *Queries) ListActiveSceneCodes(ctx context.Context, workspaceID int64) (
 }
 
 const listActiveSceneInfos = `-- name: ListActiveSceneInfos :many
-SELECT s.scene_code, s.name, s.description, v.variable_defs
+SELECT s.scene_code, s.name, s.description, s.task_type, v.variable_defs
 FROM scene s
 JOIN scene_version v ON v.id = s.active_version_id AND v.scene_id = s.id
 WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.active_version_id IS NOT NULL AND s.status = 'active'
@@ -414,6 +418,7 @@ type ListActiveSceneInfosRow struct {
 	SceneCode    string
 	Name         string
 	Description  string
+	TaskType     string
 	VariableDefs []byte
 }
 
@@ -431,6 +436,7 @@ func (q *Queries) ListActiveSceneInfos(ctx context.Context, workspaceID int64) (
 			&i.SceneCode,
 			&i.Name,
 			&i.Description,
+			&i.TaskType,
 			&i.VariableDefs,
 		); err != nil {
 			return nil, err

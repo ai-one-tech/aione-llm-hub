@@ -81,7 +81,6 @@ export function Overview() {
             <Lane title='管理与配置' hint='访问控制与运行参数'>
               <FlowNode node={nodes.workspaces} />
               {visible.has('users') && <FlowNode node={nodes.users} />}
-              <FlowNode node={nodes.settings} />
             </Lane>
           </div>
         </div>

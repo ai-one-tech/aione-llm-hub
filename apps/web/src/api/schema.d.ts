@@ -327,6 +327,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/auth/register/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 完成注册并登录 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 注册信息 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.CompleteRegistrationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.MeResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/auth/register/send-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发送注册/登录验证码 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 邮箱 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.SendCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/auth/register/verify-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验验证码（老用户直接登录，新用户返回注册凭证） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 邮箱与验证码 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.VerifyCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.VerifyCodeResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/call-logs": {
         parameters: {
             query?: never;
@@ -1399,6 +1547,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/invitations/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 接受邀请（当前登录账号） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 邀请 token */
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.AcceptInvitationResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/models": {
         parameters: {
             query?: never;
@@ -1920,6 +2125,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/providers/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出供应商配置（含明文凭证与模型启停状态） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 供应商 ID 列表 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.ExportProvidersRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["admin.TransferData"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/providers/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导入供应商配置（同名覆盖更新，其余新建） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 导出得到的配置 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["admin.TransferData"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["admin.ImportResult"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/providers/{id}": {
         parameters: {
             query?: never;
@@ -2323,6 +2619,57 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scenes/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复制 Scene（含全部版本，名称加「 副本」、编码加「_copy」） */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description Scene ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.SceneDTO"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3367,7 +3714,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/workspaces/{id}/members": {
+    "/api/admin/workspaces/{id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工作空间待处理邀请 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 工作空间 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.InvitationDTO"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** 邮箱邀请成员（邮件发送失败时仍返回邀请链接） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 工作空间 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            /** @description 邀请 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.InviteRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.InviteResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/workspaces/{id}/invitations/{invId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3375,6 +3807,123 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put?: never;
+        post?: never;
+        /** 撤销邀请 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 工作空间 ID */
+                    id: number;
+                    /** @description 邀请 ID */
+                    invId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/workspaces/{id}/invitations/{invId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重发邀请（刷新链接与有效期） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 工作空间 ID */
+                    id: number;
+                    /** @description 邀请 ID */
+                    invId: number;
+                };
+                cookie?: never;
+            };
+            /** @description 站点地址 */
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["http.ResendInvitationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.InviteResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/workspaces/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 工作空间成员列表（空间成员与超级管理员可见） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 工作空间 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.WorkspaceMembersResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
         /** 设置工作空间拥有的用户（整体替换） */
         put: {
             parameters: {
@@ -3421,6 +3970,217 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/workspaces/{id}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 移除工作空间成员 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 工作空间 ID */
+                    id: number;
+                    /** @description 用户 ID */
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/workspaces/{id}/members/{userId}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 调整工作空间成员角色 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 工作空间 ID */
+                    id: number;
+                    /** @description 用户 ID */
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            /** @description 角色 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.SetMemberRoleRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/invitations/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 邀请预览（无需登录） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 邀请 token */
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.InvitationPreviewResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/invitations/{token}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 凭邀请自助注册并登录 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 邀请 token */
+                    token: string;
+                };
+                cookie?: never;
+            };
+            /** @description 注册信息 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.RegisterByInvitationRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.MeResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3650,6 +4410,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/docs/usage.md": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 使用说明（Markdown） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -3710,6 +4506,72 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": components["schemas"]["http.ChatCompletionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.OpenAIErrorResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.OpenAIErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/embeddings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * OpenAI 兼容 embeddings
+         * @description model 填 sceneCode，取其生效版本的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description OpenAI embeddings 请求（model、input 必填） */
+            requestBody: {
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             responses: {
@@ -3984,6 +4846,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        "admin.ImportResult": {
+            models?: number;
+            providers?: number;
+        };
+        "admin.TransferData": {
+            providers?: components["schemas"]["admin.TransferProvider"][];
+            version?: number;
+        };
+        "admin.TransferModel": {
+            capabilities?: string[];
+            contextLength?: number;
+            modelId?: string;
+            name?: string;
+            status?: string;
+        };
+        "admin.TransferProvider": {
+            baseUrl?: string;
+            credential?: string;
+            models?: components["schemas"]["admin.TransferModel"][];
+            name?: string;
+            status?: string;
+            type?: string;
+        };
         "admin.VersionDiff": {
             a?: unknown;
             b?: unknown;
@@ -4047,6 +4932,9 @@ export interface components {
             field?: string;
             reason?: string;
             row?: number;
+        };
+        "http.AcceptInvitationResponse": {
+            workspaceId?: number;
         };
         "http.AnthropicErrorBody": {
             message?: string;
@@ -4180,6 +5068,11 @@ export interface components {
         "http.ChatMessage": {
             content?: unknown;
             role?: string;
+        };
+        "http.CompleteRegistrationRequest": {
+            password: string;
+            registerToken: string;
+            username: string;
         };
         "http.ConfigOverrideDTO": {
             clearFallback?: boolean;
@@ -4411,9 +5304,43 @@ export interface components {
             ruleWeight?: number;
             rules?: components["schemas"]["domain.RuleSpec"][];
         };
+        "http.ExportProvidersRequest": {
+            ids: number[];
+        };
         "http.HealthResponse": {
             /** @example ok */
             status?: string;
+        };
+        "http.InvitationDTO": {
+            createdAt?: string;
+            email?: string;
+            expiresAt?: string;
+            id?: number;
+            invitedBy?: string;
+            lastSendError?: string;
+            lastSentAt?: string;
+            role?: string;
+            /** @description pending / expired */
+            status?: string;
+        };
+        "http.InvitationPreviewResponse": {
+            email?: string;
+            expiresAt?: string;
+            invitedBy?: string;
+            role?: string;
+            userExists?: boolean;
+            workspaceName?: string;
+        };
+        "http.InviteRequest": {
+            baseUrl?: string;
+            email: string;
+            role: string;
+        };
+        "http.InviteResponse": {
+            emailSent?: boolean;
+            invitation?: components["schemas"]["http.InvitationDTO"];
+            inviteUrl?: string;
+            sendError?: string;
         };
         "http.LoginRequest": {
             password: string;
@@ -4447,6 +5374,8 @@ export interface components {
             id?: string;
             object?: string;
             owned_by?: string;
+            /** @description chat 推理 / embedding 嵌入（embedding 场景请调用 /v1/embeddings，无变量） */
+            task_type?: string;
             variables?: components["schemas"]["http.ModelVariable"][];
         };
         "http.ModelListResponse": {
@@ -4577,6 +5506,14 @@ export interface components {
             name: string;
             type?: string;
         };
+        "http.RegisterByInvitationRequest": {
+            displayName: string;
+            password: string;
+            username: string;
+        };
+        "http.ResendInvitationRequest": {
+            baseUrl?: string;
+        };
         "http.ResetPasswordRequest": {
             password: string;
         };
@@ -4610,13 +5547,17 @@ export interface components {
             name?: string;
             sceneCode?: string;
             status?: string;
+            /** @description chat 推理 / embedding 嵌入，创建后不可修改 */
+            taskType?: string;
             updatedAt?: string;
         };
         "http.SceneRequest": {
             description?: string;
             name: string;
-            /** @description 创建时可选，留空由后端生成 10 位小写字母 */
+            /** @description 创建时可选，留空由后端生成 10 位小写字母；修改时留空表示不变 */
             sceneCode?: string;
+            /** @description 创建时可选 chat（默认）/ embedding；创建后不可修改，修改时传入不同值返回 400 */
+            taskType?: string;
         };
         "http.SceneVersionDTO": {
             /** @description ChangedFields 相对上一版本变化的字段（仅版本列表返回；首个版本为空） */
@@ -4646,11 +5587,18 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
-            promptTemplate: components["schemas"]["domain.PromptMessage"][];
+            /** @description 推理场景必填；嵌入场景忽略 */
+            promptTemplate?: components["schemas"]["domain.PromptMessage"][];
             remark?: string;
             retryTimes?: number;
             timeoutMs?: number;
             variableDefs?: components["schemas"]["domain.VariableDef"][];
+        };
+        "http.SendCodeRequest": {
+            email: string;
+        };
+        "http.SetMemberRoleRequest": {
+            role: string;
         };
         "http.SetMembersRequest": {
             userIds?: number[];
@@ -4814,6 +5762,15 @@ export interface components {
             /** @description 拥有的工作空间；超级管理员为全部，此处为空 */
             workspaces?: components["schemas"]["http.WorkspaceRef"][];
         };
+        "http.VerifyCodeRequest": {
+            code: string;
+            email: string;
+        };
+        "http.VerifyCodeResponse": {
+            isNewUser?: boolean;
+            me?: components["schemas"]["http.MeResponse"];
+            registerToken?: string;
+        };
         "http.VersionCompareResponse": {
             a?: components["schemas"]["http.SceneVersionDTO"];
             b?: components["schemas"]["http.SceneVersionDTO"];
@@ -4835,7 +5792,24 @@ export interface components {
             /** @description 拥有该空间的用户（不含天然拥有全部空间的超级管理员） */
             members?: components["schemas"]["http.MemberRef"][];
             name?: string;
+            /** @description 当前账号在该空间的角色：super / admin / member（仅列表接口填充） */
+            role?: string;
             updatedAt?: string;
+        };
+        "http.WorkspaceMemberDTO": {
+            displayName?: string;
+            email?: string;
+            joinedAt?: string;
+            lastLoginAt?: string;
+            /** @description admin / member */
+            role?: string;
+            status?: string;
+            userId?: number;
+            username?: string;
+        };
+        "http.WorkspaceMembersResponse": {
+            canManage?: boolean;
+            members?: components["schemas"]["http.WorkspaceMemberDTO"][];
         };
         "http.WorkspaceRef": {
             code?: string;

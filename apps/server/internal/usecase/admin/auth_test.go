@@ -42,6 +42,29 @@ func (f *fakeUsers) GetByUsername(_ context.Context, name string) (*domain.Admin
 	}
 	return nil, domain.ErrNotFound
 }
+func (f *fakeUsers) GetByEmail(_ context.Context, email string) (*domain.AdminUser, error) {
+	for _, u := range f.items {
+		if u.Email == email {
+			c := *u
+			return &c, nil
+		}
+	}
+	return nil, domain.ErrNotFound
+}
+func (f *fakeUsers) CreateWithEmail(ctx context.Context, username, displayName, email, hash, by string) (*domain.AdminUser, error) {
+	for _, u := range f.items {
+		if u.Email == email {
+			return nil, domain.ErrConflict
+		}
+	}
+	u, err := f.Create(ctx, username, displayName, hash, by, false)
+	if err != nil {
+		return nil, err
+	}
+	f.items[u.ID].Email = email
+	u.Email = email
+	return u, nil
+}
 func (f *fakeUsers) Count(context.Context) (int64, error) { return int64(len(f.items)), nil }
 func (f *fakeUsers) CountActive(context.Context) (int64, error) {
 	var n int64
@@ -118,7 +141,7 @@ func TestBootstrapAndLogin(t *testing.T) {
 	if _, created, _ := auth.EnsureBootstrap(ctx, ""); created {
 		t.Fatal("已有用户不应重复创建")
 	}
-	if isSuper, err := auth.Login(ctx, BootstrapUsername, pw); err != nil || !isSuper {
+	if u, err := auth.Login(ctx, BootstrapUsername, pw); err != nil || !u.IsSuper {
 		t.Fatal("正确凭据应成功")
 	}
 	if statusOf(login(auth, ctx, BootstrapUsername, "bad")) != 401 || statusOf(login(auth, ctx, "nobody", pw)) != 401 {
@@ -196,4 +219,23 @@ func TestUserRemovalGuards(t *testing.T) {
 func login(a *AuthUsecase, ctx context.Context, user, pw string) error {
 	_, err := a.Login(ctx, user, pw)
 	return err
+}
+
+func TestLoginByEmail(t *testing.T) {
+	ctx := context.Background()
+	users := newFakeUsers()
+	auth := NewAuthUsecase(users)
+	hash, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.MinCost)
+	u, _ := users.CreateWithEmail(ctx, "amy", "amy", "amy@example.com", string(hash), "t")
+
+	got, err := auth.Login(ctx, " Amy@Example.com ", "password123")
+	if err != nil || got.ID != u.ID || got.Username != "amy" {
+		t.Fatalf("邮箱应可登录并返回真实用户名: %+v %v", got, err)
+	}
+	if got, err := auth.Login(ctx, "amy", "password123"); err != nil || got.ID != u.ID {
+		t.Fatalf("用户名仍可登录: %v", err)
+	}
+	if statusOf(login(auth, ctx, "amy@example.com", "bad")) != 401 || statusOf(login(auth, ctx, "no@example.com", "password123")) != 401 {
+		t.Fatal("错误凭据应 401")
+	}
 }

@@ -21,6 +21,7 @@ type WorkspaceDTO struct {
 	CreatedAt time.Time   `json:"createdAt"`
 	UpdatedAt time.Time   `json:"updatedAt"`
 	Members   []MemberRef `json:"members"` // 拥有该空间的用户（不含天然拥有全部空间的超级管理员）
+	Role      string      `json:"role"`    // 当前账号在该空间的角色：super / admin / member（仅列表接口填充）
 }
 
 // MemberRef 工作空间成员简要引用。
@@ -55,8 +56,9 @@ func toWorkspaceDTO(w *domain.Workspace, members []domain.AdminUser) WorkspaceDT
 }
 
 type workspaceHandler struct {
-	uc  *admin.WorkspaceUsecase
-	mem *admin.MembershipUsecase
+	uc   *admin.WorkspaceUsecase
+	mem  *admin.MembershipUsecase
+	team *admin.TeamUsecase
 }
 
 func pathID(c *gin.Context) (int64, bool) {
@@ -89,9 +91,22 @@ func (h *workspaceHandler) list(c *gin.Context) {
 			return
 		}
 	}
+	roles := map[int64]string{}
+	if !callerIsSuper(c) {
+		if roles, err = h.team.RolesByUser(c.Request.Context(), callerID(c)); err != nil {
+			fail(c, err)
+			return
+		}
+	}
 	out := make([]WorkspaceDTO, 0, len(items))
 	for i := range items {
-		out = append(out, toWorkspaceDTO(&items[i], members[items[i].ID]))
+		dto := toWorkspaceDTO(&items[i], members[items[i].ID])
+		if callerIsSuper(c) {
+			dto.Role = domain.RoleSuper
+		} else {
+			dto.Role = roles[items[i].ID]
+		}
+		out = append(out, dto)
 	}
 	c.JSON(200, out)
 }

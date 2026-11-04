@@ -20,6 +20,10 @@ import type {
   EvalTask,
   EvalTaskInput,
   EvalTaskPage,
+  InvitationPreview,
+  Invitation,
+  InviteResult,
+  MemberRole,
   Model,
   PlaygroundMessageInput,
   PlaygroundSession,
@@ -29,6 +33,7 @@ import type {
   Provider,
   Scene,
   SceneActivation,
+  SceneTaskType,
   SceneVersion,
   SceneVersionInput,
   SettingsResponse,
@@ -40,6 +45,7 @@ import type {
   UsageRank,
   VersionCompare,
   Workspace,
+  WorkspaceMembers,
 } from './types'
 
 const get = async <T>(url: string, params?: object) => (await http.get<T>(url, { params })).data
@@ -56,6 +62,15 @@ export const authApi = {
     post<{ username: string; isSuper: boolean }>(`${A}/auth/login`, { username, password }),
   logout: () => post<void>(`${A}/auth/logout`),
   me: () => get<{ username: string; isSuper: boolean }>(`${A}/auth/me`),
+  sendRegisterCode: (email: string) => post<void>(`${A}/auth/register/send-code`, { email }),
+  // 老用户：isNewUser=false 且会话已建立；新用户：返回 registerToken
+  verifyRegisterCode: (email: string, code: string) =>
+    post<{ isNewUser: boolean; me?: { username: string; isSuper: boolean }; registerToken?: string }>(
+      `${A}/auth/register/verify-code`,
+      { email, code }
+    ),
+  completeRegistration: (registerToken: string, username: string, password: string) =>
+    post<{ username: string; isSuper: boolean }>(`${A}/auth/register/complete`, { registerToken, username, password }),
 }
 
 // 首次安装向导接口：无需会话；配置了安装令牌时经 X-Setup-Token 头传递。
@@ -97,10 +112,43 @@ export const workspaceApi = {
   setMembers: (id: number, userIds: number[]) =>
     put<void>(`${A}/workspaces/${id}/members`, { userIds }),
   remove: (id: number) => del(`${A}/workspaces/${id}`),
+  members: (id: number) => get<WorkspaceMembers>(`${A}/workspaces/${id}/members`),
+  setMemberRole: (id: number, userId: number, role: MemberRole) =>
+    put<void>(`${A}/workspaces/${id}/members/${userId}/role`, { role }),
+  removeMember: (id: number, userId: number) => del(`${A}/workspaces/${id}/members/${userId}`),
+  invitations: (id: number) => get<Invitation[]>(`${A}/workspaces/${id}/invitations`),
+  invite: (id: number, email: string, role: MemberRole) =>
+    post<InviteResult>(`${A}/workspaces/${id}/invitations`, { email, role, baseUrl: window.location.origin }),
+  resendInvitation: (id: number, invId: number) =>
+    post<InviteResult>(`${A}/workspaces/${id}/invitations/${invId}/resend`, { baseUrl: window.location.origin }),
+  revokeInvitation: (id: number, invId: number) => del(`${A}/workspaces/${id}/invitations/${invId}`),
+}
+
+// 邀请落地：预览与注册为公开接口，接受邀请需登录会话。
+export const invitationApi = {
+  preview: (token: string) => get<InvitationPreview>(`/api/public/invitations/${token}`),
+  register: (token: string, b: { username: string; displayName: string; password: string }) =>
+    post<{ username: string; isSuper: boolean }>(`/api/public/invitations/${token}/register`, b),
+  accept: (token: string) => post<{ workspaceId: number }>(`${A}/invitations/${token}/accept`),
+}
+
+export type ProviderTransfer = {
+  version: number
+  providers: {
+    name: string
+    type: string
+    baseUrl: string
+    credential: string
+    status: string
+    models: { name: string; modelId: string; contextLength: number; capabilities: string[]; status: string }[]
+  }[]
 }
 
 export const providerApi = {
   list: () => get<Provider[]>(`${A}/providers`),
+  exportProviders: (ids: number[]) => post<ProviderTransfer>(`${A}/providers/export`, { ids }),
+  importProviders: (data: unknown) =>
+    post<{ providers: number; models: number }>(`${A}/providers/import`, data),
   create: (b: { name: string; type: string; baseUrl: string; credential?: string }) =>
     post<Provider>(`${A}/providers`, b),
   update: (id: number, b: { name: string; baseUrl: string; credential?: string }) =>
@@ -126,7 +174,7 @@ export const modelApi = {
 export const sceneApi = {
   list: () => get<Scene[]>(`${A}/scenes`),
   get: (id: number) => get<Scene>(`${A}/scenes/${id}`),
-  create: (b: { sceneCode?: string; name: string; description?: string }) => post<Scene>(`${A}/scenes`, b),
+  create: (b: { sceneCode?: string; name: string; description?: string; taskType?: SceneTaskType }) => post<Scene>(`${A}/scenes`, b),
   update: (id: number, b: { sceneCode?: string; name: string; description?: string }) => put<Scene>(`${A}/scenes/${id}`, b),
   copy: (id: number) => post<Scene>(`${A}/scenes/${id}/copy`),
   remove: (id: number) => del(`${A}/scenes/${id}`),

@@ -22,6 +22,7 @@ const (
 	groupLog      = "日志"
 	groupSecurity = "会话与安全"
 	groupEval     = "评测"
+	groupEmail    = "邮件（注册验证码）"
 )
 
 // spec 参数注册表项：校验规则与默认值只在此定义一次。
@@ -62,6 +63,15 @@ var specs = []spec{
 		Default: constDefault("12"), Validate: validPositiveInt},
 	{SettingDef: port.SettingDef{Key: "MAX_REQUEST_BODY_BYTES", Group: groupSecurity, Label: "网关请求体上限（字节）", Kind: "int", Mode: port.SettingHot},
 		Default: constDefault("1048576"), Validate: validPositiveInt},
+
+	{SettingDef: port.SettingDef{Key: "EMAIL_ENDPOINT", Group: groupEmail, Label: "邮件服务地址（Resend 兼容，例如 https://api.resend.com；留空则验证码仅写入服务日志）", Kind: "string", Mode: port.SettingRestart},
+		Default: constDefault(""), Validate: validOptionalURL},
+	{SettingDef: port.SettingDef{Key: "EMAIL_API_KEY", Group: groupEmail, Label: "邮件服务 API Key", Kind: "secret", Mode: port.SettingRestart, Sensitive: true},
+		Default: constDefault(""), Validate: func(string) error { return nil }},
+	{SettingDef: port.SettingDef{Key: "EMAIL_FROM_ADDRESS", Group: groupEmail, Label: "发件人邮箱", Kind: "string", Mode: port.SettingRestart},
+		Default: constDefault(""), Validate: func(string) error { return nil }},
+	{SettingDef: port.SettingDef{Key: "EMAIL_FROM_NAME", Group: groupEmail, Label: "发件人名称", Kind: "string", Mode: port.SettingRestart},
+		Default: constDefault("AiOne LLM Hub"), Validate: func(string) error { return nil }},
 
 	{SettingDef: port.SettingDef{Key: "EVAL_MAX_ITEMS", Group: groupEval, Label: "评测集/单任务最大条目数", Kind: "int", Mode: port.SettingRestart},
 		Default: constDefault("500"), Validate: validPositiveInt},
@@ -351,3 +361,14 @@ func writeFileAtomic(path string, m map[string]string) error {
 }
 
 var _ port.SettingsStore = (*Store)(nil)
+
+func validOptionalURL(v string) error {
+	if v == "" {
+		return nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return errors.New("必须是 http(s) 地址")
+	}
+	return nil
+}

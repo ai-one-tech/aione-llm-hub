@@ -21,7 +21,7 @@ const (
 
 // LoginRequest 登录请求。
 type LoginRequest struct {
-	Username string `json:"username" binding:"required"`
+	Username string `json:"username" binding:"required"` // 用户名或邮箱
 	Password string `json:"password" binding:"required"`
 }
 
@@ -59,14 +59,25 @@ func (h *authHandler) login(c *gin.Context) {
 		fail(c, apperr.BadRequest("用户名和密码必填"))
 		return
 	}
-	isSuper, err := h.uc.Login(c.Request.Context(), req.Username, req.Password)
+	user, err := h.uc.Login(c.Request.Context(), req.Username, req.Password)
 	if err != nil {
 		fail(c, err)
 		return
 	}
+	// 以账号的真实用户名签发会话（输入可能是邮箱）
+	h.startSession(c, user.Username, user.IsSuper)
+}
+
+// issueSession 签发会话 Cookie。
+func (h *authHandler) issueSession(c *gin.Context, username string) {
 	ttl := h.ttl()
-	h.setCookie(c, h.signer.Issue(req.Username, ttl), int(ttl.Seconds()))
-	c.JSON(200, MeResponse{Username: req.Username, IsSuper: isSuper})
+	h.setCookie(c, h.signer.Issue(username, ttl), int(ttl.Seconds()))
+}
+
+// startSession 签发会话 Cookie 并返回当前账号信息。
+func (h *authHandler) startSession(c *gin.Context, username string, isSuper bool) {
+	h.issueSession(c, username)
+	c.JSON(200, MeResponse{Username: username, IsSuper: isSuper})
 }
 
 // logout 登出

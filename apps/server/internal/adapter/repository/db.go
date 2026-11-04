@@ -61,3 +61,14 @@ func withBypass(ctx context.Context, pool *pgxpool.Pool, fn func(q *sqlc.Queries
 	}
 	return tx.Commit(ctx)
 }
+
+// withWorkspaceN 同 withWorkspace，fn 返回受影响行数，供 :execrows 查询使用。
+func withWorkspaceN(ctx context.Context, pool *pgxpool.Pool, wsID int64, fn func(q *sqlc.Queries) (int64, error)) (int64, error) {
+	var n int64
+	err := withWorkspace(ctx, pool, wsID, func(q *sqlc.Queries) error {
+		var err error
+		n, err = fn(q)
+		return err
+	})
+	return n, err
+}

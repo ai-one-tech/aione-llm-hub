@@ -135,3 +135,40 @@ func TestChangedFields(t *testing.T) {
 		t.Fatal("等价内容应判为相同")
 	}
 }
+
+func TestEmbeddingVersionDropsPromptFields(t *testing.T) {
+	repo := &fakeSceneRepo{scene: &domain.Scene{TaskType: domain.SceneTaskEmbedding}}
+	u := NewSceneUsecase(repo, noopInv{})
+	in := VersionInput{ModelID: 1, Messages: []domain.PromptMessage{{Role: "user", Content: "x"}}, Params: map[string]any{"temperature": 1}}
+	if _, err := u.CreateVersion(context.Background(), 1, in); err != nil {
+		t.Fatalf("嵌入场景无需提示词模板: %v", err)
+	}
+	c := repo.created
+	if len(c.Messages) != 0 || len(c.Variables) != 0 || len(c.Params) != 0 || c.Messages == nil {
+		t.Fatalf("嵌入版本应清空模板/变量/参数（且为非 nil 空值）: %+v", c)
+	}
+}
+
+func TestChatVersionRequiresTemplate(t *testing.T) {
+	u := NewSceneUsecase(&fakeSceneRepo{scene: &domain.Scene{TaskType: domain.SceneTaskChat}}, noopInv{})
+	_, err := u.CreateVersion(context.Background(), 1, VersionInput{ModelID: 1})
+	if ae := apperr.As(err); err == nil || ae.Status != 400 {
+		t.Fatalf("推理场景缺模板应 400: %v", err)
+	}
+}
+
+func TestUpdateSceneTaskTypeImmutable(t *testing.T) {
+	u := NewSceneUsecase(&fakeSceneRepo{scene: &domain.Scene{Code: "abc", TaskType: domain.SceneTaskChat}}, noopInv{})
+	_, err := u.Update(context.Background(), 1, "", "n", "", domain.SceneTaskEmbedding)
+	if ae := apperr.As(err); err == nil || ae.Status != 400 {
+		t.Fatalf("修改场景类型应 400: %v", err)
+	}
+}
+
+func TestCreateSceneInvalidTaskType(t *testing.T) {
+	u := NewSceneUsecase(&fakeSceneRepo{}, noopInv{})
+	_, err := u.Create(context.Background(), "", "n", "", "image")
+	if ae := apperr.As(err); err == nil || ae.Status != 400 {
+		t.Fatalf("非法类型应 400: %v", err)
+	}
+}

@@ -121,7 +121,7 @@ func (s *Service) DescribeScene(ctx context.Context, k *domain.ApiKey, code stri
 	if vars == nil {
 		vars = []domain.VariableDef{}
 	}
-	return &domain.SceneInfo{Code: rt.Scene.Code, Description: domain.SceneDisplayDesc(rt.Scene.Name, rt.Scene.Description), Variables: vars}, nil
+	return &domain.SceneInfo{Code: rt.Scene.Code, TaskType: rt.Scene.TaskType, Description: domain.SceneDisplayDesc(rt.Scene.Name, rt.Scene.Description), Variables: vars}, nil
 }
 
 // EstimateTokens 粗略估算：ASCII 约 4 字节/token，其余字符约 1 字符/token。仅用于展示。
@@ -216,6 +216,9 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 	}
 	if err != nil {
 		return apperr.Internal(err)
+	}
+	if rt.Scene.TaskType == domain.SceneTaskEmbedding {
+		return apperr.BadRequest("嵌入场景请调用 /v1/embeddings")
 	}
 	ev.SceneID, ev.SceneVersionID, ev.VersionNo, ev.ModelID = rt.Scene.ID, rt.Version.ID, rt.Version.VersionNo, rt.Primary.Model.ID
 
