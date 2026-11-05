@@ -134,6 +134,8 @@ func NewRouter(d Deps) *gin.Engine {
 	wsAPI.POST("/models", ph.createModel)
 	wsAPI.PUT("/models/:id", ph.updateModel)
 	wsAPI.PUT("/models/:id/status", ph.setModelStatus)
+	wsAPI.PUT("/models/status", ph.setModelsStatus)
+	wsAPI.POST("/models/scene-usage", ph.modelSceneUsage)
 	wsAPI.DELETE("/models/:id", ph.deleteModel)
 	wsAPI.POST("/models/:id/test", ph.testModel)
 

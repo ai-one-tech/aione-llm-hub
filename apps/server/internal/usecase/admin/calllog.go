@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	maxLogSpan       = 30 * 24 * time.Hour
-	maxPageSize      = 500
+	maxLogSpan  = 30 * 24 * time.Hour
+	maxPageSize = 500
 )
 
 // CallLogUsecase 调用日志查询用例（工作空间取自 ctx）。

@@ -68,7 +68,10 @@ func (f *fakeInviteRepo) Refresh(_ context.Context, id int64, hash, role, by str
 	f.hashes[id], i.Role, i.InvitedBy, i.ExpiresAt = hash, role, by, exp
 	return i, nil
 }
-func (f *fakeInviteRepo) MarkSent(_ context.Context, _ int64, e string) error { f.sendErr = e; return nil }
+func (f *fakeInviteRepo) MarkSent(_ context.Context, _ int64, e string) error {
+	f.sendErr = e
+	return nil
+}
 func (f *fakeInviteRepo) MemberRole(_ context.Context, ws, uid int64) (string, error) {
 	if r, ok := f.members[[2]int64{ws, uid}]; ok {
 		return r, nil

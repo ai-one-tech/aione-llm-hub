@@ -22,3 +22,15 @@ UPDATE model SET status = $3, updated_at = now() WHERE workspace_id = $1 AND id 
 
 -- name: DeleteModel :execrows
 UPDATE model SET deleted_at = now(), updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL;
+
+-- name: SetModelsStatus :execrows
+UPDATE model SET status = @status, updated_at = now()
+WHERE workspace_id = @workspace_id AND id = ANY(@ids::bigint[]) AND deleted_at IS NULL;
+
+-- name: ListActiveSceneUsageByModels :many
+SELECT sv.model_id, sv.fallback_model_id, s.id AS scene_id, s.task_type, sv.id AS version_id, s.scene_code, s.name AS scene_name, sv.version_no
+FROM scene s
+JOIN scene_version sv ON sv.id = s.active_version_id
+WHERE s.workspace_id = @workspace_id AND s.deleted_at IS NULL AND sv.status = 'active'
+  AND (sv.model_id = ANY(@ids::bigint[]) OR sv.fallback_model_id = ANY(@ids::bigint[]))
+ORDER BY s.scene_code;

@@ -21,8 +21,12 @@ func (f *fakeModels) Create(context.Context, *domain.Model) (*domain.Model, erro
 func (f *fakeModels) Update(context.Context, int64, string, int32, []string) (*domain.Model, error) {
 	return nil, nil
 }
-func (f *fakeModels) SetStatus(context.Context, int64, string) error { return nil }
-func (f *fakeModels) Delete(context.Context, int64) error            { f.deleted = true; return nil }
+func (f *fakeModels) SetStatus(context.Context, int64, string) error        { return nil }
+func (f *fakeModels) Delete(context.Context, int64) error                   { f.deleted = true; return nil }
+func (f *fakeModels) SetStatusBatch(context.Context, []int64, string) error { return nil }
+func (f *fakeModels) ActiveSceneUsage(context.Context, []int64) ([]domain.ModelSceneUsage, error) {
+	return nil, nil
+}
 func (f *fakeModels) IsReferenced(context.Context, int64) (bool, error) {
 	return f.referenced, nil
 }

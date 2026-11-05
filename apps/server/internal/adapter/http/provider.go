@@ -394,6 +394,77 @@ func (h *providerHandler) setModelStatus(c *gin.Context) {
 	c.Status(204)
 }
 
+// BatchStatusRequest 批量启停请求。
+type BatchStatusRequest struct {
+	IDs    []int64 `json:"ids" binding:"required,min=1"`
+	Status string  `json:"status" binding:"required"`
+}
+
+// setModelsStatus 批量启停模型
+//
+//	@Summary	批量启用/停用模型
+//	@Tags		admin-provider
+//	@Accept		json
+//	@Param		body	body	BatchStatusRequest	true	"模型 ID 列表与状态"
+//	@Success	204
+//	@Router		/api/admin/models/status [put]
+func (h *providerHandler) setModelsStatus(c *gin.Context) {
+	var req BatchStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("ids 与 status 必填"))
+		return
+	}
+	if err := h.uc.SetModelsStatus(c.Request.Context(), req.IDs, req.Status); err != nil {
+		fail(c, err)
+		return
+	}
+	c.Status(204)
+}
+
+// ModelSceneUsageRequest 查询模型场景占用请求。
+type ModelSceneUsageRequest struct {
+	IDs []int64 `json:"ids" binding:"required,min=1"`
+}
+
+// ModelSceneUsageDTO 模型被场景当前生效版本使用的记录。
+type ModelSceneUsageDTO struct {
+	ModelID   int64  `json:"modelId"`
+	SceneID   int64  `json:"sceneId"`
+	VersionID int64  `json:"versionId"`
+	TaskType  string `json:"taskType"`
+	SceneCode string `json:"sceneCode"`
+	SceneName string `json:"sceneName"`
+	VersionNo int32  `json:"versionNo"`
+	Fallback  bool   `json:"fallback"`
+}
+
+// modelSceneUsage 查询模型被哪些场景的生效版本使用
+//
+//	@Summary	模型占用检查（仅场景当前生效版本）
+//	@Tags		admin-provider
+//	@Accept		json
+//	@Produce	json
+//	@Param		body	body	ModelSceneUsageRequest	true	"模型 ID 列表"
+//	@Success	200		{array}	ModelSceneUsageDTO
+//	@Router		/api/admin/models/scene-usage [post]
+func (h *providerHandler) modelSceneUsage(c *gin.Context) {
+	var req ModelSceneUsageRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("ids 必填"))
+		return
+	}
+	items, err := h.uc.ModelSceneUsage(c.Request.Context(), req.IDs)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	out := make([]ModelSceneUsageDTO, 0, len(items))
+	for _, it := range items {
+		out = append(out, ModelSceneUsageDTO{ModelID: it.ModelID, SceneID: it.SceneID, VersionID: it.VersionID, TaskType: it.TaskType, SceneCode: it.SceneCode, SceneName: it.SceneName, VersionNo: it.VersionNo, Fallback: it.Fallback})
+	}
+	c.JSON(200, out)
+}
+
 // deleteModel 删除模型
 //
 //	@Summary	删除模型（被引用则返回 409）
