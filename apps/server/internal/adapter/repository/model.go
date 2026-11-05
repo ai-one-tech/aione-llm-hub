@@ -131,3 +131,38 @@ func (r *modelRepository) IsReferenced(ctx context.Context, id int64) (bool, err
 	})
 	return ref, err
 }
+
+func (r *modelRepository) SetStatusBatch(ctx context.Context, ids []int64, status string) error {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return err
+	}
+	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
+		return q.SetModelsStatus(ctx, sqlc.SetModelsStatusParams{WorkspaceID: ws, Ids: ids, Status: status})
+	}))
+}
+
+func (r *modelRepository) ActiveSceneUsage(ctx context.Context, ids []int64) ([]domain.ModelSceneUsage, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	want := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	out := []domain.ModelSceneUsage{}
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		rows, err := q.ListActiveSceneUsageByModels(ctx, sqlc.ListActiveSceneUsageByModelsParams{WorkspaceID: ws, Ids: ids})
+		for _, row := range rows {
+			if want[row.ModelID] {
+				out = append(out, domain.ModelSceneUsage{ModelID: row.ModelID, SceneID: row.SceneID, VersionID: row.VersionID, TaskType: row.TaskType, SceneCode: row.SceneCode, SceneName: row.SceneName, VersionNo: row.VersionNo})
+			}
+			if row.FallbackModelID.Valid && want[row.FallbackModelID.Int64] {
+				out = append(out, domain.ModelSceneUsage{ModelID: row.FallbackModelID.Int64, SceneID: row.SceneID, VersionID: row.VersionID, TaskType: row.TaskType, SceneCode: row.SceneCode, SceneName: row.SceneName, VersionNo: row.VersionNo, Fallback: true})
+			}
+		}
+		return err
+	})
+	return out, mapErr(err)
+}

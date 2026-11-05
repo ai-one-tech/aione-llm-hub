@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyText } from '@/lib/clipboard'
-import { modelApi, providerApi } from '@/api/client'
+import { modelApi, providerApi, type ModelSceneUsage } from '@/api/client'
 import type { Model, Provider } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -31,6 +31,7 @@ import { PageShell } from '@/components/page-shell'
 import { TableScroll } from '@/components/table-scroll'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { modelsKey, providersKey } from './keys'
+import { DisableDialog } from './disable-dialog'
 import { ModelDialog } from './model-dialog'
 import { ProviderDialog } from './provider-dialog'
 import { ExportDialog, ImportDialog } from './transfer-dialogs'
@@ -39,6 +40,8 @@ const TYPE_TEXT: Record<string, string> = {
   openai_compatible: 'OpenAI 兼容',
   anthropic: 'Anthropic',
 }
+
+type DisableTarget = { models: Model[]; usage: ModelSceneUsage[] }
 
 type Removing = { kind: 'provider'; item: Provider } | { kind: 'model'; item: Model } | null
 
@@ -83,10 +86,33 @@ export function Providers() {
     mutationFn: (p: Provider) => providerApi.setStatus(p.id, p.status === 'active' ? 'disabled' : 'active'),
     onSuccess: () => { toast.success('状态已更新'); refresh() },
   })
-  const toggleModel = useMutation({
-    mutationFn: (m: Model) => modelApi.setStatus(m.id, m.status === 'active' ? 'disabled' : 'active'),
-    onSuccess: () => { toast.success('状态已更新'); refresh() },
+  const [disableTarget, setDisableTarget] = useState<DisableTarget | null>(null)
+  const setModelsStatus = useMutation({
+    mutationFn: ({ models, status }: { models: Model[]; status: 'active' | 'disabled' }) =>
+      modelApi.setStatusBatch(models.map((m) => m.id), status),
+    onSuccess: (_r, { models, status }) => {
+      toast.success(`已${status === 'active' ? '启用' : '停用'} ${models.length} 个模型`)
+      setDisableTarget(null)
+      refresh()
+    },
+    onError: () => setDisableTarget(null),
   })
+  // 停用前检查这些模型是否被场景「当前生效版本」使用，有则弹窗提示具体场景
+  const checkUsage = useMutation({
+    mutationFn: (models: Model[]) => modelApi.sceneUsage(models.map((m) => m.id)),
+    onSuccess: (usage, models) => {
+      if (usage.length > 0) setDisableTarget({ models, usage })
+      else setModelsStatus.mutate({ models, status: 'disabled' })
+    },
+  })
+  const changeStatus = (models: Model[], status: 'active' | 'disabled') => {
+    if (models.length === 0) return
+    if (status === 'active') setModelsStatus.mutate({ models, status })
+    else checkUsage.mutate(models)
+  }
+  const statusBusy = setModelsStatus.isPending || checkUsage.isPending
+  // 表头开关作用于当前筛选后的模型：全部启用则为开，点击即全部停用，否则全部启用
+  const allActive = filteredModels.length > 0 && filteredModels.every((m) => m.status === 'active')
   const syncModels = useMutation({
     mutationFn: (p: Provider) => providerApi.syncModels(p.id),
     onSuccess: (r) => {
@@ -213,10 +239,6 @@ export function Providers() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align='end'>
-                  <DropdownMenuItem onSelect={() => setProviderTarget(selected)}>编辑</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => toggleProvider.mutate(selected)}>
-                    {selected.status === 'active' ? '停用' : '启用'}
-                  </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={selected.status !== 'active' || syncModels.isPending}
                     onSelect={() => syncModels.mutate(selected)}
@@ -263,7 +285,17 @@ export function Providers() {
                   <TableHead>模型（名称 / 上游标识）</TableHead>
                   <TableHead>上下文</TableHead>
                   <TableHead>能力</TableHead>
-                  <TableHead className='text-end'>状态</TableHead>
+                  <TableHead>
+                    <div className='flex items-center justify-end gap-2'>
+                      状态
+                      <Switch
+                        checked={allActive}
+                        disabled={filteredModels.length === 0 || statusBusy}
+                        onCheckedChange={(on) => changeStatus(filteredModels, on ? 'active' : 'disabled')}
+                        aria-label={allActive ? '批量停用模型' : '批量启用模型'}
+                      />
+                    </div>
+                  </TableHead>
                   <TableHead className='w-60 text-end'>操作</TableHead>
                 </TableRow>
               </TableHeader>
@@ -302,8 +334,8 @@ export function Providers() {
                       <div className='flex justify-end'>
                       <Switch
                         checked={m.status === 'active'}
-                        disabled={toggleModel.isPending && toggleModel.variables?.id === m.id}
-                        onCheckedChange={() => toggleModel.mutate(m)}
+                        disabled={statusBusy}
+                        onCheckedChange={(on) => changeStatus([m], on ? 'active' : 'disabled')}
                         aria-label={m.status === 'active' ? '停用模型' : '启用模型'}
                       />
                       </div>
@@ -359,6 +391,16 @@ export function Providers() {
       {transfer === 'import' && <ImportDialog onClose={() => setTransfer(null)} onImported={() => refresh()} />}
       <ProviderDialog target={providerTarget} onClose={() => setProviderTarget(null)} onSaved={(p, changed) => { setSelectedId(p.id); refresh(changed) }} />
       <ModelDialog target={modelTarget} providerId={selected?.id} onClose={() => setModelTarget(null)} onSaved={() => refresh()} />
+      {disableTarget && (
+        <DisableDialog
+          models={disableTarget.models}
+          usage={disableTarget.usage}
+          onUsageChange={(usage) => setDisableTarget({ ...disableTarget, usage })}
+          onClose={() => setDisableTarget(null)}
+          onConfirm={() => setModelsStatus.mutate({ models: disableTarget.models, status: 'disabled' })}
+          confirming={setModelsStatus.isPending}
+        />
+      )}
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}

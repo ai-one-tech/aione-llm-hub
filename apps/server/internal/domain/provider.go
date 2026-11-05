@@ -26,6 +26,18 @@ type Provider struct {
 }
 
 // Model 供应商下注册的模型（平台级）。
+// ModelSceneUsage 模型被某场景「当前生效版本」使用的记录（Fallback 表示作为降级模型）。
+type ModelSceneUsage struct {
+	ModelID   int64
+	SceneID   int64
+	VersionID int64
+	TaskType  string
+	SceneCode string
+	SceneName string
+	VersionNo int32
+	Fallback  bool
+}
+
 type Model struct {
 	ID            int64
 	ProviderID    int64

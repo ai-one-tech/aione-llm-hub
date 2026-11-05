@@ -28,4 +28,8 @@ type ModelRepository interface {
 	Delete(ctx context.Context, id int64) error
 	// IsReferenced 模型是否被 Scene 版本引用（引用则只能停用）。
 	IsReferenced(ctx context.Context, id int64) (bool, error)
+	// SetStatusBatch 批量启停当前工作空间内的模型。
+	SetStatusBatch(ctx context.Context, ids []int64, status string) error
+	// ActiveSceneUsage 查询模型被场景当前生效版本（未归档）使用的情况。
+	ActiveSceneUsage(ctx context.Context, ids []int64) ([]domain.ModelSceneUsage, error)
 }

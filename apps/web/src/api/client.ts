@@ -159,6 +159,8 @@ export const providerApi = {
     post<{ added: number; existing: number }>(`${A}/providers/${id}/sync-models`),
 }
 
+export type ModelSceneUsage = { modelId: number; sceneId: number; versionId: number; taskType: string; sceneCode: string; sceneName: string; versionNo: number; fallback: boolean }
+
 export const modelApi = {
   list: (providerId?: number) => get<Model[]>(`${A}/models`, { providerId }),
   create: (b: { providerId: number; name: string; modelId: string; contextLength?: number; capabilities?: string[] }) =>
@@ -166,6 +168,8 @@ export const modelApi = {
   update: (id: number, b: { name: string; contextLength?: number; capabilities?: string[] }) =>
     put<Model>(`${A}/models/${id}`, b),
   setStatus: (id: number, status: string) => put<void>(`${A}/models/${id}/status`, { status }),
+  setStatusBatch: (ids: number[], status: string) => put<void>(`${A}/models/status`, { ids, status }),
+  sceneUsage: (ids: number[]) => post<ModelSceneUsage[]>(`${A}/models/scene-usage`, { ids }),
   remove: (id: number) => del(`${A}/models/${id}`),
   test: (id: number) =>
     post<{ ok: boolean; latencyMs: number; message?: string }>(`${A}/models/${id}/test`),

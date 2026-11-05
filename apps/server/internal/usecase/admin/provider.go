@@ -305,6 +305,33 @@ func (u *ProviderUsecase) SetModelStatus(ctx context.Context, id int64, status s
 	return mapRepoErr(err, "模型不存在", "")
 }
 
+// SetModelsStatus 批量启停模型；停用前由调用方通过 ModelSceneUsage 提示影响。
+func (u *ProviderUsecase) SetModelsStatus(ctx context.Context, ids []int64, status string) error {
+	if status != domain.StatusActive && status != domain.StatusDisabled {
+		return apperr.BadRequest("status 仅支持 active / disabled")
+	}
+	if len(ids) == 0 {
+		return apperr.BadRequest("ids 不能为空")
+	}
+	err := u.models.SetStatusBatch(ctx, ids, status)
+	if err == nil {
+		u.onChange()
+	}
+	return mapRepoErr(err, "模型不存在", "")
+}
+
+// ModelSceneUsage 返回模型被场景当前生效版本（未归档）使用的情况。
+func (u *ProviderUsecase) ModelSceneUsage(ctx context.Context, ids []int64) ([]domain.ModelSceneUsage, error) {
+	if len(ids) == 0 {
+		return []domain.ModelSceneUsage{}, nil
+	}
+	out, err := u.models.ActiveSceneUsage(ctx, ids)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return out, nil
+}
+
 // DeleteModel 被 Scene 版本引用的模型只能停用。
 func (u *ProviderUsecase) DeleteModel(ctx context.Context, id int64) error {
 	ref, err := u.models.IsReferenced(ctx, id)
