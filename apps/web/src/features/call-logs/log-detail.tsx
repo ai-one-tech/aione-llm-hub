@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { callLogApi } from '@/api/client'
+import { callLogApi, sceneApi } from '@/api/client'
 import { fmtTime } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { SceneTypeBadge } from '@/features/scenes/scene-type-badge'
+import { useWorkspaceId } from '@/hooks/use-workspace'
 import { StatusBadge } from '@/components/status-badge'
 import { CopyButton, MessageCard, Panel, PanelTabs } from './shared'
 import { AddLogToDataset } from '@/features/eval-datasets/add-from-log'
@@ -62,6 +64,9 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
     queryFn: () => callLogApi.get(id!),
     enabled: id != null,
   })
+  const ws = useWorkspaceId()
+  const scenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null })
+  const sceneType = scenes.data?.find((x) => x.sceneCode === data?.sceneCode)?.taskType
   const [sceneOpen, setSceneOpen] = useState(false)
   const vars = data?.inputVars ?? {}
   const hasVars = Object.keys(vars).length > 0
@@ -88,7 +93,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   ['耗时', <span className='tabular-nums'>{data.latencyMs} ms</span>],
                   ['API 路径', <span className='font-mono text-xs'>{data.apiPath || '-'}</span>],
                   ['入口', <>{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream && <Badge variant='outline' className='ms-1.5'>流式</Badge>}{data.source === 'playground' && <Badge variant='secondary' className='ms-1.5'>测试</Badge>}</>],
-                  ['场景', <button type='button' className='group flex items-center gap-1 text-start hover:text-primary' onClick={() => setSceneOpen(true)}><span className='flex flex-col'>{data.sceneName && <span className='font-sans'>{data.sceneName}</span>}<span className='font-mono text-xs font-normal text-muted-foreground'>{data.sceneCode}@v{data.versionNo}</span></span><ChevronRight className='size-4 text-muted-foreground group-hover:text-primary' /></button>],
+                  ['场景', <button type='button' className='group flex items-center gap-1 text-start hover:text-primary' onClick={() => setSceneOpen(true)}><span className='flex flex-col'>{data.sceneName && <span className='flex items-center gap-1.5 font-sans'>{sceneType && <SceneTypeBadge type={sceneType} className='px-1.5 py-0 text-[10px]' />}{data.sceneName}</span>}<span className='font-mono text-xs font-normal text-muted-foreground'>{data.sceneCode}@v{data.versionNo}</span></span><ChevronRight className='size-4 text-muted-foreground group-hover:text-primary' /></button>],
                   ['token（入 / 出）', <span className='tabular-nums'>{data.promptTokens} / {data.completionTokens}{data.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈ 估算</span>}</span>],
                   ['虚拟密钥', <><div>{data.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div><div className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked || '-'}</div></>],
                 ].map(([k, v], i) => (

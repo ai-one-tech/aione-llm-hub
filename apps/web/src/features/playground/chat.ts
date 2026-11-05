@@ -22,19 +22,21 @@ export function makeClient(apiKey: string) {
 export type ModelInfo = {
   id: string
   description: string
+  taskType: 'chat' | 'embedding'
   variables: { name: string; required: boolean; default?: string; description: string }[]
 }
 
-const toInfo = (m: Partial<ModelInfo> & { id: string }): ModelInfo => ({
+const toInfo = (m: Partial<ModelInfo> & { id: string; task_type?: string }): ModelInfo => ({
   id: m.id,
   description: m.description ?? '',
+  taskType: m.task_type === 'embedding' ? 'embedding' : 'chat',
   variables: m.variables ?? [],
 })
 
 /** 模型列表已附带描述与变量定义，无需再逐个检索 */
 export async function listScenes(client: OpenAI): Promise<ModelInfo[]> {
   const page = await client.models.list()
-  return page.data.map((m) => toInfo(m as unknown as Partial<ModelInfo> & { id: string }))
+  return page.data.map((m) => toInfo(m as unknown as Parameters<typeof toInfo>[0]))
 }
 
 // ---------- 输入 ----------
@@ -279,6 +281,55 @@ export async function runResponses(
       r.errorMsg = '已手动停止'
     } else {
       r.status = opt.stream && r.content ? 'interrupted' : 'failed'
+      r.errorMsg = e instanceof OpenAI.APIError ? `${e.status ?? ''} ${e.message}`.trim() : e instanceof Error ? e.message : String(e)
+    }
+  }
+  r.latencyMs = Math.round(performance.now() - start)
+  return r
+}
+
+/** 向量只保留前几个分量，避免把整段向量（上千个浮点数）存进会话 */
+const VECTOR_PREVIEW = 8
+
+/**
+ * 发起一次 embeddings 调用（/v1/embeddings，非流式）。
+ * dimensions 为空串时不传（由上游模型决定）；content 为向量数/维度/前几个分量的摘要，rawResponse 为截断向量后的响应体。
+ */
+export async function runEmbedding(
+  client: OpenAI,
+  scene: string,
+  input: string,
+  dimensions: string,
+  opt: Pick<CallOptions, 'bizId'>,
+  signal: AbortSignal,
+): Promise<CallResult> {
+  const start = performance.now()
+  const r: CallResult = { status: 'success', content: '', errorMsg: '', traceId: '', latencyMs: 0, firstTokenMs: 0, promptTokens: 0, completionTokens: 0, debug: undefined, rawResponse: '' }
+  // biz_id 是网关扩展字段；encoding_format 固定 float，否则 SDK 默认按 base64 请求并解码
+  const body = {
+    model: scene,
+    input,
+    encoding_format: 'float',
+    ...(dimensions.trim() ? { dimensions: Number(dimensions) } : {}),
+    ...(opt.bizId.trim() ? { biz_id: opt.bizId.trim() } : {}),
+  } as unknown as OpenAI.EmbeddingCreateParams
+  try {
+    const { data, response } = await client.embeddings.create(body, { signal }).withResponse()
+    r.traceId = response.headers.get('x-trace-id') ?? ''
+    r.promptTokens = data.usage?.prompt_tokens ?? 0
+    const vecs = data.data.map((d) => d.embedding as number[])
+    const dim = vecs[0]?.length ?? 0
+    const head = vecs[0]?.slice(0, VECTOR_PREVIEW).join(', ') ?? ''
+    r.content = `向量数 ${vecs.length} · 维度 ${dim}\n前 ${Math.min(VECTOR_PREVIEW, dim)} 个分量：[${head}${dim > VECTOR_PREVIEW ? ', …' : ''}]`
+    const cut = { ...data, data: data.data.map((d) => ({ ...d, embedding: [...(d.embedding as number[]).slice(0, VECTOR_PREVIEW), `…共 ${(d.embedding as number[]).length} 维`] })) }
+    r.rawResponse = JSON.stringify(cut, null, 2)
+  } catch (e) {
+    r.traceId = r.traceId || traceOfError(e)
+    if (abortLike(e) || signal.aborted) {
+      r.status = 'interrupted'
+      r.errorMsg = '已手动停止'
+    } else {
+      r.status = 'failed'
       r.errorMsg = e instanceof OpenAI.APIError ? `${e.status ?? ''} ${e.message}`.trim() : e instanceof Error ? e.message : String(e)
     }
   }

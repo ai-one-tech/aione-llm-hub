@@ -7,6 +7,7 @@ import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { evalDatasetApi, sceneApi } from '@/api/client'
+import { SceneTypeBadge } from '@/features/scenes/scene-type-badge'
 import type { EvalDataset } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
@@ -18,6 +19,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
+import { TablePagination } from '@/components/table-pagination'
 import { SearchSelect } from '@/components/search-select'
 import { WorkspaceGate } from '@/components/workspace-gate'
 
@@ -57,7 +60,7 @@ function DatasetDialog({ target, onClose, onSaved }: { target: EvalDataset | 'ne
             {editing
               ? <Input disabled value={editing.sceneCode} />
               : <SearchSelect value={sceneId} onChange={setSceneId} allLabel='请选择场景'
-                  options={(scenes.data ?? []).filter((s) => s.taskType !== 'embedding').map((s) => ({ value: String(s.id), label: s.name, hint: s.sceneCode }))} />}
+                  options={(scenes.data ?? []).filter((s) => s.taskType !== 'embedding').map((s) => ({ value: String(s.id), label: s.name, hint: s.sceneCode, tag: <SceneTypeBadge type={s.taskType} /> }))} />}
           </Field>
           <Field label='描述'><Textarea rows={3} {...register('description')} /></Field>
         </form>
@@ -75,6 +78,14 @@ export function EvalDatasets() {
   const ws = useWorkspaceId()
   const key = ['eval-datasets', ws]
   const { data, isLoading } = useQuery({ queryKey: key, queryFn: () => evalDatasetApi.list(), enabled: ws != null })
+  // 接口一次返回全部评测集（工作空间内数量有限，评测任务页也依赖完整列表），故前端分页
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const total = data?.length ?? 0
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const curPage = Math.min(page, totalPages)
+  const rows = data?.slice((curPage - 1) * pageSize, curPage * pageSize)
+  const scenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null })
   const [target, setTarget] = useState<EvalDataset | 'new' | null>(null)
   const [removing, setRemoving] = useState<EvalDataset | null>(null)
   const remove = useMutation({
@@ -83,13 +94,13 @@ export function EvalDatasets() {
   })
 
   return (
-    <PageShell
+    <PageShell fixed
       title='评测集'
       description='一组固化的输入样本（可含期望输出），独立于请求日志存在；可由历史调用筛选或 Excel 导入创建，用于回放评测。'
       actions={<Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />新建评测集</Button>}
     >
       <WorkspaceGate>
-        <div className='rounded-md border'>
+        <TableScroll>
           <Table>
             <TableHeader>
               <TableRow>
@@ -104,10 +115,23 @@ export function EvalDatasets() {
             <TableBody>
               {isLoading && <TableRow><TableCell colSpan={6} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
               {data?.length === 0 && <TableRow><TableCell colSpan={6} className='h-24 text-center text-muted-foreground'>暂无评测集</TableCell></TableRow>}
-              {data?.map((d) => (
+              {rows?.map((d) => (
                 <TableRow key={d.id}>
                   <TableCell className='font-medium'>{d.name}</TableCell>
-                  <TableCell className='font-mono text-sm'>{d.sceneCode}</TableCell>
+                  <TableCell>
+                    {(() => {
+                      const sc = scenes.data?.find((x) => x.sceneCode === d.sceneCode)
+                      return (
+                        <div className='flex items-center gap-1.5'>
+                          {sc && <SceneTypeBadge type={sc.taskType} className='shrink-0 px-1.5 py-0 text-[10px]' />}
+                          <div className='min-w-0'>
+                            {sc && <div className='text-sm'>{sc.name}</div>}
+                            <div className='font-mono text-xs text-muted-foreground'>{d.sceneCode}</div>
+                          </div>
+                        </div>
+                      )
+                    })()}
+                  </TableCell>
                   <TableCell className='text-end tabular-nums'>{d.itemCount}</TableCell>
                   <TableCell>{d.createdBy}</TableCell>
                   <TableCell>{fmtTime(d.createdAt)}</TableCell>
@@ -125,7 +149,8 @@ export function EvalDatasets() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableScroll>
+        <TablePagination total={total} page={curPage} pageSize={pageSize} onChange={(p, n) => { setPage(p); setPageSize(n) }} />
         <DatasetDialog target={target} onClose={() => setTarget(null)} onSaved={() => qc.invalidateQueries({ queryKey: key })} />
         <ConfirmDialog
           open={!!removing}

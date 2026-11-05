@@ -13,7 +13,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Field } from '@/components/form-field'
 import { SearchSelect } from '@/components/search-select'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
 import { StatusBadge } from '@/components/status-badge'
+import { SceneTypeBadge } from '@/features/scenes/scene-type-badge'
 import { WorkspaceGate } from '@/components/workspace-gate'
 import { LogDetailSheet } from './log-detail'
 
@@ -65,6 +67,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
   const scenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null })
   const apiKeys = useQuery({ queryKey: ['api-keys', ws], queryFn: apiKeyApi.list, enabled: ws != null })
   const sceneName = (code: string) => scenes.data?.find((x) => x.sceneCode === code)?.name
+  const sceneType = (code: string) => scenes.data?.find((x) => x.sceneCode === code)?.taskType
   const modelName = (id: number) => models.data?.find((m) => m.id === id)?.name ?? `#${id}`
 
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize))
@@ -73,9 +76,9 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
   const reset = () => { setDraft(EMPTY); setApplied(EMPTY); setPage(1) }
 
   return (
-    <PageShell title='请求日志' description='时间跨度最大 30 天；日志按保留期自动清理。'>
+    <PageShell title='请求日志' description='时间跨度最大 30 天；日志按保留期自动清理。' fixed>
       <WorkspaceGate>
-        <div className='mb-4 grid gap-3 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-4'>
+        <div className='mb-4 grid shrink-0 gap-3 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-4'>
           <Field label='开始时间'><Input type='datetime-local' value={draft.from} onChange={(e) => set({ from: e.target.value })} /></Field>
           <Field label='结束时间'><Input type='datetime-local' value={draft.to} onChange={(e) => set({ to: e.target.value })} /></Field>
           <Field label='场景'>
@@ -84,7 +87,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
               onChange={(v) => set({ sceneCode: v })}
               allLabel='全部'
               placeholder='搜索场景名称或编码'
-              options={(scenes.data ?? []).map((x) => ({ value: x.sceneCode, label: x.name, hint: x.sceneCode }))}
+              options={(scenes.data ?? []).map((x) => ({ value: x.sceneCode, label: x.name, hint: x.sceneCode, tag: <SceneTypeBadge type={x.taskType} /> }))}
             />
           </Field>
           <Field label='版本 ID'>
@@ -137,7 +140,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
           </div>
         </div>
 
-        <div className='rounded-md border'>
+        <TableScroll>
           <Table>
             <TableHeader>
               <TableRow>
@@ -160,7 +163,10 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
                     <div className='font-mono text-xs text-muted-foreground'>{l.traceId}</div>
                   </TableCell>
                   <TableCell className='whitespace-nowrap'>
-                    <div className='text-sm'>{sceneName(l.sceneCode) ?? '-'}</div>
+                    <div className='flex items-center gap-1.5 text-sm'>
+                      {sceneType(l.sceneCode) && <SceneTypeBadge type={sceneType(l.sceneCode)!} className='px-1.5 py-0 text-[10px]' />}
+                      {sceneName(l.sceneCode) ?? '-'}
+                    </div>
                     <div className='text-xs'><span className='font-mono'>{l.sceneCode}</span> <span className='text-muted-foreground'>v{l.versionNo}</span></div>
                     {l.bizId && <div className='text-xs text-muted-foreground'>bizId: {l.bizId}</div>}
                   </TableCell>
@@ -181,9 +187,9 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableScroll>
 
-        <div className='mt-4 flex items-center justify-between text-sm text-muted-foreground'>
+        <div className='mt-4 flex shrink-0 items-center justify-between text-sm text-muted-foreground'>
           <span>共 {data?.total ?? 0} 条{isFetching && !isLoading ? '（刷新中…）' : ''}</span>
           <div className='flex items-center gap-2'>
             <span>每页</span>

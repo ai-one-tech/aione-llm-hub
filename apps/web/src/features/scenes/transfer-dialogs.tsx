@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Upload } from 'lucide-react'
+import { Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { sceneApi, type SceneImportResult, type SceneModelRef, type SceneTransfer } from '@/api/client'
 import { Button } from '@/components/ui/button'
@@ -111,12 +111,16 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
           ) : unresolved.length > 0 ? (
             <>
               <Button variant='outline' onClick={onClose}>暂不导入</Button>
-              <Button disabled={!allPicked || run.isPending} onClick={retryWithMappings}>使用所选模型并导入</Button>
+              <Button disabled={!allPicked || run.isPending} onClick={retryWithMappings}>
+                {run.isPending && <Loader2 className='animate-spin' />}使用所选模型并导入
+              </Button>
             </>
           ) : (
             <>
               <Button variant='outline' onClick={onClose}>取消</Button>
-              <Button disabled={!data || run.isPending} onClick={() => data && run.mutate(data)}>导入</Button>
+              <Button disabled={!data || run.isPending} onClick={() => data && run.mutate(data)}>
+                {run.isPending && <Loader2 className='animate-spin' />}导入
+              </Button>
             </>
           )}
         </DialogFooter>

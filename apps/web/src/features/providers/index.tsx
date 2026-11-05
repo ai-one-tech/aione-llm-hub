@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/table'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { modelsKey, providersKey } from './keys'
 import { ModelDialog } from './model-dialog'
@@ -155,12 +156,13 @@ export function Providers() {
 
   return (
     <PageShell
+      fixed
       title='供应商与模型'
       description='供应商与模型按工作空间隔离，仅当前工作空间可用；被场景版本引用的模型只能停用，不能删除。'
       actions={<Button onClick={() => setProviderTarget('new')}><Plus />新建供应商</Button>}
     >
-      <div className='grid items-start gap-4 lg:grid-cols-[360px_1fr]'>
-        <Card className='h-fit gap-2 self-start py-3'>
+      <div className='grid min-h-0 flex-1 items-start gap-4 overflow-y-auto lg:grid-cols-[360px_1fr] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:overflow-visible'>
+        <Card className='h-fit gap-2 self-start py-3 lg:h-full lg:min-h-0 lg:self-stretch'>
           <CardHeader className='flex items-center justify-between px-3'>
             <CardTitle className='text-sm'>供应商</CardTitle>
             <DropdownMenu>
@@ -175,7 +177,7 @@ export function Providers() {
               </DropdownMenuContent>
             </DropdownMenu>
           </CardHeader>
-          <CardContent className='space-y-2 px-2'>
+          <CardContent className='space-y-2 px-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto'>
             {providers.data?.length === 0 && <p className='px-1 text-sm text-muted-foreground'>暂无供应商</p>}
             {[
               { label: '启用', list: activeProviders },
@@ -191,7 +193,7 @@ export function Providers() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className='lg:min-h-0'>
           <CardHeader className='flex items-start justify-between gap-2'>
             <div>
               <CardTitle className='text-base'>
@@ -230,9 +232,9 @@ export function Providers() {
               </DropdownMenu>
             )}
           </CardHeader>
-          <CardContent>
+          <CardContent className='flex min-h-0 flex-1 flex-col'>
             {selected && selectedModels.length > 0 && (
-              <div className='mb-3 flex flex-wrap items-center gap-2'>
+              <div className='mb-3 flex shrink-0 flex-wrap items-center gap-2'>
                 <div className='relative min-w-48 flex-1'>
                   <Search className='pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
                   <Input
@@ -254,6 +256,7 @@ export function Providers() {
                 </span>
               </div>
             )}
+            <TableScroll className='min-h-0 rounded-none border-0 [&_thead]:bg-card'>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -347,6 +350,7 @@ export function Providers() {
                 ))}
               </TableBody>
             </Table>
+            </TableScroll>
           </CardContent>
         </Card>
       </div>

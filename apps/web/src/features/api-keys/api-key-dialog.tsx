@@ -6,6 +6,7 @@ import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyText } from '@/lib/clipboard'
 import { apiKeyApi } from '@/api/client'
+import { SceneTypeBadge } from '@/features/scenes/scene-type-badge'
 import type { ApiKey } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -35,7 +36,7 @@ export function ApiKeyDialog({
   onSaved,
 }: {
   target: ApiKey | 'new' | null
-  scenes: { sceneCode: string; name: string }[]
+  scenes: { sceneCode: string; name: string; taskType: string }[]
   onClose: () => void
   onSaved: (createdId?: number) => void
 }) {
@@ -82,7 +83,7 @@ export function ApiKeyDialog({
                 <MultiSelect
                   value={field.value}
                   onChange={field.onChange}
-                  options={scenes.map((s) => ({ value: s.sceneCode, label: s.name, hint: s.sceneCode }))}
+                  options={scenes.map((s) => ({ value: s.sceneCode, label: s.name, hint: s.sceneCode, tag: <SceneTypeBadge type={s.taskType} /> }))}
                   emptyLabel='不限制（全部场景）'
                   placeholder='搜索场景名称或编码…'
                 />

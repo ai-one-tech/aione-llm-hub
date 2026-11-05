@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Download, Upload } from 'lucide-react'
+import { Download, Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { sceneApi, type SceneExcelReport, type SceneExcelRow } from '@/api/client'
 import { Badge } from '@/components/ui/badge'
@@ -69,6 +69,7 @@ export function ExcelImportDialog({ onClose, onImported }: { onClose: () => void
             onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = '' }}
           />
           <Button type='button' size='sm' variant='outline' disabled={busy} onClick={() => fileRef.current?.click()}><Upload />选择文件</Button>
+          {preview.isPending && <span className='flex items-center gap-1 text-xs text-muted-foreground'><Loader2 className='size-3.5 animate-spin' />预检中…</span>}
           {file && <span className='truncate text-xs text-muted-foreground'>{file.name}</span>}
         </div>
 
@@ -84,7 +85,9 @@ export function ExcelImportDialog({ onClose, onImported }: { onClose: () => void
               <div className='space-y-2'>
                 <p className='text-sm text-destructive'>以下模型在当前工作空间找不到，可选择已有模型替代后重新预检：</p>
                 <UnresolvedPicker items={report.unresolved} picked={picked} onPick={(k, id) => setPicked((c) => ({ ...c, [k]: id }))} />
-                <Button size='sm' variant='outline' disabled={busy || !file || mappings().length === 0} onClick={() => file && preview.mutate(file)}>重新预检</Button>
+                <Button size='sm' variant='outline' disabled={busy || !file || mappings().length === 0} onClick={() => file && preview.mutate(file)}>
+                  {preview.isPending && <Loader2 className='animate-spin' />}重新预检
+                </Button>
               </div>
             )}
             <div className='max-h-72 overflow-y-auto rounded-md border'>
@@ -120,7 +123,9 @@ export function ExcelImportDialog({ onClose, onImported }: { onClose: () => void
           ) : (
             <>
               <Button variant='outline' onClick={onClose}>取消</Button>
-              <Button disabled={!canImport || busy || !file} onClick={() => file && commit.mutate(file)}>确认导入</Button>
+              <Button disabled={!canImport || busy || !file} onClick={() => file && commit.mutate(file)}>
+                {commit.isPending && <Loader2 className='animate-spin' />}确认导入
+              </Button>
             </>
           )}
         </DialogFooter>

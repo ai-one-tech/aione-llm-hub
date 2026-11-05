@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Upload } from 'lucide-react'
+import { Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { providerApi } from '@/api/client'
 import type { Provider } from '@/api/types'
@@ -123,7 +123,9 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
         />
         <DialogFooter>
           <Button variant='outline' onClick={onClose}>取消</Button>
-          <Button disabled={!text.trim() || importing.isPending} onClick={() => importing.mutate()}>确定</Button>
+          <Button disabled={!text.trim() || importing.isPending} onClick={() => importing.mutate()}>
+            {importing.isPending && <Loader2 className='animate-spin' />}确定
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

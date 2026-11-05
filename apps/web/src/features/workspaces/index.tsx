@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { userApi, workspaceApi } from '@/api/client'
+import { workspaceApi } from '@/api/client'
 import type { Workspace } from '@/api/types'
 import { useWorkspaces, workspacesKey } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
@@ -38,10 +38,10 @@ import {
 } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { MembersDialog } from './members-dialog'
-import { AssignDialog } from '@/components/assign-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
 
 const schema = z.object({
   code: z
@@ -99,25 +99,12 @@ function WorkspaceDialog({
 export function Workspaces() {
   const qc = useQueryClient()
   const { data, isLoading } = useWorkspaces()
-  const { workspaceId, setWorkspaceId } = useWorkspaceStore()
+  const { workspaceId } = useWorkspaceStore()
   const [target, setTarget] = useState<Workspace | 'new' | null>(null)
   const [removing, setRemoving] = useState<Workspace | null>(null)
-  const [assigning, setAssigning] = useState<Workspace | null>(null)
   const [managing, setManaging] = useState<Workspace | null>(null)
   const meName = useAuthStore((s) => s.auth.user?.username)
   const isSuper = useAuthStore((s) => !!s.auth.user?.isSuper)
-  // 成员分配只需要非超级管理员账号；用户列表仅超级管理员可取
-  const users = useQuery({ queryKey: ['admin-users'], queryFn: userApi.list, enabled: isSuper })
-  const assign = useMutation({
-    mutationFn: (ids: number[]) => workspaceApi.setMembers(assigning!.id, ids),
-    onSuccess: () => {
-      toast.success('成员已更新')
-      qc.invalidateQueries({ queryKey: workspacesKey })
-      qc.invalidateQueries({ queryKey: ['admin-users'] })
-      setAssigning(null)
-    },
-  })
-
   const remove = useMutation({
     mutationFn: (id: number) => workspaceApi.remove(id),
     onSuccess: () => {
@@ -128,7 +115,7 @@ export function Workspaces() {
   })
 
   return (
-    <PageShell
+    <PageShell fixed
       title='工作空间'
       description='工作空间是数据隔离的最小单元，场景、虚拟密钥、日志与用量都归属于某个工作空间。'
       actions={
@@ -146,7 +133,7 @@ export function Workspaces() {
         )
       }
     >
-      <div className='rounded-md border'>
+      <TableScroll>
         <Table>
           <TableHeader>
             <TableRow>
@@ -185,7 +172,7 @@ export function Workspaces() {
                 <TableCell>{w.createdBy}</TableCell>
                 <TableCell>{fmtTime(w.createdAt)}</TableCell>
                 <TableCell className='text-end'>
-                  {(w.id !== workspaceId || isSuper || w.role === 'admin') && (
+                  {(isSuper || w.role === 'admin') && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant='ghost' size='icon' className='size-8' aria-label='更多'>
@@ -193,15 +180,9 @@ export function Workspaces() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end'>
-                        {w.id !== workspaceId && (
-                          <DropdownMenuItem onSelect={() => setWorkspaceId(w.id)}>切换到此</DropdownMenuItem>
-                        )}
                         {(isSuper || w.role === 'admin') && (
                           <>
                             <DropdownMenuItem onSelect={() => setManaging(w)}>成员管理</DropdownMenuItem>
-                            {isSuper && (
-                              <DropdownMenuItem onSelect={() => setAssigning(w)}>分配用户</DropdownMenuItem>
-                            )}
                             <DropdownMenuItem onSelect={() => setTarget(w)}>编辑</DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem variant='destructive' onSelect={() => setRemoving(w)}>删除</DropdownMenuItem>
@@ -215,21 +196,8 @@ export function Workspaces() {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </TableScroll>
 
-      {assigning && (
-        <AssignDialog
-          key={assigning.id}
-          open
-          title={`分配用户：${assigning.name}`}
-          options={(users.data ?? []).filter((u) => !u.isSuper).map((u) => ({ id: u.id, label: u.displayName || u.username, sub: u.username }))}
-          initial={assigning.members.map((m) => m.id)}
-          emptyText='暂无可分配的用户（超级管理员无需分配）'
-          isPending={assign.isPending}
-          onSave={(ids) => assign.mutate(ids)}
-          onClose={() => setAssigning(null)}
-        />
-      )}
       {managing && <MembersDialog key={managing.id} workspace={managing} meName={meName} onClose={() => setManaging(null)} />}
       <WorkspaceDialog target={target} onClose={() => setTarget(null)} />
       <ConfirmDialog

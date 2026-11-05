@@ -11,19 +11,21 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
+import { TablePagination } from '@/components/table-pagination'
 import { WorkspaceGate } from '@/components/workspace-gate'
 import { ProgressBar, TaskStatusBadge } from './status'
 
-const PAGE_SIZE = 20
 
 export function EvalTasks() {
   const qc = useQueryClient()
   const ws = useWorkspaceId()
   const [page, setPage] = useState(1)
-  const key = ['eval-tasks', ws, page]
+  const [pageSize, setPageSize] = useState(20)
+  const key = ['eval-tasks', ws, page, pageSize]
   const { data, isLoading } = useQuery({
     queryKey: key,
-    queryFn: () => evalTaskApi.list({ page, pageSize: PAGE_SIZE }),
+    queryFn: () => evalTaskApi.list({ page, pageSize }),
     enabled: ws != null,
     refetchInterval: (q) => (q.state.data?.items.some((t) => t.status === 'running' || t.status === 'pending') ? 3000 : false),
   })
@@ -35,16 +37,15 @@ export function EvalTasks() {
     mutationFn: (id: number) => evalTaskApi.remove(id),
     onSuccess: () => { toast.success('已删除'); setRemoving(null); refresh() },
   })
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE))
 
   return (
-    <PageShell
+    <PageShell fixed
       title='评测任务'
       description='用候选配置回放评测集，与基线对比质量、通过率、延迟与 token，通过后手动发布为场景新版本。评测调用不写入线上日志与用量统计。'
       actions={<Button asChild disabled={ws == null}><Link to='/eval-tasks/new' search={{}}><Plus />新建评测任务</Link></Button>}
     >
       <WorkspaceGate>
-        <div className='rounded-md border'>
+        <TableScroll>
           <Table>
             <TableHeader>
               <TableRow>
@@ -80,12 +81,8 @@ export function EvalTasks() {
               ))}
             </TableBody>
           </Table>
-        </div>
-        <div className='mt-3 flex items-center justify-end gap-2 text-sm'>
-          <span className='text-muted-foreground'>第 {page} / {totalPages} 页</span>
-          <Button variant='outline' size='sm' disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</Button>
-          <Button variant='outline' size='sm' disabled={page >= totalPages} onClick={() => setPage(page + 1)}>下一页</Button>
-        </div>
+        </TableScroll>
+        <TablePagination total={data?.total ?? 0} page={page} pageSize={pageSize} onChange={(p, n) => { setPage(p); setPageSize(n) }} />
         <ConfirmDialog
           open={!!removing}
           onOpenChange={(o) => !o && setRemoving(null)}

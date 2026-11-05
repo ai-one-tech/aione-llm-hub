@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -7,11 +7,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 
 /**
  * hint：靠右的等宽辅助信息；desc：靠右的说明文字（普通字体）；
- * group：分组标题（同组连续展示）；itemLabel：列表项里显示的文案（缺省用 label，触发器始终用 label）。
+ * tag：列表项及触发器里最前面的标签（如类型 Badge）；group：分组标题（同组连续展示）；itemLabel：列表项里显示的文案（缺省用 label，触发器始终用 label）。
  */
 export type SearchOption = {
   value: string; label: string; hint?: string; desc?: string; keywords?: string
-  group?: string; itemLabel?: string
+  group?: string; itemLabel?: string; tag?: ReactNode
 }
 
 type Props = {
@@ -23,7 +23,7 @@ type Props = {
   /** 是否提供「空值」选项（allLabel）；必填字段传 false，allLabel 仅作触发器占位 */
   allowEmpty?: boolean
   disabled?: boolean
-  /** 大尺寸弹窗（固定 600×450），用于模型这类长列表；默认跟随触发器宽度、高度自适应 */
+  /** 大尺寸弹窗（固定 600×450），用于模型这类长列表；默认宽度随内容自适应（不小于触发器）、高度自适应 */
   large?: boolean
 }
 
@@ -48,14 +48,17 @@ export function SearchSelect({ value, onChange, options, allLabel, placeholder =
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setTab('') }}>
       <PopoverTrigger asChild>
         <Button variant='outline' role='combobox' disabled={disabled} className='w-full justify-between font-normal'>
-          <span className={cn('truncate', !cur && 'text-muted-foreground')}>{cur ? cur.label : allLabel}</span>
+          <span className={cn('flex min-w-0 items-center gap-2', !cur && 'text-muted-foreground')}>
+            {cur?.tag}
+            <span className='truncate'>{cur ? cur.label : allLabel}</span>
+          </span>
           <ChevronsUpDown className='size-4 shrink-0 opacity-50' />
         </Button>
       </PopoverTrigger>
       <PopoverContent
         className={cn(
           'max-h-(--radix-popover-content-available-height) max-w-[92vw] p-0',
-          large ? 'h-112.5 w-150' : 'w-(--radix-popover-trigger-width) min-w-80',
+          large ? 'h-112.5 w-150' : 'w-max min-w-(--radix-popover-trigger-width)',
         )}
         align='start'
       >
@@ -96,7 +99,8 @@ export function SearchSelect({ value, onChange, options, allLabel, placeholder =
                 {list.map((o) => (
                   <CommandItem key={o.value} value={`${o.label} ${o.desc ?? ''} ${o.hint ?? ''} ${o.keywords ?? ''}`} onSelect={() => pick(o.value)}>
                     <Check className={cn('size-4', value === o.value ? 'opacity-100' : 'opacity-0')} />
-                    <span className='min-w-0 truncate'>{o.itemLabel ?? o.label}</span>
+                    {o.tag}
+                    <span className={cn('min-w-0', large && 'truncate')}>{o.itemLabel ?? o.label}</span>
                     {o.desc && <span className='ms-auto shrink-0 ps-4 text-xs whitespace-nowrap text-muted-foreground'>{o.desc}</span>}
                     {o.hint && <span className='ms-auto shrink-0 ps-6 font-mono text-xs whitespace-nowrap text-muted-foreground'>{o.hint}</span>}
                   </CommandItem>

@@ -129,7 +129,7 @@ func (u *SceneUsecase) ExcelTemplate() ([]byte, error) {
 // ExportExcel 导出指定场景当前生效版本，格式与导入模板一致；无生效版本的场景跳过。
 // 提示词不是「可选系统消息 + 一条用户消息」的场景无法用 Excel 表示，直接报错并提示改用 JSON。
 func (u *SceneUsecase) ExportExcel(ctx context.Context, ids []int64) ([]byte, error) {
-	data, err := u.Export(ctx, ids)
+	data, err := u.export(ctx, ids, true)
 	if err != nil {
 		return nil, err
 	}

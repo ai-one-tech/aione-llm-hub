@@ -17,9 +17,10 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { SearchSelect } from '@/components/search-select'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
+import { TablePagination } from '@/components/table-pagination'
 import { WorkspaceGate } from '@/components/workspace-gate'
 
-const PAGE_SIZE = 20
 
 const short = (v: unknown, n = 60) => {
   const s = typeof v === 'string' ? v : JSON.stringify(v)
@@ -229,10 +230,11 @@ export function EvalDatasetDetail({ datasetId }: { datasetId: number }) {
   const qc = useQueryClient()
   const ws = useWorkspaceId()
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
   const dsKey = ['eval-dataset', ws, datasetId]
-  const itemsKey = ['eval-items', ws, datasetId, page]
+  const itemsKey = ['eval-items', ws, datasetId, page, pageSize]
   const ds = useQuery({ queryKey: dsKey, queryFn: () => evalDatasetApi.get(datasetId), enabled: ws != null })
-  const items = useQuery({ queryKey: itemsKey, queryFn: () => evalDatasetApi.items(datasetId, page, PAGE_SIZE), enabled: ws != null })
+  const items = useQuery({ queryKey: itemsKey, queryFn: () => evalDatasetApi.items(datasetId, page, pageSize), enabled: ws != null })
   const [target, setTarget] = useState<EvalItem | 'new' | null>(null)
   const [removing, setRemoving] = useState<EvalItem | null>(null)
   const [logsOpen, setLogsOpen] = useState(false)
@@ -245,10 +247,9 @@ export function EvalDatasetDetail({ datasetId }: { datasetId: number }) {
     mutationFn: (id: number) => evalDatasetApi.removeItem(datasetId, id),
     onSuccess: () => { toast.success('已删除'); setRemoving(null); refresh() },
   })
-  const totalPages = Math.max(1, Math.ceil((items.data?.total ?? 0) / PAGE_SIZE))
 
   return (
-    <PageShell
+    <PageShell fixed
       backTo='/eval-datasets'
       title={ds.data?.name ?? '评测集'}
       description={ds.data && <>绑定场景：<span className='font-mono'>{ds.data.sceneCode}</span> · 共 {ds.data.itemCount} 条</>}
@@ -261,7 +262,7 @@ export function EvalDatasetDetail({ datasetId }: { datasetId: number }) {
       }
     >
       <WorkspaceGate>
-        <div className='rounded-md border'>
+        <TableScroll>
           <Table>
             <TableHeader>
               <TableRow>
@@ -291,12 +292,8 @@ export function EvalDatasetDetail({ datasetId }: { datasetId: number }) {
               ))}
             </TableBody>
           </Table>
-        </div>
-        <div className='mt-3 flex items-center justify-end gap-2 text-sm'>
-          <span className='text-muted-foreground'>第 {page} / {totalPages} 页</span>
-          <Button variant='outline' size='sm' disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</Button>
-          <Button variant='outline' size='sm' disabled={page >= totalPages} onClick={() => setPage(page + 1)}>下一页</Button>
-        </div>
+        </TableScroll>
+        <TablePagination total={items.data?.total ?? 0} page={page} pageSize={pageSize} onChange={(p, n) => { setPage(p); setPageSize(n) }} />
         <ItemDialog datasetId={datasetId} target={target} onClose={() => setTarget(null)} onSaved={refresh} />
         <FromLogsDialog datasetId={datasetId} open={logsOpen} onClose={() => setLogsOpen(false)} onSaved={refresh} />
         <ImportDialog datasetId={datasetId} open={importOpen} onClose={() => setImportOpen(false)} onSaved={refresh} />
