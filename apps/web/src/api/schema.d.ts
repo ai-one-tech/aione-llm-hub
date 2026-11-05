@@ -2491,6 +2491,263 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/scenes/excel-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 下载场景 Excel 导入模板（实时生成）
+         * @description 第 1 行为各列填写说明，第 2 行为表头，第 3 行起为数据
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scenes/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出场景（含全部版本；模型以供应商协议类型、地址与上游模型标识表示） */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.ExportScenesRequest"];
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["admin.SceneTransferData"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scenes/export-excel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出场景为 Excel（仅当前生效版本，格式与导入模板一致） */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.ExportScenesRequest"];
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scenes/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导入场景（编码已存在的忽略；找不到的模型返回 unresolved，指定 modelMappings 替代后重试） */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 导出得到的场景包 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["admin.SceneTransferData"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["admin.SceneImportResult"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scenes/import-excel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 导入场景 Excel
+         * @description 导入前重新预检同一文件；存在错误行或找不到的模型时不写入任何数据
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["postApiAdminScenesImportExcel"];
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["admin.SceneExcelReport"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/scenes/import-excel/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 预检场景 Excel（不写入）
+         * @description 逐行校验并返回报告；mappings 为可选的替代模型（JSON 数组）
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["postApiAdminScenesImportExcel"];
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["admin.SceneExcelReport"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/scenes/{id}": {
         parameters: {
             query?: never;
@@ -2845,7 +3102,7 @@ export interface paths {
                 };
             };
         };
-        /** 修改 Scene 版本（保存即新增一条版本，版本号 = 最大值 +1） */
+        /** 修改 Scene 版本（原地覆盖该版本，不生成新版本） */
         put: {
             parameters: {
                 query?: never;
@@ -4493,7 +4750,7 @@ export interface paths {
         put?: never;
         /**
          * OpenAI 兼容入口
-         * @description model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息（含 tool_calls / tool 消息等全部字段）原样传给上游；tools、tool_choice 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
+         * @description model 填 sceneCode（取生效版本）或 sceneCode@v<版本号>（指定版本）；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息（含 tool_calls / tool 消息等全部字段）原样传给上游；tools、tool_choice 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
          */
         post: {
             parameters: {
@@ -4557,7 +4814,7 @@ export interface paths {
         put?: never;
         /**
          * OpenAI 兼容 embeddings
-         * @description model 填 sceneCode，取其生效版本的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志
+         * @description model 填 sceneCode（取生效版本）或 sceneCode@v<版本号>（指定版本）的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志
          */
         post: {
             parameters: {
@@ -4623,7 +4880,7 @@ export interface paths {
         put?: never;
         /**
          * Anthropic Messages 兼容入口
-         * @description 与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，system 与 messages（含 tool_use / tool_result / 图片块）转为 chat 消息后传给上游；tools、tool_choice、max_tokens、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；鉴权接受 x-api-key 或 Authorization: Bearer；响应为 Anthropic 格式（非流式为 message 对象，stream=true 时为 message_start 等 SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 Anthropic 风格
+         * @description 与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode（取生效版本）或 sceneCode@v<版本号>（指定版本）；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，system 与 messages（含 tool_use / tool_result / 图片块）转为 chat 消息后传给上游；tools、tool_choice、max_tokens、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；鉴权接受 x-api-key 或 Authorization: Bearer；响应为 Anthropic 格式（非流式为 message 对象，stream=true 时为 message_start 等 SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 Anthropic 风格
          */
         post: {
             parameters: {
@@ -4734,7 +4991,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description sceneCode */
+                    /** @description sceneCode，或 sceneCode@v<版本号> 指定版本（返回该版本的变量定义） */
                     model: string;
                 };
                 cookie?: never;
@@ -4789,7 +5046,7 @@ export interface paths {
         put?: never;
         /**
          * OpenAI Responses 兼容入口
-         * @description 与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，input（含 function_call / function_call_output）与 instructions 转为 chat 消息后传给上游；tools、tool_choice、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；响应为 Responses 格式（非流式为 response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格
+         * @description 与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode（取生效版本）或 sceneCode@v<版本号>（指定版本）；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，input（含 function_call / function_call_output）与 instructions 转为 chat 消息后传给上游；tools、tool_choice、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；响应为 Responses 格式（非流式为 response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格
          */
         post: {
             parameters: {
@@ -4846,9 +5103,82 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        "admin.ExcelRowResult": {
+            name?: string;
+            reason?: string;
+            /** @description Excel 行号 */
+            row?: number;
+            sceneCode?: string;
+            status?: string;
+        };
         "admin.ImportResult": {
             models?: number;
             providers?: number;
+        };
+        "admin.ModelMapping": {
+            /** @description 供应商地址 */
+            baseUrl?: string;
+            /** @description 上游模型标识 */
+            modelId?: string;
+            targetModelId?: number;
+            /** @description 供应商协议类型 */
+            type?: string;
+        };
+        "admin.ModelRef": {
+            /** @description 供应商地址 */
+            baseUrl?: string;
+            /** @description 上游模型标识 */
+            modelId?: string;
+            /** @description 供应商协议类型 */
+            type?: string;
+        };
+        "admin.SceneExcelReport": {
+            errors?: number;
+            imported?: number;
+            ok?: number;
+            rows?: components["schemas"]["admin.ExcelRowResult"][];
+            skipped?: number;
+            unresolved?: components["schemas"]["admin.ModelRef"][];
+        };
+        "admin.SceneImportResult": {
+            /** @description 已导入的 sceneCode */
+            imported?: string[];
+            skipped?: components["schemas"]["admin.SceneImportSkipped"][];
+            unresolved?: components["schemas"]["admin.ModelRef"][];
+        };
+        "admin.SceneImportSkipped": {
+            name?: string;
+            reason?: string;
+            sceneCode?: string;
+        };
+        "admin.SceneTransferData": {
+            modelMappings?: components["schemas"]["admin.ModelMapping"][];
+            scenes?: components["schemas"]["admin.SceneTransferItem"][];
+            version?: number;
+        };
+        "admin.SceneTransferItem": {
+            description?: string;
+            name?: string;
+            sceneCode?: string;
+            taskType?: string;
+            /** @description 按版本号升序 */
+            versions?: components["schemas"]["admin.SceneTransferVer"][];
+        };
+        "admin.SceneTransferVer": {
+            /** @description 是否为生效版本 */
+            active?: boolean;
+            fallbackModel?: components["schemas"]["admin.ModelRef"];
+            model?: components["schemas"]["admin.ModelRef"];
+            params?: {
+                [key: string]: unknown;
+            };
+            promptTemplate?: components["schemas"]["domain.PromptMessage"][];
+            remark?: string;
+            retryTimes?: number;
+            status?: string;
+            timeoutMs?: number;
+            variableDefs?: components["schemas"]["domain.VariableDef"][];
+            versionNo?: number;
         };
         "admin.TransferData": {
             providers?: components["schemas"]["admin.TransferProvider"][];
@@ -5307,6 +5637,9 @@ export interface components {
         "http.ExportProvidersRequest": {
             ids: number[];
         };
+        "http.ExportScenesRequest": {
+            ids: number[];
+        };
         "http.HealthResponse": {
             /** @example ok */
             status?: string;
@@ -5344,6 +5677,7 @@ export interface components {
         };
         "http.LoginRequest": {
             password: string;
+            /** @description 用户名或邮箱 */
             username: string;
         };
         "http.MeResponse": {
@@ -5540,6 +5874,8 @@ export interface components {
             activatedAt?: string;
             activatedBy?: string;
             activeVersionId?: number;
+            /** @description 仅列表返回 */
+            activeVersionNo?: number;
             createdAt?: string;
             createdBy?: string;
             description?: string;
@@ -5635,12 +5971,20 @@ export interface components {
             /** @enum {string} */
             status?: "pass" | "fail" | "warn";
         };
+        "http.SetupEmailDTO": {
+            apiKey?: string;
+            endpoint?: string;
+            fromAddress?: string;
+            fromName?: string;
+        };
         "http.SetupInitializeRequest": {
             adminPassword: string;
             adminUsername: string;
             database?: string;
             /** @enum {string} */
             dbType: "local" | "remote";
+            /** @description Email 邮件服务（注册验证码）：可选，留空沿用已有配置 */
+            email?: components["schemas"]["http.SetupEmailDTO"];
             /**
              * @description ExistingDataAction 目标库已初始化时的处理方式：reset 清空所有数据重新初始化，skip 跳过数据库初始化
              * @enum {string}
@@ -5668,6 +6012,8 @@ export interface components {
         "http.SetupStatusResponse": {
             /** @description DatabasePrefill 已配置 DATABASE_URL 时用于回填页面（含明文密码） */
             databasePrefill?: components["schemas"]["http.SetupPrefillDTO"];
+            /** @description Email 已配置的邮件服务（回填用） */
+            email?: components["schemas"]["http.SetupEmailDTO"];
             initialized?: boolean;
             localDatabaseAvailable?: boolean;
             message?: string;
@@ -5838,6 +6184,19 @@ export interface components {
                 "application/json": components["schemas"]["http.StatusRequest"];
             };
         };
+        postApiAdminScenesImportExcel: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description xlsx 文件
+                     */
+                    file: string;
+                    /** @description 替代模型映射 JSON */
+                    mappings?: string;
+                };
+            };
+        };
         /** @description 供应商 */
         "http.ProviderRequest": {
             content: {
@@ -5872,6 +6231,12 @@ export interface components {
         "http.SceneRequest": {
             content: {
                 "application/json": components["schemas"]["http.SceneRequest"];
+            };
+        };
+        /** @description 场景 ID 列表 */
+        "http.ExportScenesRequest": {
+            content: {
+                "application/json": components["schemas"]["http.ExportScenesRequest"];
             };
         };
         /** @description 版本配置 */

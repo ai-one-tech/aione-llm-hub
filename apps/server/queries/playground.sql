@@ -18,7 +18,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: RenamePlaygroundSession :one
-UPDATE playground_session SET title = $4, updated_at = now()
+UPDATE playground_session SET title = $4
 WHERE workspace_id = $1 AND created_by = $2 AND id = $3 AND deleted_at IS NULL
 RETURNING *;
 

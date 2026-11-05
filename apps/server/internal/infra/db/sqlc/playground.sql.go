@@ -279,7 +279,7 @@ func (q *Queries) ListPlaygroundSessions(ctx context.Context, arg ListPlayground
 }
 
 const renamePlaygroundSession = `-- name: RenamePlaygroundSession :one
-UPDATE playground_session SET title = $4, updated_at = now()
+UPDATE playground_session SET title = $4
 WHERE workspace_id = $1 AND created_by = $2 AND id = $3 AND deleted_at IS NULL
 RETURNING id, workspace_id, created_by, title, api_key_id, scene_code, input_mode, options, created_at, updated_at, deleted_at
 `

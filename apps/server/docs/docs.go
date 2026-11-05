@@ -2408,6 +2408,251 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/admin/scenes/excel-template": {
+            "get": {
+                "description": "第 1 行为各列填写说明，第 2 行为表头，第 3 行起为数据",
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "admin-scene"
+                ],
+                "summary": "下载场景 Excel 导入模板（实时生成）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/scenes/export": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-scene"
+                ],
+                "summary": "导出场景（含全部版本；模型以供应商协议类型、地址与上游模型标识表示）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "场景 ID 列表",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.ExportScenesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/admin.SceneTransferData"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/scenes/export-excel": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ],
+                "tags": [
+                    "admin-scene"
+                ],
+                "summary": "导出场景为 Excel（仅当前生效版本，格式与导入模板一致）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "场景 ID 列表",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.ExportScenesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/scenes/import": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-scene"
+                ],
+                "summary": "导入场景（编码已存在的忽略；找不到的模型返回 unresolved，指定 modelMappings 替代后重试）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "导出得到的场景包",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admin.SceneTransferData"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/admin.SceneImportResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/scenes/import-excel": {
+            "post": {
+                "description": "导入前重新预检同一文件；存在错误行或找不到的模型时不写入任何数据",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-scene"
+                ],
+                "summary": "导入场景 Excel",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "xlsx 文件",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "替代模型映射 JSON",
+                        "name": "mappings",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/admin.SceneExcelReport"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/scenes/import-excel/preview": {
+            "post": {
+                "description": "逐行校验并返回报告；mappings 为可选的替代模型（JSON 数组）",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-scene"
+                ],
+                "summary": "预检场景 Excel（不写入）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "xlsx 文件",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "替代模型映射 JSON",
+                        "name": "mappings",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/admin.SceneExcelReport"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/scenes/{id}": {
             "get": {
                 "produces": [
@@ -2789,7 +3034,7 @@ const docTemplate = `{
                 "tags": [
                     "admin-scene"
                 ],
-                "summary": "修改 Scene 版本（保存即新增一条版本，版本号 = 最大值 +1）",
+                "summary": "修改 Scene 版本（原地覆盖该版本，不生成新版本）",
                 "parameters": [
                     {
                         "type": "integer",
@@ -4150,7 +4395,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息（含 tool_calls / tool 消息等全部字段）原样传给上游；tools、tool_choice 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格",
+                "description": "model 填 sceneCode（取生效版本）或 sceneCode@v\u003c版本号\u003e（指定版本）；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息（含 tool_calls / tool 消息等全部字段）原样传给上游；tools、tool_choice 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格",
                 "consumes": [
                     "application/json"
                 ],
@@ -4202,7 +4447,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "model 填 sceneCode，取其生效版本的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志",
+                "description": "model 填 sceneCode（取生效版本）或 sceneCode@v\u003c版本号\u003e（指定版本）的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志",
                 "consumes": [
                     "application/json"
                 ],
@@ -4255,7 +4500,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，system 与 messages（含 tool_use / tool_result / 图片块）转为 chat 消息后传给上游；tools、tool_choice、max_tokens、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；鉴权接受 x-api-key 或 Authorization: Bearer；响应为 Anthropic 格式（非流式为 message 对象，stream=true 时为 message_start 等 SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 Anthropic 风格",
+                "description": "与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode（取生效版本）或 sceneCode@v\u003c版本号\u003e（指定版本）；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，system 与 messages（含 tool_use / tool_result / 图片块）转为 chat 消息后传给上游；tools、tool_choice、max_tokens、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；鉴权接受 x-api-key 或 Authorization: Bearer；响应为 Anthropic 格式（非流式为 message 对象，stream=true 时为 message_start 等 SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 Anthropic 风格",
                 "consumes": [
                     "application/json"
                 ],
@@ -4347,7 +4592,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "sceneCode",
+                        "description": "sceneCode，或 sceneCode@v\u003c版本号\u003e 指定版本（返回该版本的变量定义）",
                         "name": "model",
                         "in": "path",
                         "required": true
@@ -4382,7 +4627,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，input（含 function_call / function_call_output）与 instructions 转为 chat 消息后传给上游；tools、tool_choice、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；响应为 Responses 格式（非流式为 response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格",
+                "description": "与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode（取生效版本）或 sceneCode@v\u003c版本号\u003e（指定版本）；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，input（含 function_call / function_call_output）与 instructions 转为 chat 消息后传给上游；tools、tool_choice、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；响应为 Responses 格式（非流式为 response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格",
                 "consumes": [
                     "application/json"
                 ],
@@ -4429,6 +4674,27 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "admin.ExcelRowResult": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "row": {
+                    "description": "Excel 行号",
+                    "type": "integer"
+                },
+                "sceneCode": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "admin.ImportResult": {
             "type": "object",
             "properties": {
@@ -4436,6 +4702,200 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "providers": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admin.ModelMapping": {
+            "type": "object",
+            "properties": {
+                "baseUrl": {
+                    "description": "供应商地址",
+                    "type": "string"
+                },
+                "modelId": {
+                    "description": "上游模型标识",
+                    "type": "string"
+                },
+                "targetModelId": {
+                    "type": "integer"
+                },
+                "type": {
+                    "description": "供应商协议类型",
+                    "type": "string"
+                }
+            }
+        },
+        "admin.ModelRef": {
+            "type": "object",
+            "properties": {
+                "baseUrl": {
+                    "description": "供应商地址",
+                    "type": "string"
+                },
+                "modelId": {
+                    "description": "上游模型标识",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "供应商协议类型",
+                    "type": "string"
+                }
+            }
+        },
+        "admin.SceneExcelReport": {
+            "type": "object",
+            "properties": {
+                "errors": {
+                    "type": "integer"
+                },
+                "imported": {
+                    "type": "integer"
+                },
+                "ok": {
+                    "type": "integer"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.ExcelRowResult"
+                    }
+                },
+                "skipped": {
+                    "type": "integer"
+                },
+                "unresolved": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.ModelRef"
+                    }
+                }
+            }
+        },
+        "admin.SceneImportResult": {
+            "type": "object",
+            "properties": {
+                "imported": {
+                    "description": "已导入的 sceneCode",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "skipped": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.SceneImportSkipped"
+                    }
+                },
+                "unresolved": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.ModelRef"
+                    }
+                }
+            }
+        },
+        "admin.SceneImportSkipped": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "sceneCode": {
+                    "type": "string"
+                }
+            }
+        },
+        "admin.SceneTransferData": {
+            "type": "object",
+            "properties": {
+                "modelMappings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.ModelMapping"
+                    }
+                },
+                "scenes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.SceneTransferItem"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "admin.SceneTransferItem": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sceneCode": {
+                    "type": "string"
+                },
+                "taskType": {
+                    "type": "string"
+                },
+                "versions": {
+                    "description": "按版本号升序",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/admin.SceneTransferVer"
+                    }
+                }
+            }
+        },
+        "admin.SceneTransferVer": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "description": "是否为生效版本",
+                    "type": "boolean"
+                },
+                "fallbackModel": {
+                    "$ref": "#/definitions/admin.ModelRef"
+                },
+                "model": {
+                    "$ref": "#/definitions/admin.ModelRef"
+                },
+                "params": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "promptTemplate": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.PromptMessage"
+                    }
+                },
+                "remark": {
+                    "type": "string"
+                },
+                "retryTimes": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "timeoutMs": {
+                    "type": "integer"
+                },
+                "variableDefs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.VariableDef"
+                    }
+                },
+                "versionNo": {
                     "type": "integer"
                 }
             }
@@ -5804,6 +6264,20 @@ const docTemplate = `{
                 }
             }
         },
+        "http.ExportScenesRequest": {
+            "type": "object",
+            "required": [
+                "ids"
+            ],
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
         "http.HealthResponse": {
             "type": "object",
             "properties": {
@@ -5915,6 +6389,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "username": {
+                    "description": "用户名或邮箱",
                     "type": "string"
                 }
             }
@@ -6492,6 +6967,10 @@ const docTemplate = `{
                 "activeVersionId": {
                     "type": "integer"
                 },
+                "activeVersionNo": {
+                    "description": "仅列表返回",
+                    "type": "integer"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -6800,6 +7279,23 @@ const docTemplate = `{
                 }
             }
         },
+        "http.SetupEmailDTO": {
+            "type": "object",
+            "properties": {
+                "apiKey": {
+                    "type": "string"
+                },
+                "endpoint": {
+                    "type": "string"
+                },
+                "fromAddress": {
+                    "type": "string"
+                },
+                "fromName": {
+                    "type": "string"
+                }
+            }
+        },
         "http.SetupInitializeRequest": {
             "type": "object",
             "required": [
@@ -6822,6 +7318,14 @@ const docTemplate = `{
                     "enum": [
                         "local",
                         "remote"
+                    ]
+                },
+                "email": {
+                    "description": "Email 邮件服务（注册验证码）：可选，留空沿用已有配置",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/http.SetupEmailDTO"
+                        }
                     ]
                 },
                 "existingDataAction": {
@@ -6896,6 +7400,14 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/http.SetupPrefillDTO"
+                        }
+                    ]
+                },
+                "email": {
+                    "description": "Email 已配置的邮件服务（回填用）",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/http.SetupEmailDTO"
                         }
                     ]
                 },

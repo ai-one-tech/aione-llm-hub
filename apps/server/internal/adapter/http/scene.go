@@ -20,6 +20,7 @@ type SceneDTO struct {
 	TaskType        string     `json:"taskType"` // chat 推理 / embedding 嵌入，创建后不可修改
 	Status          string     `json:"status"`
 	ActiveVersionID *int64     `json:"activeVersionId"`
+	ActiveVersionNo *int32     `json:"activeVersionNo"` // 仅列表返回
 	ActivatedBy     string     `json:"activatedBy"`
 	ActivatedAt     *time.Time `json:"activatedAt"`
 	CreatedBy       string     `json:"createdBy"`
@@ -88,7 +89,7 @@ type VersionCompareResponse struct {
 func toSceneDTO(s *domain.Scene) SceneDTO {
 	return SceneDTO{
 		ID: s.ID, SceneCode: s.Code, Name: s.Name, Description: s.Description, TaskType: s.TaskType, Status: s.Status,
-		ActiveVersionID: s.ActiveVersionID, ActivatedBy: s.ActivatedBy, ActivatedAt: s.ActivatedAt,
+		ActiveVersionID: s.ActiveVersionID, ActiveVersionNo: s.ActiveVersionNo, ActivatedBy: s.ActivatedBy, ActivatedAt: s.ActivatedAt,
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }
@@ -347,7 +348,7 @@ func (h *sceneHandler) createVersion(c *gin.Context) {
 
 // updateVersion 修改版本
 //
-//	@Summary	修改 Scene 版本（保存即新增一条版本，版本号 = 最大值 +1）
+//	@Summary	修改 Scene 版本（原地覆盖该版本，不生成新版本）
 //	@Tags		admin-scene
 //	@Accept		json
 //	@Produce	json
@@ -491,4 +492,58 @@ func (h *sceneHandler) compare(c *gin.Context) {
 		return
 	}
 	c.JSON(200, VersionCompareResponse{A: toVersionDTO(va), B: toVersionDTO(vb), Diffs: diffs})
+}
+
+// ExportScenesRequest 场景导出请求。
+type ExportScenesRequest struct {
+	IDs []int64 `json:"ids" binding:"required"`
+}
+
+// export 导出场景
+//
+//	@Summary	导出场景（含全部版本；模型以供应商协议类型、地址与上游模型标识表示）
+//	@Tags		admin-scene
+//	@Accept		json
+//	@Produce	json
+//	@Param		X-Workspace-Id	header		int						true	"当前工作空间"
+//	@Param		body			body		ExportScenesRequest		true	"场景 ID 列表"
+//	@Success	200				{object}	admin.SceneTransferData
+//	@Router		/api/admin/scenes/export [post]
+func (h *sceneHandler) export(c *gin.Context) {
+	var req ExportScenesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("ids 必填"))
+		return
+	}
+	data, err := h.uc.Export(c.Request.Context(), req.IDs)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(200, data)
+}
+
+// importScenes 导入场景
+//
+//	@Summary	导入场景（编码已存在的忽略；找不到的模型返回 unresolved，指定 modelMappings 替代后重试）
+//	@Tags		admin-scene
+//	@Accept		json
+//	@Produce	json
+//	@Param		X-Workspace-Id	header		int						true	"当前工作空间"
+//	@Param		body			body		admin.SceneTransferData	true	"导出得到的场景包"
+//	@Success	200				{object}	admin.SceneImportResult
+//	@Failure	400				{object}	ErrorResponse
+//	@Router		/api/admin/scenes/import [post]
+func (h *sceneHandler) importScenes(c *gin.Context) {
+	var req admin.SceneTransferData
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("导入内容不是合法的 JSON"))
+		return
+	}
+	res, err := h.uc.Import(c.Request.Context(), &req)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(200, res)
 }

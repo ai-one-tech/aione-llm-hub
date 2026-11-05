@@ -345,6 +345,41 @@ func (q *Queries) GetSceneVersionByID(ctx context.Context, arg GetSceneVersionBy
 	return i, err
 }
 
+const getSceneVersionByNo = `-- name: GetSceneVersionByNo :one
+SELECT id, workspace_id, scene_id, version_no, prompt_template, variable_defs, params, model_id, fallback_model_id, timeout_ms, retry_times, status, remark, created_by, created_at, updated_at FROM scene_version WHERE workspace_id = $1 AND scene_id = $2 AND version_no = $3
+`
+
+type GetSceneVersionByNoParams struct {
+	WorkspaceID int64
+	SceneID     int64
+	VersionNo   int32
+}
+
+// 网关按 sceneCode@vN 指定版本号调用
+func (q *Queries) GetSceneVersionByNo(ctx context.Context, arg GetSceneVersionByNoParams) (SceneVersion, error) {
+	row := q.db.QueryRow(ctx, getSceneVersionByNo, arg.WorkspaceID, arg.SceneID, arg.VersionNo)
+	var i SceneVersion
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.SceneID,
+		&i.VersionNo,
+		&i.PromptTemplate,
+		&i.VariableDefs,
+		&i.Params,
+		&i.ModelID,
+		&i.FallbackModelID,
+		&i.TimeoutMs,
+		&i.RetryTimes,
+		&i.Status,
+		&i.Remark,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertSceneActivation = `-- name: InsertSceneActivation :exec
 INSERT INTO scene_activation (workspace_id, scene_id, from_version_id, to_version_id, operator)
 VALUES ($1, $2, $3, $4, $5)
@@ -533,33 +568,44 @@ func (q *Queries) ListSceneVersions(ctx context.Context, arg ListSceneVersionsPa
 }
 
 const listScenes = `-- name: ListScenes :many
-SELECT id, workspace_id, scene_code, name, description, task_type, status, active_version_id, activated_by, activated_at, created_by, created_at, updated_at, deleted_at FROM scene WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY id
+SELECT s.id, s.workspace_id, s.scene_code, s.name, s.description, s.task_type, s.status, s.active_version_id, s.activated_by, s.activated_at, s.created_by, s.created_at, s.updated_at, s.deleted_at, v.version_no AS active_version_no
+FROM scene s
+LEFT JOIN scene_version v ON v.id = s.active_version_id AND v.scene_id = s.id
+WHERE s.workspace_id = $1 AND s.deleted_at IS NULL
+ORDER BY s.id
 `
 
-func (q *Queries) ListScenes(ctx context.Context, workspaceID int64) ([]Scene, error) {
+type ListScenesRow struct {
+	Scene           Scene
+	ActiveVersionNo pgtype.Int4
+}
+
+// 列表附带生效版本号
+func (q *Queries) ListScenes(ctx context.Context, workspaceID int64) ([]ListScenesRow, error) {
 	rows, err := q.db.Query(ctx, listScenes, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Scene
+	var items []ListScenesRow
 	for rows.Next() {
-		var i Scene
+		var i ListScenesRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.WorkspaceID,
-			&i.SceneCode,
-			&i.Name,
-			&i.Description,
-			&i.TaskType,
-			&i.Status,
-			&i.ActiveVersionID,
-			&i.ActivatedBy,
-			&i.ActivatedAt,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
+			&i.Scene.ID,
+			&i.Scene.WorkspaceID,
+			&i.Scene.SceneCode,
+			&i.Scene.Name,
+			&i.Scene.Description,
+			&i.Scene.TaskType,
+			&i.Scene.Status,
+			&i.Scene.ActiveVersionID,
+			&i.Scene.ActivatedBy,
+			&i.Scene.ActivatedAt,
+			&i.Scene.CreatedBy,
+			&i.Scene.CreatedAt,
+			&i.Scene.UpdatedAt,
+			&i.Scene.DeletedAt,
+			&i.ActiveVersionNo,
 		); err != nil {
 			return nil, err
 		}
@@ -677,6 +723,63 @@ func (q *Queries) UpdateScene(ctx context.Context, arg UpdateSceneParams) (Scene
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const updateSceneVersion = `-- name: UpdateSceneVersion :one
+UPDATE scene_version SET prompt_template = $4, variable_defs = $5, params = $6, model_id = $7,
+       fallback_model_id = $8, timeout_ms = $9, retry_times = $10, remark = $11, updated_at = now()
+WHERE workspace_id = $1 AND scene_id = $2 AND id = $3
+RETURNING id, workspace_id, scene_id, version_no, prompt_template, variable_defs, params, model_id, fallback_model_id, timeout_ms, retry_times, status, remark, created_by, created_at, updated_at
+`
+
+type UpdateSceneVersionParams struct {
+	WorkspaceID     int64
+	SceneID         int64
+	ID              int64
+	PromptTemplate  []byte
+	VariableDefs    []byte
+	Params          []byte
+	ModelID         int64
+	FallbackModelID pgtype.Int8
+	TimeoutMs       int32
+	RetryTimes      int32
+	Remark          string
+}
+
+func (q *Queries) UpdateSceneVersion(ctx context.Context, arg UpdateSceneVersionParams) (SceneVersion, error) {
+	row := q.db.QueryRow(ctx, updateSceneVersion,
+		arg.WorkspaceID,
+		arg.SceneID,
+		arg.ID,
+		arg.PromptTemplate,
+		arg.VariableDefs,
+		arg.Params,
+		arg.ModelID,
+		arg.FallbackModelID,
+		arg.TimeoutMs,
+		arg.RetryTimes,
+		arg.Remark,
+	)
+	var i SceneVersion
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.SceneID,
+		&i.VersionNo,
+		&i.PromptTemplate,
+		&i.VariableDefs,
+		&i.Params,
+		&i.ModelID,
+		&i.FallbackModelID,
+		&i.TimeoutMs,
+		&i.RetryTimes,
+		&i.Status,
+		&i.Remark,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

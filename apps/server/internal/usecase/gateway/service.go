@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -103,14 +104,51 @@ func sourceOf(s string) string {
 	return domain.SourceAPI
 }
 
+// loadScene 解析 model（sceneCode 或 sceneCode@v<N>），校验白名单后加载运行时：
+// 无版本后缀取生效版本，有则取指定版本（未归档即可，不要求已生效）。返回 sceneCode（不含版本后缀）。
+func (s *Service) loadScene(ctx context.Context, k *domain.ApiKey, model string) (*domain.SceneRuntime, string, error) {
+	code, versionNo, err := domain.ParseSceneRef(model)
+	if err != nil {
+		return nil, "", apperr.BadRequest(err.Error())
+	}
+	if err := s.auth.CheckScene(k, code); err != nil {
+		return nil, code, err
+	}
+	var rt *domain.SceneRuntime
+	if versionNo > 0 {
+		rt, err = s.scenes.LoadVersion(ctx, k.WorkspaceID, code, versionNo)
+	} else {
+		rt, err = s.scenes.Load(ctx, k.WorkspaceID, code)
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		if versionNo > 0 {
+			return nil, code, apperr.NotFound("Scene 不存在或版本 v" + strconv.Itoa(int(versionNo)) + " 不存在")
+		}
+		return nil, code, apperr.NotFound("Scene 不存在或没有生效版本")
+	}
+	if err != nil {
+		return nil, code, apperr.Internal(err)
+	}
+	return rt, code, nil
+}
+
 // DescribeScene 按 sceneCode 检索场景的描述与生效版本的变量定义（/v1/models/{model}）。
 // 不在白名单、不存在或没有生效版本一律按 404 处理，不泄露变量信息。
-func (s *Service) DescribeScene(ctx context.Context, k *domain.ApiKey, code string) (*domain.SceneInfo, error) {
-	notFound := apperr.NotFound("模型 " + code + " 不存在或无权调用")
+func (s *Service) DescribeScene(ctx context.Context, k *domain.ApiKey, model string) (*domain.SceneInfo, error) {
+	notFound := apperr.NotFound("模型 " + model + " 不存在或无权调用")
+	code, versionNo, err := domain.ParseSceneRef(model)
+	if err != nil {
+		return nil, apperr.BadRequest(err.Error())
+	}
 	if !k.AllowsScene(code) {
 		return nil, notFound
 	}
-	rt, err := s.scenes.Load(ctx, k.WorkspaceID, code)
+	var rt *domain.SceneRuntime
+	if versionNo > 0 {
+		rt, err = s.scenes.LoadVersion(ctx, k.WorkspaceID, code, versionNo)
+	} else {
+		rt, err = s.scenes.Load(ctx, k.WorkspaceID, code)
+	}
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil, notFound
 	}
@@ -121,7 +159,7 @@ func (s *Service) DescribeScene(ctx context.Context, k *domain.ApiKey, code stri
 	if vars == nil {
 		vars = []domain.VariableDef{}
 	}
-	return &domain.SceneInfo{Code: rt.Scene.Code, TaskType: rt.Scene.TaskType, Description: domain.SceneDisplayDesc(rt.Scene.Name, rt.Scene.Description), Variables: vars}, nil
+	return &domain.SceneInfo{Code: domain.SceneRef(rt.Scene.Code, versionNo), TaskType: rt.Scene.TaskType, Description: domain.SceneDisplayDesc(rt.Scene.Name, rt.Scene.Description), Variables: vars}, nil
 }
 
 // EstimateTokens 粗略估算：ASCII 约 4 字节/token，其余字符约 1 字符/token。仅用于展示。
@@ -207,16 +245,11 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 		ev.ClientRequest = clientRequestJSON(in)
 	}
 
-	if err := s.auth.CheckScene(in.Key, in.SceneCode); err != nil {
+	rt, code, err := s.loadScene(ctx, in.Key, in.SceneCode)
+	if err != nil {
 		return err
 	}
-	rt, err := s.scenes.Load(ctx, in.Key.WorkspaceID, in.SceneCode)
-	if errors.Is(err, domain.ErrNotFound) {
-		return apperr.NotFound("Scene 不存在或没有生效版本")
-	}
-	if err != nil {
-		return apperr.Internal(err)
-	}
+	ev.SceneCode = code
 	if rt.Scene.TaskType == domain.SceneTaskEmbedding {
 		return apperr.BadRequest("嵌入场景请调用 /v1/embeddings")
 	}

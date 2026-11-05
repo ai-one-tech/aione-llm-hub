@@ -36,18 +36,13 @@ func (s *Service) Embeddings(ctx context.Context, in EmbeddingInput, sink Sink) 
 	sink.SetHeader("X-Trace-Id", ev.TraceID)
 	ev.ClientRequest = clientRequestJSON(Input{APIPath: in.APIPath, ClientHeaders: in.ClientHeaders, ClientBody: in.ClientBody})
 
-	if err := s.auth.CheckScene(in.Key, in.SceneCode); err != nil {
+	rt, code, err := s.loadScene(ctx, in.Key, in.SceneCode)
+	if err != nil {
 		return err
 	}
-	rt, err := s.scenes.Load(ctx, in.Key.WorkspaceID, in.SceneCode)
-	if errors.Is(err, domain.ErrNotFound) {
-		return apperr.NotFound("Scene 不存在或没有生效版本")
-	}
-	if err != nil {
-		return apperr.Internal(err)
-	}
+	ev.SceneCode = code
 	if rt.Scene.TaskType != domain.SceneTaskEmbedding {
-		return apperr.BadRequest("场景 " + in.SceneCode + " 不是嵌入场景，请使用 /v1/chat/completions 等推理端点")
+		return apperr.BadRequest("场景 " + code + " 不是嵌入场景，请使用 /v1/chat/completions 等推理端点")
 	}
 	ev.SceneID, ev.SceneVersionID, ev.VersionNo, ev.ModelID = rt.Scene.ID, rt.Version.ID, rt.Version.VersionNo, rt.Primary.Model.ID
 

@@ -38,8 +38,8 @@ export type SceneTaskType = 'chat' | 'embedding'
 export const SCENE_TASK_LABEL: Record<SceneTaskType, string> = { chat: '推理', embedding: '嵌入' }
 export type Scene = Omit<
   Req<S['http.SceneDTO']>,
-  'activeVersionId' | 'activatedAt' | 'taskType'
-> & { activeVersionId: number | null; activatedAt: string | null; taskType: SceneTaskType }
+  'activeVersionId' | 'activeVersionNo' | 'activatedAt' | 'taskType'
+> & { activeVersionId: number | null; activeVersionNo: number | null; activatedAt: string | null; taskType: SceneTaskType }
 export type SceneVersion = Omit<
   Req<S['http.SceneVersionDTO']>,
   'fallbackModelId' | 'variableDefs' | 'promptTemplate'
@@ -74,7 +74,7 @@ export type SceneVersionInput = {
 // ---------- 调试台 ----------
 
 export type PlaygroundInputMode = 'form' | 'json' | 'text'
-export type PlaygroundOptions = { protocol?: 'chat_completions' | 'responses'; stream?: boolean; debug?: boolean; bizId?: string }
+export type PlaygroundOptions = { protocol?: 'chat_completions' | 'responses'; stream?: boolean; debug?: boolean; bizId?: string; versionNo?: string; input?: { form?: Record<string, string>; json?: string; text?: string } }
 export type PlaygroundSession = Omit<Req<S['http.PlaygroundSessionDTO']>, 'options' | 'inputMode'> & {
   inputMode: PlaygroundInputMode
   options: PlaygroundOptions

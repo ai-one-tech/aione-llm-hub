@@ -61,11 +61,12 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 	sceneRepo := repository.NewSceneRepository(pool)
 	sceneCache := cache.NewSceneCache(sceneRepo, 60*time.Second)
 	// 供应商/模型变更后清空全部 Scene 缓存
-	providerUC := admin.NewProviderUsecase(
-		repository.NewProviderRepository(pool), repository.NewModelRepository(pool), sceneCache.InvalidateAll)
+	providerRepo, modelRepo := repository.NewProviderRepository(pool), repository.NewModelRepository(pool)
+	providerUC := admin.NewProviderUsecase(providerRepo, modelRepo, sceneCache.InvalidateAll)
 	providerUC.SetModelLister(provider.NewFactory())
 	providerUC.SetProviderFactory(provider.NewFactory())
 	sceneUC := admin.NewSceneUsecase(sceneRepo, sceneCache)
+	sceneUC.SetModelResolver(providerRepo, modelRepo)
 	apiKeyRepo := repository.NewApiKeyRepository(pool)
 	apiKeyCache := cache.NewApiKeyCache(apiKeyRepo, 60*time.Second)
 	apiKeyUC := admin.NewApiKeyUsecase(apiKeyRepo, apiKeyCache)
