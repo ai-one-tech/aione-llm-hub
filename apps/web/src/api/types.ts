@@ -274,7 +274,7 @@ export type EvalPublishResult = { versionId: number; versionNo: number; created:
 // 首次安装向导
 export type SetupPrefill = Req<S['http.SetupPrefillDTO']>
 export type SetupEmail = { endpoint: string; apiKey: string; fromAddress: string; fromName: string }
-export type SetupStatus = Omit<Req<S['http.SetupStatusResponse']>, 'databasePrefill'> & {
+export type SetupStatus = Omit<Req<S['http.SetupStatusResponse']>, 'databasePrefill' | 'email'> & {
   databasePrefill?: SetupPrefill
   email?: SetupEmail
 }

@@ -33,14 +33,22 @@ cells:
     order: 1
     title: dev:web
   - command:
-      default: pnpm gen
+      default: >-
+        pnpm i
+
+        curl -fsSL https://static.ai-one.org/scripts/kill-process.sh  | bash -s
+        -- --port 40001
+
+
+        pnpm dev:server
     cwd: .
     delay: 0
-    env: {}
+    env:
+      APP_ENV: prod
     envFiles: []
-    id: cell-3
-    order: 3
-    title: gen
+    id: cell-3-0
+    order: 7
+    title: prod:server
   - command:
       default: pnpm migrate-up
     cwd: .
@@ -69,11 +77,25 @@ cells:
     id: cell-2-1
     order: 6
     title: build:server
+  - command:
+      default: pnpm gen
+    cwd: .
+    delay: 0
+    env: {}
+    envFiles: []
+    id: cell-3
+    order: 3
+    title: gen
+  - cwd: .
+    delay: 0
+    id: cell-3-1
+    order: 8
+    title: Terminal 8
 initialDelay: 2000
 language: zh
 layout:
   cols: 2
-  rows: 3
+  rows: 4
 maxOutputLines: 5000
 mergedCells: []
 name: default
