@@ -67,22 +67,41 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
   const [concurrency, setConcurrency] = useState('4')
   const [estimate, setEstimate] = useState<EvalEstimate | null>(null)
 
-  const setCand = (i: number, p: Partial<CandForm>) => { setCands(cands.map((c, j) => (j === i ? { ...c, ...p } : c))); setEstimate(null) }
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const clr = (...keys: string[]) => setErrors((e) => (keys.some((k) => k in e) ? Object.fromEntries(Object.entries(e).filter(([k]) => !keys.includes(k))) : e))
+  const setCand = (i: number, p: Partial<CandForm>) => { setCands(cands.map((c, j) => (j === i ? { ...c, ...p } : c))); setEstimate(null); clr(`c${i}`, `c${i}.prompt`, `c${i}.params`) }
   const activeVersion = versions.data?.find((v) => v.id === scene.data?.activeVersionId)
 
-  // 表单 → 请求体；JSON 非法时抛出可读错误
+  // 校验表单，返回 字段→错误文案
+  const validate = (): Record<string, string> => {
+    const e: Record<string, string> = {}
+    if (!name.trim()) e.name = '请输入任务名称'
+    if (!dsId) e.dsId = '请选择评测集'
+    cands.forEach((c, i) => {
+      let bad = false
+      for (const [k, v, label] of [['prompt', c.promptJson, '提示词'], ['params', c.paramsJson, '调用参数']] as const) {
+        if (!v.trim()) continue
+        try { JSON.parse(v) } catch { e[`c${i}.${k}`] = `${label}不是合法 JSON`; bad = true }
+      }
+      if (!bad && !c.versionId && !c.modelId && !c.promptJson.trim() && !c.paramsJson.trim()) e[`c${i}`] = '请选择「基于已有版本」，或至少覆盖模型/提示词/调用参数中的一项'
+    })
+    if (ruleOn.required_fields && !fields.split(/[,，]/).some((s) => s.trim())) e.fields = '请填写至少一个必需字段'
+    if (ruleOn.regex) {
+      if (!pattern) e.pattern = '请填写正则'
+      else try { new RegExp(pattern) } catch { e.pattern = '正则不合法' }
+    }
+    if (judgeOn && !judgeModel) e.judgeModel = '请选择评审模型'
+    return e
+  }
+
+  // 表单 → 请求体（调用前需已通过 validate）
   const build = (): EvalTaskInput => {
-    if (!name.trim()) throw new Error('请输入任务名称')
-    if (!dsId) throw new Error('请选择评测集')
-    const candidates: EvalCandidateInput[] = cands.map((c, i) => {
+    const candidates: EvalCandidateInput[] = cands.map((c) => {
       const o: NonNullable<EvalCandidateInput['override']> = {}
       if (c.modelId) o.modelId = Number(c.modelId)
-      try {
-        if (c.promptJson.trim()) o.promptTemplate = JSON.parse(c.promptJson)
-        if (c.paramsJson.trim()) o.params = JSON.parse(c.paramsJson)
-      } catch { throw new Error(`候选 ${i + 1} 的提示词/参数不是合法 JSON`) }
+      if (c.promptJson.trim()) o.promptTemplate = JSON.parse(c.promptJson)
+      if (c.paramsJson.trim()) o.params = JSON.parse(c.paramsJson)
       const hasOverride = Object.keys(o).length > 0
-      if (!c.versionId && !hasOverride) throw new Error(`候选 ${i + 1} 需选择已有版本或至少覆盖一项配置`)
       return { name: c.name || undefined, versionId: c.versionId ? Number(c.versionId) : undefined, override: hasOverride ? o : undefined }
     })
     const rules: EvalRule[] = RULES.filter((r) => ruleOn[r.type]).map((r) => ({
@@ -90,7 +109,6 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
       fields: r.type === 'required_fields' ? fields.split(/[,，]/).map((s) => s.trim()).filter(Boolean) : undefined,
       pattern: r.type === 'regex' ? pattern : undefined,
     }))
-    if (judgeOn && !judgeModel) throw new Error('请选择评审模型')
     return {
       name: name.trim(), datasetId: Number(dsId), baselineVersionId: baselineId ? Number(baselineId) : undefined, candidates,
       concurrency: Number(concurrency) || undefined, passScore: Number(passScore) || undefined,
@@ -99,14 +117,21 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
       judge: judgeOn ? { model_id: Number(judgeModel), prompt: judgePrompt, weight: Number(judgeWeight) } : undefined,
     }
   }
-  const guard = <T,>(fn: (b: EvalTaskInput) => Promise<T>) => async (): Promise<T> => {
-    let body: EvalTaskInput
-    try { body = build() } catch (e) { toast.error((e as Error).message); throw e }
-    return fn(body)
+  // 校验在 mutation 之外完成：失败只提示一次，不会触发全局「操作失败」
+  const submit = (run: (b: EvalTaskInput) => void) => {
+    const e = validate()
+    setErrors(e)
+    const n = Object.keys(e).length
+    if (n > 0) {
+      toast.error(`有 ${n} 项未通过校验，请按红色提示修改`)
+      setTimeout(() => document.querySelector('[data-field-error]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      return
+    }
+    run(build())
   }
-  const doEstimate = useMutation({ mutationFn: guard(evalTaskApi.estimate), onSuccess: setEstimate, onError: () => {} })
+  const doEstimate = useMutation({ mutationFn: evalTaskApi.estimate, onSuccess: setEstimate, onError: () => {} })
   const doCreate = useMutation({
-    mutationFn: guard(evalTaskApi.create),
+    mutationFn: evalTaskApi.create,
     onSuccess: (t: EvalTask) => { toast.success('任务已创建，请在详情页启动'); nav({ to: '/eval-tasks/$taskId', params: { taskId: String(t.id) } }) },
     onError: () => {},
   })
@@ -122,9 +147,9 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
           <Card>
             <CardHeader><CardTitle className='text-base'>1. 评测集</CardTitle></CardHeader>
             <CardContent className='grid gap-4 sm:grid-cols-2'>
-              <Field label='任务名称' required><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-              <Field label='评测集' required hint={dataset ? `场景：${dataset.sceneCode}，共 ${dataset.itemCount} 条` : undefined}>
-                <select className={sel} value={dsId} onChange={(e) => { setDsId(e.target.value); setBaselineId(''); setEstimate(null) }}>
+              <Field label='任务名称' required error={errors.name}><Input value={name} onChange={(e) => { setName(e.target.value); clr('name') }} /></Field>
+              <Field label='评测集' required error={errors.dsId} hint={dataset ? `场景：${dataset.sceneCode}，共 ${dataset.itemCount} 条` : undefined}>
+                <select className={sel} value={dsId} onChange={(e) => { setDsId(e.target.value); setBaselineId(''); setEstimate(null); clr('dsId') }}>
                   <option value=''>请选择</option>
                   {datasets.data?.map((d) => <option key={d.id} value={d.id}>{d.name}（{d.itemCount} 条）</option>)}
                 </select>
@@ -158,7 +183,7 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
                   </div>
                   <div className='grid gap-3 sm:grid-cols-3'>
                     <Field label='名称'><Input value={c.name} placeholder={`候选 ${i + 1}`} onChange={(e) => setCand(i, { name: e.target.value })} /></Field>
-                    <Field label='基于已有版本' hint='留空则基于基线'>
+                    <Field label='基于已有版本' hint='留空则基于基线' error={errors[`c${i}`]}>
                       <select className={sel} value={c.versionId} onChange={(e) => setCand(i, { versionId: e.target.value })}>
                         <option value=''>基线配置</option>
                         {versions.data?.map((v) => <option key={v.id} value={v.id}>v{v.versionNo}</option>)}
@@ -169,10 +194,10 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
                     </Field>
                   </div>
                   <div className='grid gap-3 sm:grid-cols-2'>
-                    <Field label='覆盖提示词（JSON，可选）' hint='如 [{"role":"user","content":"…{{text}}"}]'>
+                    <Field label='覆盖提示词（JSON，可选）' error={errors[`c${i}.prompt`]} hint='如 [{"role":"user","content":"…{{text}}"}]'>
                       <Textarea rows={4} className='font-mono text-xs' value={c.promptJson} onChange={(e) => setCand(i, { promptJson: e.target.value })} />
                     </Field>
-                    <Field label='覆盖调用参数（JSON，可选）' hint='如 {"temperature":0.2}，整体替换'>
+                    <Field label='覆盖调用参数（JSON，可选）' error={errors[`c${i}.params`]} hint='如 {"temperature":0.2}，整体替换'>
                       <Textarea rows={4} className='font-mono text-xs' value={c.paramsJson} onChange={(e) => setCand(i, { paramsJson: e.target.value })} />
                     </Field>
                   </div>
@@ -193,8 +218,8 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
                     </label>
                   ))}
                 </div>
-                {ruleOn.required_fields && <Field label='必需字段' hint='逗号分隔'><Input value={fields} onChange={(e) => setFields(e.target.value)} /></Field>}
-                {ruleOn.regex && <Field label='正则'><Input className='font-mono' value={pattern} onChange={(e) => setPattern(e.target.value)} /></Field>}
+                {ruleOn.required_fields && <Field label='必需字段' hint='逗号分隔' error={errors.fields}><Input value={fields} onChange={(e) => { setFields(e.target.value); clr('fields') }} /></Field>}
+                {ruleOn.regex && <Field label='正则' error={errors.pattern}><Input className='font-mono' value={pattern} onChange={(e) => { setPattern(e.target.value); clr('pattern') }} /></Field>}
               </div>
               <div className='space-y-3'>
                 <label className='flex items-center gap-2 text-sm font-medium'>
@@ -203,8 +228,8 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
                 {judgeOn && (
                   <div className='space-y-3 rounded-md border p-3'>
                     <div className='grid gap-3 sm:grid-cols-3'>
-                      <Field label='评审模型' required hint='须与被测配置所用模型不同'>
-                        <ModelSelect value={judgeModel} onChange={(v) => { setJudgeModel(v); setEstimate(null) }} emptyLabel='请选择' />
+                      <Field label='评审模型' required error={errors.judgeModel} hint='须与被测配置所用模型不同'>
+                        <ModelSelect value={judgeModel} onChange={(v) => { setJudgeModel(v); setEstimate(null); clr('judgeModel') }} emptyLabel='请选择' />
                       </Field>
                       <Field label='评审权重'><Input type='number' step='0.1' min={0} value={judgeWeight} onChange={(e) => setJudgeWeight(e.target.value)} /></Field>
                       <Field label='规则权重' hint='与规则校验组合时生效'><Input type='number' step='0.1' min={0} value={ruleWeight} onChange={(e) => setRuleWeight(e.target.value)} /></Field>
@@ -238,8 +263,8 @@ export function EvalTaskCreate({ datasetId }: { datasetId?: number }) {
           )}
 
           <div className='flex justify-end gap-2'>
-            <Button variant='outline' disabled={doEstimate.isPending} onClick={() => doEstimate.mutate()}>预估调用量</Button>
-            <Button disabled={doCreate.isPending} onClick={() => doCreate.mutate()}>创建任务</Button>
+            <Button variant='outline' disabled={doEstimate.isPending} onClick={() => submit(doEstimate.mutate)}>预估调用量</Button>
+            <Button disabled={doCreate.isPending} onClick={() => submit(doCreate.mutate)}>创建任务</Button>
           </div>
         </div>
       </WorkspaceGate>

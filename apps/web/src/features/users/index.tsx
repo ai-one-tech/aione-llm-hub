@@ -38,6 +38,8 @@ import { AssignDialog } from '@/components/assign-dialog'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
+import { TablePagination } from '@/components/table-pagination'
 import { StatusBadge } from '@/components/status-badge'
 
 const usersKey = ['admin-users']
@@ -143,6 +145,12 @@ export function Users() {
   const qc = useQueryClient()
   const { data, isLoading } = useQuery({ queryKey: usersKey, queryFn: userApi.list })
   const me = useQuery({ queryKey: ['auth-me'], queryFn: authApi.me })
+  // 接口一次返回全部用户，前端分页
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const total = data?.length ?? 0
+  const curPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)))
+  const rows = data?.slice((curPage - 1) * pageSize, curPage * pageSize)
   const [target, setTarget] = useState<AdminUser | 'new' | null>(null)
   const [pwdTarget, setPwdTarget] = useState<AdminUser | null>(null)
   const [removing, setRemoving] = useState<AdminUser | null>(null)
@@ -164,12 +172,12 @@ export function Users() {
   })
 
   return (
-    <PageShell
+    <PageShell fixed
       title='用户'
       description='管理可登录本平台的账号。停用或删除后，该用户已登录的会话立即失效。'
       actions={<Button onClick={() => setTarget('new')}><Plus />新建用户</Button>}
     >
-      <div className='rounded-md border'>
+      <TableScroll>
         <Table>
           <TableHeader>
             <TableRow>
@@ -187,7 +195,7 @@ export function Users() {
             {isLoading && (
               <TableRow><TableCell colSpan={8} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>
             )}
-            {data?.map((u) => {
+            {rows?.map((u) => {
               const isMe = u.username === me.data?.username
               return (
                 <TableRow key={u.id}>
@@ -210,11 +218,7 @@ export function Users() {
                   <TableCell>{fmtTime(u.lastLoginAt)}</TableCell>
                   <TableCell>{u.createdBy || '-'}</TableCell>
                   <TableCell>{fmtTime(u.createdAt)}</TableCell>
-                  <TableCell className='space-x-1 text-end'>
-                    <Button variant='ghost' size='sm' onClick={() => setTarget(u)}>编辑</Button>
-                    {!u.isSuper && (
-                      <Button variant='ghost' size='sm' onClick={() => setAssigning(u)}>分配空间</Button>
-                    )}
+                  <TableCell className='text-end'>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant='ghost' size='icon' className='size-8' aria-label='更多操作'>
@@ -222,6 +226,10 @@ export function Users() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end'>
+                        <DropdownMenuItem onSelect={() => setTarget(u)}>编辑</DropdownMenuItem>
+                        {!u.isSuper && (
+                          <DropdownMenuItem onSelect={() => setAssigning(u)}>分配空间</DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onSelect={() => setPwdTarget(u)}>重置密码</DropdownMenuItem>
                         {!isMe && !u.isSuper && (
                           <>
@@ -240,7 +248,8 @@ export function Users() {
             })}
           </TableBody>
         </Table>
-      </div>
+      </TableScroll>
+      <TablePagination total={total} page={curPage} pageSize={pageSize} onChange={(p, n) => { setPage(p); setPageSize(n) }} />
 
       <UserDialog target={target} onClose={() => setTarget(null)} />
       {assigning && (

@@ -84,17 +84,18 @@ type SceneImportResult struct {
 	Unresolved []ModelRef           `json:"unresolved"`
 }
 
-func (u *SceneUsecase) modelRefOf(ctx context.Context, id int64, cache map[int64]ModelRef) (ModelRef, error) {
+// modelRefOf 解析模型引用；where 描述引用位置（场景/版本/主备模型），用于在找不到时给出明确提示。
+func (u *SceneUsecase) modelRefOf(ctx context.Context, id int64, cache map[int64]ModelRef, where string) (ModelRef, error) {
 	if r, ok := cache[id]; ok {
 		return r, nil
 	}
 	m, err := u.models.Get(ctx, id)
 	if err != nil {
-		return ModelRef{}, mapRepoErr(err, "场景引用的模型不存在", "")
+		return ModelRef{}, mapRepoErr(err, fmt.Sprintf("%s引用的模型不存在或已被删除（模型 ID %d），请先在版本管理中改用其他模型", where, id), "")
 	}
 	p, err := u.providers.Get(ctx, m.ProviderID)
 	if err != nil {
-		return ModelRef{}, mapRepoErr(err, "场景引用的供应商不存在", "")
+		return ModelRef{}, mapRepoErr(err, fmt.Sprintf("%s引用的模型所属供应商不存在或已被删除（模型 ID %d）", where, id), "")
 	}
 	r := ModelRef{Type: p.Type, BaseURL: normBaseURL(p.BaseURL), ModelID: m.ModelID}
 	cache[id] = r
@@ -103,6 +104,11 @@ func (u *SceneUsecase) modelRefOf(ctx context.Context, id int64, cache map[int64
 
 // Export 导出指定场景（含全部版本）；模型以协议类型、地址与上游标识表示，不含本地 ID。
 func (u *SceneUsecase) Export(ctx context.Context, ids []int64) (*SceneTransferData, error) {
+	return u.export(ctx, ids, false)
+}
+
+// export onlyActive 为 true 时只处理生效版本，其余版本不解析模型，避免历史版本引用已删除模型而失败。
+func (u *SceneUsecase) export(ctx context.Context, ids []int64, onlyActive bool) (*SceneTransferData, error) {
 	if len(ids) == 0 {
 		return nil, apperr.BadRequest("请选择要导出的场景")
 	}
@@ -120,6 +126,9 @@ func (u *SceneUsecase) Export(ctx context.Context, ids []int64) (*SceneTransferD
 		item := SceneTransferItem{Code: s.Code, Name: s.Name, Description: s.Description, TaskType: sceneTaskOf(s), Versions: []SceneTransferVer{}}
 		for i := len(versions) - 1; i >= 0; i-- {
 			v := versions[i]
+			if onlyActive && (s.ActiveVersionID == nil || *s.ActiveVersionID != v.ID) {
+				continue
+			}
 			tv := SceneTransferVer{
 				VersionNo: v.VersionNo, Messages: v.Messages, Variables: v.Variables, Params: v.Params,
 				TimeoutMS: v.TimeoutMS, RetryTimes: v.RetryTimes, Status: v.Status, Remark: v.Remark,
@@ -134,11 +143,12 @@ func (u *SceneUsecase) Export(ctx context.Context, ids []int64) (*SceneTransferD
 			if tv.Params == nil {
 				tv.Params = map[string]any{}
 			}
-			if tv.Model, err = u.modelRefOf(ctx, v.ModelID, cache); err != nil {
+			where := fmt.Sprintf("场景「%s」(%s) 版本 v%d 的", s.Name, s.Code, v.VersionNo)
+			if tv.Model, err = u.modelRefOf(ctx, v.ModelID, cache, where+"主模型"); err != nil {
 				return nil, err
 			}
 			if v.FallbackModelID != nil {
-				fb, err := u.modelRefOf(ctx, *v.FallbackModelID, cache)
+				fb, err := u.modelRefOf(ctx, *v.FallbackModelID, cache, where+"备用模型")
 				if err != nil {
 					return nil, err
 				}

@@ -21,7 +21,7 @@ export function Field({ label, error, hint, desc, required, children }: FieldPro
       </Label>
       {children}
       {hint && !error && <p className='text-xs text-muted-foreground'>{hint}</p>}
-      {error && <p className='text-xs text-destructive'>{error}</p>}
+      {error && <p data-field-error className='text-xs text-destructive'>{error}</p>}
     </div>
   )
 }

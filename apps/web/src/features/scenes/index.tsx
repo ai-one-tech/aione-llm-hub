@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -25,6 +25,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
 import { WorkspaceGate } from '@/components/workspace-gate'
 import { ExcelImportDialog } from './excel-import-dialog'
 import { exportScenes, exportScenesExcel } from './export'
@@ -35,6 +36,25 @@ const ALL = 'all'
 
 type Filters = { keyword: string; taskType: string; active: string; createdBy: string }
 const EMPTY_FILTERS: Filters = { keyword: '', taskType: ALL, active: ALL, createdBy: '' }
+
+// 列表的查询条件与分页：进入详情/调试台等子页面再返回时保留（会话内有效，按工作空间区分）
+type ListState = { draft: Filters; filters: Filters; page: number; pageSize: number }
+const listStateKey = (ws: number | null) => `scenes:list-state:${ws ?? 0}`
+function loadListState(ws: number | null): ListState {
+  const empty: ListState = { draft: EMPTY_FILTERS, filters: EMPTY_FILTERS, page: 1, pageSize: PAGE_SIZE_OPTIONS[0] }
+  try {
+    const p = JSON.parse(sessionStorage.getItem(listStateKey(ws)) ?? 'null') as Partial<ListState> | null
+    if (!p) return empty
+    return {
+      draft: { ...EMPTY_FILTERS, ...p.draft },
+      filters: { ...EMPTY_FILTERS, ...p.filters },
+      page: Number.isInteger(p.page) && p.page! > 0 ? p.page! : 1,
+      pageSize: PAGE_SIZE_OPTIONS.includes(p.pageSize as number) ? p.pageSize! : empty.pageSize,
+    }
+  } catch {
+    return empty
+  }
+}
 
 // 关键字同时匹配编码、名称、描述；其余条件为精确 / 包含匹配。
 function matchScene(s: Scene, f: Filters) {
@@ -127,12 +147,16 @@ export function Scenes() {
       return exportScenesExcel(ids, () => setSelected([]))
     },
   })
-  const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [init] = useState(() => loadListState(ws))
+  const [draft, setDraft] = useState<Filters>(init.draft)
+  const [filters, setFilters] = useState<Filters>(init.filters)
   const setD = (p: Partial<Filters>) => setDraft((d) => ({ ...d, ...p }))
   const applyFilters = (f: Filters) => { setFilters(f); setPage(1) }
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0])
+  const [page, setPage] = useState(init.page)
+  const [pageSize, setPageSize] = useState(init.pageSize)
+  useEffect(() => {
+    try { sessionStorage.setItem(listStateKey(ws), JSON.stringify({ draft, filters, page, pageSize })) } catch { /* 忽略：仅失去记忆功能 */ }
+  }, [ws, draft, filters, page, pageSize])
   const list = data?.filter((s) => matchScene(s, filters))
   const total = list?.length ?? 0
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -150,7 +174,7 @@ export function Scenes() {
   })
 
   return (
-    <PageShell
+    <PageShell fixed
       title='场景'
       description='业务只认 sceneCode；提示词（推理）、模型与参数以不可变版本管理，可随时激活任一历史版本，每次切换都会留下记录。'
       actions={
@@ -206,7 +230,7 @@ export function Scenes() {
           </div>
         </div>
 
-        <div className='rounded-md border'>
+        <TableScroll>
           <Table>
             <TableHeader>
               <TableRow>
@@ -272,7 +296,7 @@ export function Scenes() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableScroll>
         <div className='mt-4 flex min-h-8 items-center justify-between gap-4 text-sm text-muted-foreground'>
           {picked.length > 0 ? (
             <div className='flex items-center gap-2'>

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, MoreHorizontal, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react'
+import { ChevronRight, Eye, History, MoreHorizontal, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { apiKeyApi, playgroundApi, sceneApi } from '@/api/client'
+import { apiKeyApi, modelApi, playgroundApi, providerApi, sceneApi } from '@/api/client'
 import type { PlaygroundInputMode, PlaygroundOptions, PlaygroundMessage, PlaygroundMessageInput, PlaygroundSession } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
@@ -25,9 +25,12 @@ import { PageShell } from '@/components/page-shell'
 import { SearchSelect } from '@/components/search-select'
 import { StatusBadge } from '@/components/status-badge'
 import { WorkspaceGate } from '@/components/workspace-gate'
+import { SceneConfigSheet } from '@/features/call-logs/scene-config'
+import { SceneTypeBadge } from '@/features/scenes/scene-type-badge'
+import { VersionDialog, type VersionDialogState } from '@/features/scenes/version-dialog'
 import { MessageCard, Panel, PrettyPre } from '@/features/call-logs/shared'
 import { loadPrefs, putDraft, savePrefs, type SceneDraft } from './prefs'
-import { type CallOptions, type InputValues, PROTOCOLS, type Protocol, buildUserContent, errorText, listScenes, makeClient, runCall } from './chat'
+import { type CallOptions, type InputValues, PROTOCOLS, type Protocol, buildUserContent, errorText, listScenes, makeClient, runCall, runEmbedding } from './chat'
 
 const MODE_LABEL: Record<PlaygroundInputMode, string> = { form: '变量表单', json: '原始 JSON', text: '纯文本' }
 
@@ -98,14 +101,41 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
     return { mode: prefs.mode, form: d?.form ?? {}, json: d?.json ?? '{}', text: d?.text ?? '' }
   })
   const [opt, setOpt] = useState<CallOptions>({ protocol: prefs.protocol, stream: prefs.stream, debug: prefs.debug, bizId: prefs.bizId })
+  const [viewingVersion, setViewingVersion] = useState(false)
+  const [versionDialog, setVersionDialog] = useState<VersionDialogState | null>(null)
+  const [dimensions, setDimensions] = useState('') // 嵌入场景的 dimensions，空串 = 不传
   const [live, setLive] = useState<{ user: string; content: string } | null>(null)
   const [keyLost, setKeyLost] = useState(false)
   const [renaming, setRenaming] = useState<PlaygroundSession | null>(null)
   const [removing, setRemoving] = useState<PlaygroundSession | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  // 进入页面时只自动定位一次到最近会话；之后（含手动新建会话）不再自动切换
+  const autoOpenedRef = useRef(false)
+  // 自动定位完成前不渲染「新会话」占位行，避免闪一下
+  const [booting, setBooting] = useState(true)
 
   const keys = useQuery({ queryKey: ['api-keys', ws], queryFn: apiKeyApi.list, enabled: ws != null })
-  const sessions = useQuery({ queryKey: sessionsKey, queryFn: () => playgroundApi.list(), enabled: ws != null })
+  // 会话列表按页滚动加载；offset 分页下新会话插入会让相邻页重叠，按 id 去重
+  const sessions = useInfiniteQuery({
+    queryKey: sessionsKey,
+    queryFn: ({ pageParam }) => playgroundApi.list(pageParam),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+    enabled: ws != null,
+  })
+  const sessionItems = useMemo(() => {
+    const seen = new Set<number>()
+    return (sessions.data?.pages ?? []).flatMap((p) => p.items).filter((x) => !seen.has(x.id) && !!seen.add(x.id))
+  }, [sessions.data])
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = sessions
+  const moreRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = moreRef.current
+    if (!el || !hasNextPage) return
+    const io = new IntersectionObserver((es) => { if (es[0].isIntersecting && !isFetchingNextPage) void fetchNextPage() })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, sessionItems.length])
 
   // 记住的 Key/场景可能已被删除或不再可调用：加载完成后若不存在则视为未选择
   const keyId = keys.data && !keys.data.some((k) => String(k.id) === rawKeyId) ? '' : rawKeyId
@@ -133,13 +163,15 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   const allScenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null })
 
   const sceneOptions = onlyKey
-    ? (keyScenes.data ?? []).map((c) => ({ value: c.id, label: c.description || c.id, hint: c.description ? c.id : undefined }))
-    : (allScenes.data ?? []).filter((c) => c.taskType !== 'embedding').map((c) => ({
+    ? (keyScenes.data ?? []).map((c) => ({ value: c.id, label: c.description || c.id, tag: <SceneTypeBadge type={c.taskType} />, hint: c.description ? c.id : undefined }))
+    : (allScenes.data ?? []).map((c) => ({
         value: c.sceneCode,
         label: `${c.name}${c.activeVersionId ? '' : '（未生效）'}`,
+        tag: <SceneTypeBadge type={c.taskType} />,
         hint: c.sceneCode,
         keywords: c.description,
       }))
+  const sceneTypeOf = new Map((allScenes.data ?? []).map((c) => [c.sceneCode, c.taskType]))
   const sceneLoaded = onlyKey ? keyScenes.data : allScenes.data
   const scene = sceneLoaded && !sceneOptions.some((x) => x.value === rawScene) ? '' : rawScene
   const keyInfo = keyScenes.data?.find((x) => x.id === scene)
@@ -156,6 +188,16 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   // 当前实际使用的版本：指定版本，或生效版本
   const curVersion = chosenNo ? usable.find((v) => String(v.versionNo) === chosenNo) : usable.find((v) => v.id === picked?.activeVersionId)
   const vars = curVersion?.variableDefs ?? (onlyKey && !chosenNo ? (keyInfo?.variables ?? []) : [])
+  const isEmbedding = onlyKey ? keyInfo?.taskType === 'embedding' : picked?.taskType === 'embedding'
+  // 版本的查看 / 修改复用场景版本管理里的组件；模型名需带供应商，与版本管理一致
+  const models = useQuery({ queryKey: ['models', ws], queryFn: () => modelApi.list(), enabled: ws != null })
+  const providers = useQuery({ queryKey: ['providers', ws], queryFn: providerApi.list, enabled: ws != null })
+  const modelLabel = (id: number) => {
+    const m = models.data?.find((x) => x.id === id)
+    if (!m) return `#${id}`
+    const p = providers.data?.find((x) => x.id === m.providerId)
+    return p ? `${p.name} / ${m.name}` : m.name
+  }
   const sceneReady = onlyKey ? !!keyInfo : !!picked
   const sceneName = onlyKey ? keyInfo?.description || scene : picked?.name || scene
   const model = chosenNo ? `${scene}@v${chosenNo}` : scene
@@ -186,7 +228,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   }
   const changeScene = (v: string) => { setScene(v); applyDraft(draftsRef.current[v]) }
 
-  const newSession = () => { setActiveId(null); setMessages([]); setLive(null) }
+  const newSession = () => { autoOpenedRef.current = true; setBooting(false); setActiveId(null); setMessages([]); setLive(null) }
 
   const openSession = async (s: PlaygroundSession) => {
     try {
@@ -195,6 +237,9 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
       setMessages(d.messages)
       setScene(d.sceneCode)
       setVersionNo(typeof d.options.versionNo === 'string' ? d.options.versionNo : '')
+      // 旧会话没有记录该勾选，保持当前状态
+      if (typeof d.options.onlyKey === 'boolean') setOnlyKey(d.options.onlyKey)
+      setDimensions(typeof d.options.dimensions === 'string' ? d.options.dimensions : '')
       setInput((x) => ({ ...x, ...restoreInput(d.inputMode, d.messages), ...savedInput(d.options.input) }))
       setOpt({ protocol: d.options.protocol === 'responses' ? 'responses' : 'chat_completions', stream: !!d.options.stream, debug: !!d.options.debug, bizId: d.options.bizId ?? [...d.messages].reverse().find((m) => m.role === 'user')?.bizId ?? '' })
       // 会话只记 apiKeyId：Key 已删除则无法继续发送，需重新选择
@@ -206,6 +251,18 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
       qc.invalidateQueries({ queryKey: sessionsKey })
     }
   }
+
+  // 默认定位到最近一个会话（列表按更新时间倒序）；需等 Key 列表就绪，才能判断会话的 Key 是否还在
+  useEffect(() => {
+    if (autoOpenedRef.current) return
+    if (sessions.isError) { autoOpenedRef.current = true; setBooting(false); return }
+    if (!sessions.data || !keys.data) return
+    autoOpenedRef.current = true
+    const latest = sessionItems[0]
+    if (!latest) { setBooting(false); return }
+    void openSession(latest).finally(() => setBooting(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions.data, sessions.isError, keys.data])
 
   const rename = useMutation({
     mutationFn: (v: { id: number; title: string }) => playgroundApi.rename(v.id, v.title),
@@ -228,17 +285,26 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
 
   const send = async () => {
     if (!client || !scene) return
-    const built = buildUserContent(input, vars)
-    if (built.error !== undefined) { toast.error(built.error); return }
-    const content = built.content
+    let content: string
+    if (isEmbedding) {
+      if (!input.text.trim()) { toast.error('请输入 input'); return }
+      if (dimensions.trim() && !/^[1-9]\d*$/.test(dimensions.trim())) { toast.error('dimensions 必须是正整数'); return }
+      content = input.text
+    } else {
+      const built = buildUserContent(input, vars)
+      if (built.error !== undefined) { toast.error(built.error); return }
+      content = built.content
+    }
     const ctl = new AbortController()
     abortRef.current = ctl
     setLive({ user: content, content: '' })
-    const r = await runCall(client, model, content, opt, ctl.signal, (acc) => setLive({ user: content, content: acc }))
+    const r = isEmbedding
+      ? await runEmbedding(client, model, content, dimensions, opt, ctl.signal)
+      : await runCall(client, model, content, opt, ctl.signal, (acc) => setLive({ user: content, content: acc }))
     abortRef.current = null
     setLive(null)
 
-    const sync = { apiKeyId: Number(keyId), sceneCode: scene, inputMode: input.mode, options: { protocol: opt.protocol, stream: opt.stream, debug: opt.debug, versionNo: chosenNo, bizId: opt.bizId, input: { form: input.form, json: input.json, text: input.text } } }
+    const sync = { apiKeyId: Number(keyId), sceneCode: scene, inputMode: isEmbedding ? 'text' as const : input.mode, options: { protocol: opt.protocol, stream: opt.stream, debug: opt.debug, versionNo: chosenNo, onlyKey, bizId: opt.bizId, ...(isEmbedding ? { dimensions: dimensions.trim() } : {}), input: { form: input.form, json: input.json, text: input.text } } }
     const batch: PlaygroundMessageInput[] = [
       { role: 'user', content, bizId: opt.bizId.trim() },
       {
@@ -279,22 +345,23 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   return (
     <PageShell
       title='调试台'
+      fixed
       description='选择虚拟密钥后，以标准 OpenAI SDK 调用本系统的对外接口，测试场景效果与连通性；会话仅自己可见。'
     >
       <WorkspaceGate>
-        <div className='grid gap-4 lg:grid-cols-[360px_1fr]'>
-          <aside className='space-y-2'>
-            <Button className='w-full' variant='outline' onClick={newSession}><Plus />新建会话</Button>
-            <div className='max-h-[70vh] space-y-1 overflow-auto'>
+        <div className='grid min-h-0 flex-1 gap-4 overflow-y-auto lg:grid-cols-[360px_1fr] lg:grid-rows-[minmax(0,1fr)] lg:overflow-visible'>
+          <aside className='flex min-h-0 flex-col gap-2'>
+            <Button className='w-full shrink-0' variant='outline' onClick={newSession}><Plus />新建会话</Button>
+            <div className='min-h-0 flex-1 space-y-1 overflow-auto'>
               {/* 尚未发送的新会话：发送第一条消息时才会在服务器创建，先以占位行显示当前所处位置 */}
-              {activeId == null && (
+              {activeId == null && !booting && (
                 <div className='rounded-md border border-primary bg-muted px-2 py-1.5 text-sm'>
                   <div className='truncate'>新会话</div>
                   <div className='truncate text-xs text-muted-foreground'>尚未发送，发送后保存到列表</div>
                 </div>
               )}
-              {sessions.data?.items.length === 0 && activeId != null && <p className='py-6 text-center text-sm text-muted-foreground'>暂无会话</p>}
-              {sessions.data?.items.map((s) => (
+              {sessions.data && sessionItems.length === 0 && activeId != null && <p className='py-6 text-center text-sm text-muted-foreground'>暂无会话</p>}
+              {sessionItems.map((s) => (
                 <div
                   key={s.id}
                   className={cn('group flex items-center gap-1 rounded-md border px-2 py-1.5 text-sm hover:bg-muted', s.id === activeId && 'border-primary bg-muted')}
@@ -302,7 +369,10 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
                   <button type='button' className='min-w-0 flex-1 text-start' onClick={() => openSession(s)}>
                     <div className='truncate'>{s.title}</div>
                     <div className='flex items-center justify-between gap-2 text-xs text-muted-foreground'>
-                      <span className='truncate font-mono'>{s.sceneCode || '-'}</span>
+                      <span className='flex min-w-0 items-center gap-1.5'>
+                        {sceneTypeOf.get(s.sceneCode) && <SceneTypeBadge type={sceneTypeOf.get(s.sceneCode)!} className='shrink-0 px-1.5 py-0 text-[10px]' />}
+                        <span className='truncate font-mono'>{s.sceneCode || '-'}</span>
+                      </span>
                       <span className='shrink-0' title='最后发送时间'>{fmtTime(s.updatedAt)}</span>
                     </div>
                   </button>
@@ -317,12 +387,13 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
                   </DropdownMenu>
                 </div>
               ))}
+              {hasNextPage && <div ref={moreRef} className='py-2 text-center text-xs text-muted-foreground'>{isFetchingNextPage ? '加载中…' : '\u00a0'}</div>}
             </div>
           </aside>
 
-          <section className='min-w-0 space-y-4'>
-            <div className='space-y-4 rounded-md border p-4'>
-            <div className='grid gap-3 sm:grid-cols-2'>
+          <section className='flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto'>
+            <div className='shrink-0 space-y-4 rounded-md border p-4'>
+            <div className='grid gap-3 sm:grid-cols-[1fr_2fr]'>
               <Field label='虚拟密钥' required>
                 <SearchSelect value={keyId} onChange={changeKey} allLabel='请选择虚拟密钥' placeholder='搜索 Key 备注' options={keyOptions} />
               </Field>
@@ -348,8 +419,8 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
             {scene && (
               <div className='space-y-3'>
                 <Field label='场景版本' hint='不指定时调用生效版本；指定后以 sceneCode@v<版本号> 作为 model 发送'>
-                  <div className='flex items-center gap-3'>
-                    <div className='w-72'>
+                  <div className='grid items-center gap-3 sm:grid-cols-[1fr_2fr]'>
+                    <div className='min-w-0'>
                       <SearchSelect
                         value={chosenNo}
                         onChange={setVersionNo}
@@ -358,7 +429,22 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
                         options={versionOptions}
                       />
                     </div>
-                    <span className='font-mono text-xs text-muted-foreground'>model: {model}</span>
+                    <div className='flex min-w-0 items-center gap-2'>
+                      <span className='min-w-0 truncate font-mono text-xs text-muted-foreground'>model: {model}</span>
+                      {picked && (
+                        <div className='ms-auto flex shrink-0 gap-1'>
+                          {curVersion && (
+                            <>
+                              <Button variant='ghost' size='sm' onClick={() => setViewingVersion(true)}><Eye />查看</Button>
+                              <Button variant='ghost' size='sm' onClick={() => setVersionDialog({ mode: 'edit', base: curVersion })}><Pencil />修改</Button>
+                            </>
+                          )}
+                          <Button variant='ghost' size='sm' asChild>
+                            <Link to='/scenes/$sceneId' params={{ sceneId: String(picked.id) }} target='_blank'><History />版本管理</Link>
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </Field>
                 {curVersion && curVersion.promptTemplate.length > 0 && (
@@ -384,6 +470,17 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
             {onlyKey && keyScenes.data?.length === 0 && <Alert><AlertDescription>该 Key 当前没有可调用的场景（场景需有生效版本，且在 Key 白名单内）。</AlertDescription></Alert>}
 
             <div className='space-y-3'>
+              {isEmbedding ? (
+                <div className='grid gap-3 sm:grid-cols-[2fr_1fr]'>
+                  <Field label='input' required hint='待向量化的文本，原样发给上游'>
+                    <Textarea className='min-h-28 max-h-[calc(5lh+1rem+2px)] overflow-y-auto' value={input.text} onChange={(e) => setInput((s) => ({ ...s, text: e.target.value }))} />
+                  </Field>
+                  <Field label='维度（dimensions）' hint='可选；留空由模型决定，需模型支持自定义维度'>
+                    <Input type='number' min={1} step={1} value={dimensions} placeholder='如 1024' onChange={(e) => setDimensions(e.target.value)} />
+                  </Field>
+                </div>
+              ) : (
+                <>
               <Tabs value={input.mode} onValueChange={(v) => setInput((s) => ({ ...s, mode: v as PlaygroundInputMode }))}>
                 <TabsList>
                   {(Object.keys(MODE_LABEL) as PlaygroundInputMode[]).map((m) => <TabsTrigger key={m} value={m}>{MODE_LABEL[m]}</TabsTrigger>)}
@@ -418,7 +515,12 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
                 </Field>
               )}
 
+                </>
+              )}
+
               <div className='flex flex-wrap items-center gap-4'>
+                {!isEmbedding && (
+                  <>
                 <Tabs value={opt.protocol} onValueChange={(v) => setOpt((o) => ({ ...o, protocol: v as Protocol }))}>
                   <TabsList>
                     {PROTOCOLS.map((p) => <TabsTrigger key={p.value} value={p.value} title={p.path}>{p.label}</TabsTrigger>)}
@@ -426,6 +528,8 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
                 </Tabs>
                 <label className='flex items-center gap-2 text-sm'><Switch checked={opt.stream} onCheckedChange={(v) => setOpt((o) => ({ ...o, stream: v }))} />流式</label>
                 <label className='flex items-center gap-2 text-sm'><Switch checked={opt.debug} onCheckedChange={(v) => setOpt((o) => ({ ...o, debug: v }))} />debug</label>
+                  </>
+                )}
                 <div className='w-56'><Input placeholder='biz_id（可选）' value={opt.bizId} onChange={(e) => setOpt((o) => ({ ...o, bizId: e.target.value }))} /></div>
                 <div className='ms-auto flex gap-2'>
                   {live
@@ -437,7 +541,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
 
             </div>
 
-            <div className='min-h-64 space-y-3 rounded-md border p-4'>
+            <div className='min-h-48 flex-1 space-y-3 overflow-y-auto rounded-md border p-4'>
               {rounds.length === 0 && !live && <p className='py-12 text-center text-sm text-muted-foreground'>发送一次调用，结果会显示在这里</p>}
               {live && (
                 <RoundShell no={rounds.length + 1} time='进行中'>
@@ -454,6 +558,22 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
           </section>
         </div>
 
+        {picked && curVersion && (
+          <>
+            <SceneConfigSheet open={viewingVersion} onClose={() => setViewingVersion(false)} sceneId={picked.id} versionId={curVersion.id} sceneCode={picked.sceneCode} modelName={modelLabel} />
+            <VersionDialog
+              sceneId={picked.id}
+              taskType={picked.taskType}
+              latestVersionId={versions.data?.[0]?.id ?? 0}
+              state={versionDialog}
+              onClose={() => setVersionDialog(null)}
+              onSaved={() => {
+                qc.invalidateQueries({ queryKey: ['playground-scene-versions', ws, picked.id] })
+                qc.invalidateQueries({ queryKey: ['scenes', ws] })
+              }}
+            />
+          </>
+        )}
         <RenameDialog key={renaming?.id ?? 0} target={renaming} onClose={() => setRenaming(null)} onSubmit={(title) => renaming && rename.mutate({ id: renaming.id, title })} pending={rename.isPending} />
         <ConfirmDialog
           open={!!removing}
@@ -499,25 +619,31 @@ function RoundShell({ no, time, children }: { no: number; time: string; children
 
 function RoundItem({ no, round }: { no: number; round: Round }) {
   const first = round.user ?? round.assistant
+  const emb = isEmbeddingResult(round.assistant)
   return (
     <RoundShell no={no} time={fmtTime(first?.createdAt)}>
-      {round.user && <MessageItem m={round.user} />}
-      {round.assistant && <MessageItem m={round.assistant} />}
+      {round.user && <MessageItem m={round.user} embedding={emb} />}
+      {round.assistant && <MessageItem m={round.assistant} embedding={emb} />}
     </RoundShell>
   )
 }
 
-function MessageItem({ m }: { m: PlaygroundMessage }) {
-  if (m.role === 'user') return <MessageCard role='user' content={m.content} />
+// embedding 的结果没有单独字段标识，以原始响应里的 object 类型判断（旧会话同样适用）
+function isEmbeddingResult(m?: PlaygroundMessage) {
+  return !!m?.rawResponse && /"object":\s*"embedding"/.test(m.rawResponse)
+}
+
+function MessageItem({ m, embedding }: { m: PlaygroundMessage; embedding: boolean }) {
+  if (m.role === 'user') return <MessageCard role={embedding ? '输入' : 'user'} content={m.content} />
   const dbg = m.debug == null ? '' : JSON.stringify(m.debug, null, 2)
   return (
     <div className='space-y-2 rounded-md bg-muted p-3'>
       <div className='flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
-        <Badge variant='outline'>assistant</Badge>
+        <Badge variant='outline'>{embedding ? '向量结果' : 'assistant'}</Badge>
         <StatusBadge status={m.status} />
         <span>{m.latencyMs} ms</span>
         {m.firstTokenMs > 0 && <span>首 token {m.firstTokenMs} ms</span>}
-        <span>token {m.promptTokens} / {m.completionTokens}</span>
+        <span>{embedding ? `输入 token ${m.promptTokens}` : `token ${m.promptTokens} / ${m.completionTokens}`}</span>
         {m.bizId && <span>biz_id: {m.bizId}</span>}
         {m.traceId && (
           <Link to='/call-logs' search={{ traceId: m.traceId }} className='font-mono text-primary underline-offset-2 hover:underline' title='日志可能已超过保留期被清理'>
@@ -527,7 +653,12 @@ function MessageItem({ m }: { m: PlaygroundMessage }) {
       </div>
       {m.errorMsg && <p className='text-sm text-destructive'>{m.errorMsg}</p>}
       {m.content && <PrettyPre className='text-sm break-words whitespace-pre-wrap' text={m.content} />}
-      {m.rawResponse && <Panel label='原始响应（上游返回）' text={m.rawResponse} />}
+      {m.rawResponse && (
+        <details className='group'>
+          <summary className='cursor-pointer text-xs text-muted-foreground select-none'>原始响应（上游返回）</summary>
+          <div className='mt-1'><Panel label='' text={m.rawResponse} /></div>
+        </details>
+      )}
       {dbg && <Panel label='debug：发给上游的请求' text={dbg} />}
     </div>
   )

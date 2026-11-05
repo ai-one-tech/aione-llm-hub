@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/table'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { PageShell } from '@/components/page-shell'
+import { TableScroll } from '@/components/table-scroll'
 import { StatusBadge } from '@/components/status-badge'
 import { WorkspaceGate } from '@/components/workspace-gate'
 import { ApiKeyDialog, KeyRevealDialog } from './api-key-dialog'
@@ -57,13 +58,13 @@ export function ApiKeys() {
   const expired = (k: ApiKey) => !!k.expireAt && new Date(k.expireAt) < new Date()
 
   return (
-    <PageShell
+    <PageShell fixed
       title='虚拟密钥'
       description='调用方通过 Authorization: Bearer <API Key> 调用；Key 绑定当前工作空间，可限定可调用的场景。'
       actions={<Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />创建 Key</Button>}
     >
       <WorkspaceGate>
-        <div className='rounded-md border'>
+        <TableScroll>
           <Table>
             <TableHeader>
               <TableRow>
@@ -127,7 +128,7 @@ export function ApiKeys() {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </TableScroll>
 
         <ApiKeyDialog
           target={target}

@@ -40,6 +40,7 @@ export function MultiSelect({ value, onChange, options, emptyLabel, placeholder 
                 {options.map((o) => (
                   <CommandItem key={o.value} value={`${o.label} ${o.hint ?? ''} ${o.desc ?? ''}`} onSelect={() => toggle(o.value)}>
                     <Check className={cn('size-4', value.includes(o.value) ? 'opacity-100' : 'opacity-0')} />
+                    {o.tag}
                     <span className='truncate'>{o.label}</span>
                     {o.hint && <span className='ms-auto ps-2 font-mono text-xs text-muted-foreground'>{o.hint}</span>}
                   </CommandItem>
@@ -53,6 +54,7 @@ export function MultiSelect({ value, onChange, options, emptyLabel, placeholder 
         <div className='flex flex-wrap gap-1'>
           {value.map((v) => (
             <Badge key={v} variant='secondary' className='gap-1'>
+              {options.find((o) => o.value === v)?.tag}
               {label(v)}
               <button type='button' aria-label={`移除 ${label(v)}`} onClick={() => toggle(v)}><X className='size-3' /></button>
             </Badge>
