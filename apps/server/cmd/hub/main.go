@@ -45,6 +45,7 @@ func run() error {
 	}
 	logger.Init(cfg.LogLevel)
 	rt := runtimecfg.New(cfg)
+	slog.Info("运行环境", "APP_ENV", cfg.Env)
 	slog.Info("版本信息", "version", buildinfo.Version, "commit", buildinfo.Commit, "buildTime", buildinfo.BuildTime)
 	slog.Info("配置已加载", "config", cfg)
 	if cfg.IsProdLike() {

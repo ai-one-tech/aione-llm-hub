@@ -11,8 +11,8 @@
     "format:web": "pnpm --filter @aione/web format",
     "preview:web": "pnpm --filter @aione/web preview",
 
-    "dev:server": "make dev-server APP_ENV=local-dev",
-    "start:server": "make run-server APP_ENV=local-dev",
+    "dev:server": "make dev-server",
+    "start:server": "make run-server",
     "build:server": "make build-server",
     "test:server": "make test-server",
     "vet:server": "make vet-server",
