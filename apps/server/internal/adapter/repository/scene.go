@@ -80,7 +80,11 @@ func (r *sceneRepository) List(ctx context.Context) ([]domain.Scene, error) {
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		rows, err := q.ListScenes(ctx, ws)
 		for _, row := range rows {
-			out = append(out, toScene(row))
+			s := toScene(row.Scene)
+			if row.ActiveVersionNo.Valid {
+				s.ActiveVersionNo = &row.ActiveVersionNo.Int32
+			}
+			out = append(out, s)
 		}
 		return err
 	})
@@ -196,6 +200,40 @@ func (r *sceneRepository) CreateVersion(ctx context.Context, sceneID int64, v *d
 			WorkspaceID: ws, SceneID: sceneID, VersionNo: no, PromptTemplate: tpl, VariableDefs: defs, Params: pj,
 			ModelID: v.ModelID, FallbackModelID: fb, TimeoutMs: v.TimeoutMS, RetryTimes: v.RetryTimes,
 			Remark: v.Remark, CreatedBy: v.CreatedBy,
+		})
+		if err != nil {
+			return err
+		}
+		out, err = toVersion(row)
+		return err
+	})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &out, nil
+}
+
+func (r *sceneRepository) UpdateVersion(ctx context.Context, sceneID, versionID int64, v *domain.SceneVersion) (*domain.SceneVersion, error) {
+	ws, err := wsOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tpl, _ := json.Marshal(v.Messages)
+	defs, _ := json.Marshal(v.Variables)
+	params := v.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	pj, _ := json.Marshal(params)
+	fb := pgtype.Int8{}
+	if v.FallbackModelID != nil {
+		fb = pgtype.Int8{Int64: *v.FallbackModelID, Valid: true}
+	}
+	var out domain.SceneVersion
+	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		row, err := q.UpdateSceneVersion(ctx, sqlc.UpdateSceneVersionParams{
+			WorkspaceID: ws, SceneID: sceneID, ID: versionID, PromptTemplate: tpl, VariableDefs: defs, Params: pj,
+			ModelID: v.ModelID, FallbackModelID: fb, TimeoutMs: v.TimeoutMS, RetryTimes: v.RetryTimes, Remark: v.Remark,
 		})
 		if err != nil {
 			return err
@@ -347,16 +385,37 @@ func (r *sceneRepository) resolve(ctx context.Context, q *sqlc.Queries, modelID 
 }
 
 func (r *sceneRepository) LoadRuntime(ctx context.Context, workspaceID int64, sceneCode string) (*domain.SceneRuntime, error) {
+	return r.loadRuntime(ctx, workspaceID, sceneCode, 0)
+}
+
+// LoadVersionRuntime 加载指定版本号（未归档）的运行时视图，不要求其为生效版本。
+func (r *sceneRepository) LoadVersionRuntime(ctx context.Context, workspaceID int64, sceneCode string, versionNo int32) (*domain.SceneRuntime, error) {
+	return r.loadRuntime(ctx, workspaceID, sceneCode, versionNo)
+}
+
+// loadRuntime versionNo 为 0 取生效版本；否则取该版本号（已归档视为不存在）。
+func (r *sceneRepository) loadRuntime(ctx context.Context, workspaceID int64, sceneCode string, versionNo int32) (*domain.SceneRuntime, error) {
 	var out domain.SceneRuntime
 	err := withWorkspace(ctx, r.pool, workspaceID, func(q *sqlc.Queries) error {
 		sc, err := q.GetSceneByCode(ctx, sqlc.GetSceneByCodeParams{WorkspaceID: workspaceID, SceneCode: sceneCode})
 		if err != nil {
 			return err
 		}
-		if !sc.ActiveVersionID.Valid || sc.Status != "active" {
+		if sc.Status != "active" {
 			return domain.ErrNotFound
 		}
-		vr, err := q.GetSceneVersionByID(ctx, sqlc.GetSceneVersionByIDParams{WorkspaceID: workspaceID, ID: sc.ActiveVersionID.Int64})
+		var vr sqlc.SceneVersion
+		if versionNo > 0 {
+			vr, err = q.GetSceneVersionByNo(ctx, sqlc.GetSceneVersionByNoParams{WorkspaceID: workspaceID, SceneID: sc.ID, VersionNo: versionNo})
+			if err == nil && vr.Status == domain.VersionArchived {
+				return domain.ErrNotFound
+			}
+		} else {
+			if !sc.ActiveVersionID.Valid {
+				return domain.ErrNotFound
+			}
+			vr, err = q.GetSceneVersionByID(ctx, sqlc.GetSceneVersionByIDParams{WorkspaceID: workspaceID, ID: sc.ActiveVersionID.Int64})
+		}
 		if err != nil {
 			return err
 		}

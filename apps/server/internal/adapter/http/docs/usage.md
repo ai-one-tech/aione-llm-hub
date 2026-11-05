@@ -12,7 +12,7 @@ AiOne LLM Hub 是一个 LLM 网关：把「提示词模板 + 模型 + 调用参�
 | Anthropic | `{{BASE_URL}}` （不带 /v1，SDK 会自动拼接 /v1/messages） | `x-api-key: <API_KEY>`（也支持 `Authorization: Bearer <API_KEY>`） |
 
 - `<API_KEY>`：在管理端「虚拟密钥」页面创建。
-- `model` 字段填写 **sceneCode**（场景编码），而不是上游模型名。
+- `model` 字段填写 **sceneCode**（场景编码），而不是上游模型名；需要指定版本时写成 `sceneCode@v<版本号>`（如 `greet@v2`）。
 - 场景分两种类型（创建后不可修改）：**推理场景**（`chat`）用于对话端点，**嵌入场景**（`embedding`）只能用于 `/v1/embeddings`；类型用错会返回 400。
 - 设置 `stream=true` 时以 SSE 流式返回；traceId 见响应头 `X-Trace-Id`。
 - 可选 `biz_id`（或请求头 `X-Biz-Id`）关联业务 ID；`debug=true` 时响应附带发给上游的请求参数。
@@ -44,10 +44,24 @@ AiOne LLM Hub 是一个 LLM 网关：把「提示词模板 + 模型 + 调用参�
 
 ## 3. 如何使用场景
 
-1. 在管理端创建场景，得到 `sceneCode`；场景下的每次修改都会生成一个不可变**版本**，激活后的版本对外生效，可随时回退。
+1. 在管理端创建场景，得到 `sceneCode`；场景下的每次新增都会生成一个**版本**（修改则原地更新该版本），激活后的版本对外生效，可随时回退。
 2. 场景版本包含：提示词模板（messages）、变量定义、主模型与可选的降级模型、超时与重试次数、调用参数（temperature 等）。
-3. 调用方把 `model` 设为 sceneCode，并把**模板变量**放在最后一条 `user` 消息里（JSON 对象，见下节）。
+3. 调用方把 `model` 设为 sceneCode（取生效版本）或 `sceneCode@v<版本号>`（指定版本，见下文「指定版本调用」），并把**模板变量**放在最后一条 `user` 消息里（JSON 对象，见下节）。
 4. 网关渲染模板 → 调用主模型 → 失败时按配置重试 / 降级到备用模型 → 返回结果。
+
+### 指定版本调用（`sceneCode@vN`）
+
+`model` 默认取场景**生效版本**。在 sceneCode 后追加 `@v<版本号>` 可指定版本，常用于测试尚未激活的新版本，或灰度对比：
+
+| model | 含义 |
+| --- | --- |
+| `greet` | 生效版本 |
+| `greet@v3` | 版本号为 3 的版本（无需已激活；已归档的版本不可调用） |
+
+- 版本号即管理端场景详情中的 `v1`、`v2`……，`@` 之后必须是 `v` + 正整数，否则返回 400；版本不存在或已归档返回 404。
+- 适用于所有调用端点（Chat Completions、Responses、Messages、Embeddings）；`GET {{BASE_URL}}/v1/models/greet@v3` 返回该版本的变量定义。
+- 虚拟密钥的场景白名单只按 sceneCode 判断，不区分版本；调用日志中的 sceneCode 为不含后缀的编码，版本记录在 `version_no`。
+- 指定版本的调用不走生效版本缓存，版本被原地修改后立即生效。
 
 ### 最简调用（OpenAI Chat Completions）
 
@@ -189,7 +203,7 @@ print(len(resp.data), len(resp.data[0].embedding))
 
 ## 5. 给 AI Agent 的调用清单
 
-1. 向使用者获取 `<API_KEY>` 与 `sceneCode`；不知道 sceneCode 时先 `GET {{BASE_URL}}/v1/models`，并按 `task_type` 选择：`chat` 走对话端点，`embedding` 走 `/v1/embeddings`（直接传 OpenAI 格式的 `input`，无需变量）。
+1. 向使用者获取 `<API_KEY>` 与 `sceneCode`（需要测试特定版本时用 `sceneCode@v<版本号>` 作为 `model`）；不知道 sceneCode 时先 `GET {{BASE_URL}}/v1/models`，并按 `task_type` 选择：`chat` 走对话端点，`embedding` 走 `/v1/embeddings`（直接传 OpenAI 格式的 `input`，无需变量）。
 2. （推理场景）根据场景的变量定义，构造一个 JSON 对象（键 = 变量名）。
 3. （推理场景）把该 JSON 对象序列化为字符串，作为最后一条 `user` 消息的 content。
 4. 按所用协议的 base_url 与鉴权头发起请求；出错时查看响应头 `X-Trace-Id` 便于排查。

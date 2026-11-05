@@ -41,5 +41,10 @@ func (s *SceneCache) Load(ctx context.Context, ws int64, code string) (*domain.S
 	return rt, nil
 }
 
+// LoadVersion 指定版本的调用用于测试与灰度，版本又可原地修改，直接查库以免读到旧内容。
+func (s *SceneCache) LoadVersion(ctx context.Context, ws int64, code string, versionNo int32) (*domain.SceneRuntime, error) {
+	return s.repo.LoadVersionRuntime(ctx, ws, code, versionNo)
+}
+
 func (s *SceneCache) Invalidate(ws int64, code string) { s.c.Delete(sceneKey{ws, code}) }
 func (s *SceneCache) InvalidateAll()                   { s.c.Clear() }

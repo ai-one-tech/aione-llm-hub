@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -43,6 +45,7 @@ type Scene struct {
 	TaskType        string // chat / embedding，创建后不可修改
 	Status          string
 	ActiveVersionID *int64
+	ActiveVersionNo *int32 // 仅列表查询填充
 	ActivatedBy     string
 	ActivatedAt     *time.Time
 	CreatedBy       string
@@ -50,7 +53,7 @@ type Scene struct {
 	UpdatedAt       time.Time
 }
 
-// SceneVersion Scene 的不可变配置快照；修改即新增一条版本。
+// SceneVersion Scene 的配置版本；"新增"生成新版本，"修改"原地覆盖该版本。
 type SceneVersion struct {
 	ID              int64
 	WorkspaceID     int64
@@ -111,4 +114,27 @@ type SceneRuntime struct {
 	Version  SceneVersion
 	Primary  ResolvedModel
 	Fallback *ResolvedModel
+}
+
+// ParseSceneRef 解析调用方 model 字段：`<sceneCode>` 取生效版本（versionNo=0），`<sceneCode>@v<N>` 指定版本号 N。
+// sceneCode 不含 '@'，故以最后一个 '@' 分隔；'@' 之后不是 v+正整数时返回错误。
+func ParseSceneRef(model string) (code string, versionNo int32, err error) {
+	i := strings.LastIndex(model, "@")
+	if i < 0 {
+		return model, 0, nil
+	}
+	code, suffix := model[:i], model[i+1:]
+	n, perr := strconv.ParseInt(strings.TrimPrefix(suffix, "v"), 10, 32)
+	if code == "" || strings.Contains(code, "@") || !strings.HasPrefix(suffix, "v") || perr != nil || n <= 0 {
+		return "", 0, fmt.Errorf("model %q 格式不正确，应为 <sceneCode> 或 <sceneCode>@v<版本号>", model)
+	}
+	return code, int32(n), nil
+}
+
+// SceneRef 拼出 model 字段：versionNo 为 0 时即 sceneCode，否则 sceneCode@v<N>。
+func SceneRef(code string, versionNo int32) string {
+	if versionNo <= 0 {
+		return code
+	}
+	return fmt.Sprintf("%s@v%d", code, versionNo)
 }

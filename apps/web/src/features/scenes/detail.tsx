@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eye, GitCompare, MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { modelApi, providerApi, sceneApi } from '@/api/client'
-import { SCENE_TASK_LABEL, type SceneVersion } from '@/api/types'
+import { type SceneVersion } from '@/api/types'
+import { SceneTypeBadge } from './scene-type-badge'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
@@ -77,7 +78,7 @@ export function SceneDetail({ sceneId }: { sceneId: number }) {
     <PageShell
       backTo='/scenes'
       title={scene.data ? `${scene.data.name}` : '场景'}
-      description={scene.data ? <><span className='font-mono'>{scene.data.sceneCode}</span><Badge variant='outline' className='ms-2'>{SCENE_TASK_LABEL[scene.data.taskType] ?? scene.data.taskType}</Badge></> : undefined}
+      description={scene.data ? <><span className='font-mono'>{scene.data.sceneCode}</span><SceneTypeBadge type={scene.data.taskType} className='ms-2' /></> : undefined}
       actions={
         <>
           <Button variant='outline' disabled={selected.length !== 2} onClick={() => setComparing(true)}>

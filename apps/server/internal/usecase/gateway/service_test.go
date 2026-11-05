@@ -17,6 +17,10 @@ import (
 
 type fakeLoader struct{ rt *domain.SceneRuntime }
 
+func (f fakeLoader) LoadVersion(ctx context.Context, ws int64, _ string, _ int32) (*domain.SceneRuntime, error) {
+	return f.Load(ctx, ws, "")
+}
+
 func (f fakeLoader) Load(context.Context, int64, string) (*domain.SceneRuntime, error) {
 	if f.rt == nil {
 		return nil, domain.ErrNotFound
@@ -411,4 +415,67 @@ func TestDescribeScene(t *testing.T) {
 			t.Fatalf("期望 404: %v", err)
 		}
 	})
+}
+
+// pinLoader 区分生效版本与指定版本，记录被请求的版本号。
+type pinLoader struct {
+	active, pinned *domain.SceneRuntime
+	gotNo          int32
+}
+
+func (p *pinLoader) Load(context.Context, int64, string) (*domain.SceneRuntime, error) {
+	return p.active, nil
+}
+func (p *pinLoader) LoadVersion(_ context.Context, _ int64, _ string, no int32) (*domain.SceneRuntime, error) {
+	p.gotNo = no
+	if no != 3 {
+		return nil, domain.ErrNotFound
+	}
+	return p.pinned, nil
+}
+
+func TestExecuteSceneVersionRef(t *testing.T) {
+	active, pinned := runtimeWith(false, 0), runtimeWith(false, 0)
+	pinned.Version.ID, pinned.Version.VersionNo = 11, 3
+	pinned.Version.Messages = []domain.PromptMessage{{Role: "user", Content: "v3 {{text}}"}}
+	var calls []string
+	run := func(model string, k *domain.ApiKey) (*recSink, error) {
+		rec := &recSink{}
+		svc := NewService(NewAuthenticator(nil, nil), &pinLoader{active: active, pinned: pinned}, nil, fakeFactory{map[string]port.Provider{"t": fakeProvider{calls: &calls, content: "ok"}}}, rec)
+		return rec, svc.Execute(context.Background(), Input{Key: k, SceneCode: model, Variables: map[string]any{"text": "x"}, EntryType: domain.EntryOpenAI}, &fakeSink{})
+	}
+
+	rec, err := run("s@v3", key)
+	if err != nil || rec.evs[0].VersionNo != 3 || rec.evs[0].SceneCode != "s" || rec.evs[0].RenderedMessages[0].Content != "v3 x" {
+		t.Fatalf("指定版本: err=%v ev=%+v", err, rec.evs)
+	}
+	if rec, err = run("s", key); err != nil || rec.evs[0].VersionNo != 2 {
+		t.Fatalf("生效版本: err=%v", err)
+	}
+	if _, err = run("s@v9", key); apperr.As(err).Status != 404 {
+		t.Fatalf("不存在的版本: err=%v", err)
+	}
+	if _, err = run("s@x", key); apperr.As(err).Status != 400 {
+		t.Fatalf("格式错误: err=%v", err)
+	}
+	// 白名单按 sceneCode 判断，版本后缀不影响
+	if _, err = run("s@v3", &domain.ApiKey{WorkspaceID: 7, SceneWhitelist: []string{"s"}}); err != nil {
+		t.Fatalf("白名单: err=%v", err)
+	}
+	if _, err = run("s@v3", &domain.ApiKey{WorkspaceID: 7, SceneWhitelist: []string{"other"}}); apperr.As(err).Status != 403 {
+		t.Fatalf("白名单拒绝: err=%v", err)
+	}
+}
+
+func TestDescribeSceneVersionRef(t *testing.T) {
+	pinned := runtimeWith(false, 0)
+	pinned.Version.Variables = []domain.VariableDef{{Name: "only_v3"}}
+	svc := NewService(NewAuthenticator(nil, nil), &pinLoader{active: runtimeWith(false, 0), pinned: pinned}, nil, nil, nil)
+	info, err := svc.DescribeScene(context.Background(), key, "s@v3")
+	if err != nil || info.Code != "s@v3" || info.Variables[0].Name != "only_v3" {
+		t.Fatalf("info=%+v err=%v", info, err)
+	}
+	if _, err = svc.DescribeScene(context.Background(), key, "s@v8"); apperr.As(err).Status != 404 {
+		t.Fatalf("err=%v", err)
+	}
 }

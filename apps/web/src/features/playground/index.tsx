@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { MoreHorizontal, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react'
+import { ChevronRight, MoreHorizontal, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiKeyApi, playgroundApi, sceneApi } from '@/api/client'
-import type { PlaygroundInputMode, PlaygroundMessage, PlaygroundMessageInput, PlaygroundSession } from '@/api/types'
+import type { PlaygroundInputMode, PlaygroundOptions, PlaygroundMessage, PlaygroundMessageInput, PlaygroundSession } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -25,10 +26,36 @@ import { SearchSelect } from '@/components/search-select'
 import { StatusBadge } from '@/components/status-badge'
 import { WorkspaceGate } from '@/components/workspace-gate'
 import { MessageCard, Panel, PrettyPre } from '@/features/call-logs/shared'
-import { loadPrefs, savePrefs } from './prefs'
+import { loadPrefs, putDraft, savePrefs, type SceneDraft } from './prefs'
 import { type CallOptions, type InputValues, PROTOCOLS, type Protocol, buildUserContent, errorText, listScenes, makeClient, runCall } from './chat'
 
 const MODE_LABEL: Record<PlaygroundInputMode, string> = { form: '变量表单', json: '原始 JSON', text: '纯文本' }
+
+/** 从会话最后一条 user 消息还原输入：表单/JSON 为变量对象，纯文本为原文 */
+function restoreInput(mode: PlaygroundInputMode, messages: PlaygroundMessage[]): Pick<InputValues, 'mode' | 'form' | 'json' | 'text'> {
+  const out = { mode, form: {} as Record<string, string>, json: '{}', text: '' }
+  const last = [...messages].reverse().find((m) => m.role === 'user')
+  if (!last) return out
+  if (mode === 'text') return { ...out, text: last.content }
+  try {
+    const obj = JSON.parse(last.content) as Record<string, unknown>
+    out.json = JSON.stringify(obj, null, 2)
+    for (const [k, v] of Object.entries(obj)) out.form[k] = typeof v === 'string' ? v : JSON.stringify(v)
+  } catch {
+    // 内容不是 JSON：保持空值
+  }
+  return out
+}
+
+/** 会话 options 里保存的输入快照（三种模式的内容都在），缺失的字段不覆盖 */
+function savedInput(v: PlaygroundOptions['input']): Partial<Pick<InputValues, 'form' | 'json' | 'text'>> {
+  if (!v) return {}
+  const out: Partial<Pick<InputValues, 'form' | 'json' | 'text'>> = {}
+  if (v.form && typeof v.form === 'object') out.form = v.form
+  if (typeof v.json === 'string') out.json = v.json
+  if (typeof v.text === 'string') out.text = v.text
+  return out
+}
 
 let localId = 0 // 保存失败时本地展示用的临时消息 ID（负数，避免与库内 ID 冲突）
 
@@ -61,10 +88,16 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   const [messages, setMessages] = useState<PlaygroundMessage[]>([])
   const [rawKeyId, setKeyId] = useState(prefs.keyId)
   const [rawScene, setScene] = useState(initialScene ?? prefs.scene)
+  // 空串 = 生效版本（model 只传 sceneCode）；否则为所选版本号，以 sceneCode@v<N> 调用
+  const [versionNo, setVersionNo] = useState(() => prefs.drafts[initialScene ?? prefs.scene]?.versionNo ?? '')
+  const draftsRef = useRef(prefs.drafts)
   // 从场景列表跳转进来时要能选到所有场景，故强制不按 Key 过滤
   const [onlyKey, setOnlyKey] = useState(initialScene ? false : prefs.onlyKeyScenes)
-  const [input, setInput] = useState<InputValues>({ mode: prefs.mode, form: {}, json: '{}', text: '' })
-  const [opt, setOpt] = useState<CallOptions>({ protocol: prefs.protocol, stream: prefs.stream, debug: prefs.debug, bizId: '' })
+  const [input, setInput] = useState<InputValues>(() => {
+    const d = prefs.drafts[initialScene ?? prefs.scene]
+    return { mode: prefs.mode, form: d?.form ?? {}, json: d?.json ?? '{}', text: d?.text ?? '' }
+  })
+  const [opt, setOpt] = useState<CallOptions>({ protocol: prefs.protocol, stream: prefs.stream, debug: prefs.debug, bizId: prefs.bizId })
   const [live, setLive] = useState<{ user: string; content: string } | null>(null)
   const [keyLost, setKeyLost] = useState(false)
   const [renaming, setRenaming] = useState<PlaygroundSession | null>(null)
@@ -97,7 +130,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
     retry: false,
     gcTime: 0,
   })
-  const allScenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null && !onlyKey })
+  const allScenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null })
 
   const sceneOptions = onlyKey
     ? (keyScenes.data ?? []).map((c) => ({ value: c.id, label: c.description || c.id, hint: c.description ? c.id : undefined }))
@@ -112,30 +145,46 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   const keyInfo = keyScenes.data?.find((x) => x.id === scene)
   const picked = allScenes.data?.find((x) => x.sceneCode === scene)
 
-  // 不按 Key 过滤时，变量定义取该场景生效版本
-  const activeVersion = useQuery({
-    queryKey: ['playground-scene-vars', ws, picked?.id, picked?.activeVersionId],
-    queryFn: async () => (await sceneApi.versions(picked!.id)).find((v) => v.id === picked!.activeVersionId),
-    enabled: !onlyKey && !!picked?.activeVersionId,
+  // 版本列表：已归档的不可调用；默认（空串）走生效版本，也可指定任一版本以 sceneCode@vN 测试
+  const versions = useQuery({
+    queryKey: ['playground-scene-versions', ws, picked?.id],
+    queryFn: () => sceneApi.versions(picked!.id),
+    enabled: !!picked,
   })
-  const vars = onlyKey ? (keyInfo?.variables ?? []) : (activeVersion.data?.variableDefs ?? [])
+  const usable = (versions.data ?? []).filter((v) => v.status !== 'archived')
+  const chosenNo = usable.some((v) => String(v.versionNo) === versionNo) ? versionNo : ''
+  // 当前实际使用的版本：指定版本，或生效版本
+  const curVersion = chosenNo ? usable.find((v) => String(v.versionNo) === chosenNo) : usable.find((v) => v.id === picked?.activeVersionId)
+  const vars = curVersion?.variableDefs ?? (onlyKey && !chosenNo ? (keyInfo?.variables ?? []) : [])
   const sceneReady = onlyKey ? !!keyInfo : !!picked
   const sceneName = onlyKey ? keyInfo?.description || scene : picked?.name || scene
+  const model = chosenNo ? `${scene}@v${chosenNo}` : scene
+  const versionOptions = usable.map((v) => ({
+    value: String(v.versionNo),
+    label: `v${v.versionNo}${v.id === picked?.activeVersionId ? '（生效中）' : ''}`,
+    hint: `${scene}@v${v.versionNo}`,
+    keywords: v.remark,
+  }))
   const sceneLoading = onlyKey ? keyScenes.isLoading : allScenes.isLoading
 
   // 记住最后一次的选择（keys/scenes 未加载完时 keyId/scene 保持原值，不会误清）
   useEffect(() => {
-    savePrefs(ws, { keyId, scene: onlyKey && !keyId ? '' : scene, mode: input.mode, protocol: opt.protocol, stream: opt.stream, debug: opt.debug, onlyKeyScenes: onlyKey })
-  }, [ws, keyId, scene, onlyKey, input.mode, opt.protocol, opt.stream, opt.debug])
+    // 变量值与所选版本按场景记住，刷新页面或切换场景后回来仍在
+    if (scene) draftsRef.current = putDraft(draftsRef.current, scene, { versionNo, form: input.form, json: input.json, text: input.text })
+    savePrefs(ws, { keyId, scene: onlyKey && !keyId ? '' : scene, mode: input.mode, protocol: opt.protocol, stream: opt.stream, debug: opt.debug, onlyKeyScenes: onlyKey, bizId: opt.bizId, drafts: draftsRef.current })
+  }, [ws, keyId, scene, onlyKey, input, versionNo, opt.protocol, opt.stream, opt.debug, opt.bizId])
 
 
   const changeKey = (v: string) => {
     setKeyId(v)
     if (onlyKey) setScene('')
-    setInput((s) => ({ ...s, form: {} }))
     setKeyLost(false)
   }
-  const changeScene = (v: string) => { setScene(v); setInput((s) => ({ ...s, form: {} })) }
+  const applyDraft = (d?: SceneDraft) => {
+    setVersionNo(d?.versionNo ?? '')
+    setInput((s) => ({ ...s, form: d?.form ?? {}, json: d?.json ?? '{}', text: d?.text ?? '' }))
+  }
+  const changeScene = (v: string) => { setScene(v); applyDraft(draftsRef.current[v]) }
 
   const newSession = () => { setActiveId(null); setMessages([]); setLive(null) }
 
@@ -145,8 +194,9 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
       setActiveId(d.id)
       setMessages(d.messages)
       setScene(d.sceneCode)
-      setInput((x) => ({ ...x, mode: d.inputMode, form: {} }))
-      setOpt({ protocol: d.options.protocol === 'responses' ? 'responses' : 'chat_completions', stream: !!d.options.stream, debug: !!d.options.debug, bizId: '' })
+      setVersionNo(typeof d.options.versionNo === 'string' ? d.options.versionNo : '')
+      setInput((x) => ({ ...x, ...restoreInput(d.inputMode, d.messages), ...savedInput(d.options.input) }))
+      setOpt({ protocol: d.options.protocol === 'responses' ? 'responses' : 'chat_completions', stream: !!d.options.stream, debug: !!d.options.debug, bizId: d.options.bizId ?? [...d.messages].reverse().find((m) => m.role === 'user')?.bizId ?? '' })
       // 会话只记 apiKeyId：Key 已删除则无法继续发送，需重新选择
       const alive = keys.data?.some((k) => k.id === d.apiKeyId)
       setKeyId(alive ? String(d.apiKeyId) : '')
@@ -184,11 +234,11 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
     const ctl = new AbortController()
     abortRef.current = ctl
     setLive({ user: content, content: '' })
-    const r = await runCall(client, scene, content, opt, ctl.signal, (acc) => setLive({ user: content, content: acc }))
+    const r = await runCall(client, model, content, opt, ctl.signal, (acc) => setLive({ user: content, content: acc }))
     abortRef.current = null
     setLive(null)
 
-    const sync = { apiKeyId: Number(keyId), sceneCode: scene, inputMode: input.mode, options: { protocol: opt.protocol, stream: opt.stream, debug: opt.debug } }
+    const sync = { apiKeyId: Number(keyId), sceneCode: scene, inputMode: input.mode, options: { protocol: opt.protocol, stream: opt.stream, debug: opt.debug, versionNo: chosenNo, bizId: opt.bizId, input: { form: input.form, json: input.json, text: input.text } } }
     const batch: PlaygroundMessageInput[] = [
       { role: 'user', content, bizId: opt.bizId.trim() },
       {
@@ -232,11 +282,18 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
       description='选择虚拟密钥后，以标准 OpenAI SDK 调用本系统的对外接口，测试场景效果与连通性；会话仅自己可见。'
     >
       <WorkspaceGate>
-        <div className='grid gap-4 lg:grid-cols-[260px_1fr]'>
+        <div className='grid gap-4 lg:grid-cols-[360px_1fr]'>
           <aside className='space-y-2'>
             <Button className='w-full' variant='outline' onClick={newSession}><Plus />新建会话</Button>
             <div className='max-h-[70vh] space-y-1 overflow-auto'>
-              {sessions.data?.items.length === 0 && <p className='py-6 text-center text-sm text-muted-foreground'>暂无会话</p>}
+              {/* 尚未发送的新会话：发送第一条消息时才会在服务器创建，先以占位行显示当前所处位置 */}
+              {activeId == null && (
+                <div className='rounded-md border border-primary bg-muted px-2 py-1.5 text-sm'>
+                  <div className='truncate'>新会话</div>
+                  <div className='truncate text-xs text-muted-foreground'>尚未发送，发送后保存到列表</div>
+                </div>
+              )}
+              {sessions.data?.items.length === 0 && activeId != null && <p className='py-6 text-center text-sm text-muted-foreground'>暂无会话</p>}
               {sessions.data?.items.map((s) => (
                 <div
                   key={s.id}
@@ -244,7 +301,10 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
                 >
                   <button type='button' className='min-w-0 flex-1 text-start' onClick={() => openSession(s)}>
                     <div className='truncate'>{s.title}</div>
-                    <div className='truncate font-mono text-xs text-muted-foreground'>{s.sceneCode || '-'}</div>
+                    <div className='flex items-center justify-between gap-2 text-xs text-muted-foreground'>
+                      <span className='truncate font-mono'>{s.sceneCode || '-'}</span>
+                      <span className='shrink-0' title='最后发送时间'>{fmtTime(s.updatedAt)}</span>
+                    </div>
                   </button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -285,6 +345,37 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
               </Field>
             </div>
 
+            {scene && (
+              <div className='space-y-3'>
+                <Field label='场景版本' hint='不指定时调用生效版本；指定后以 sceneCode@v<版本号> 作为 model 发送'>
+                  <div className='flex items-center gap-3'>
+                    <div className='w-72'>
+                      <SearchSelect
+                        value={chosenNo}
+                        onChange={setVersionNo}
+                        allLabel={`生效版本${curVersion && !chosenNo ? `（v${curVersion.versionNo}）` : picked && !picked.activeVersionId ? '（暂无）' : ''}`}
+                        placeholder='搜索版本号或备注'
+                        options={versionOptions}
+                      />
+                    </div>
+                    <span className='font-mono text-xs text-muted-foreground'>model: {model}</span>
+                  </div>
+                </Field>
+                {curVersion && curVersion.promptTemplate.length > 0 && (
+                  <Collapsible className='rounded-md border'>
+                    <CollapsibleTrigger className='group flex w-full items-center gap-1 px-3 py-2 text-sm font-medium'>
+                      <ChevronRight className='size-4 transition-transform group-data-[state=open]:rotate-90' />
+                      提示词模板 · v{curVersion.versionNo}
+                      <span className='font-normal text-muted-foreground'>（{curVersion.promptTemplate.length} 条消息）</span>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className='max-h-80 space-y-2 overflow-y-auto border-t p-3'>
+                      {curVersion.promptTemplate.map((m, i) => <MessageCard key={i} role={m.role ?? ''} content={m.content ?? ''} />)}
+                    </CollapsibleContent>
+                  </Collapsible>
+                )}
+              </div>
+            )}
+
             {keyLost && !keyId && (
               <Alert variant='destructive'><AlertDescription>该会话使用的虚拟密钥已被删除，历史内容仍可查看；继续发送请重新选择虚拟密钥。</AlertDescription></Alert>
             )}
@@ -302,7 +393,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
               {input.mode === 'form' && (
                 <div className='space-y-3'>
                   {!scene && <p className='text-sm text-muted-foreground'>请先选择场景</p>}
-                  {sceneReady && !activeVersion.isLoading && vars.length === 0 && <p className='text-sm text-muted-foreground'>该场景无变量，直接发送即可（按场景模板渲染）。</p>}
+                  {sceneReady && !versions.isLoading && vars.length === 0 && <p className='text-sm text-muted-foreground'>该场景无变量，直接发送即可（按场景模板渲染）。</p>}
                   <div className='grid gap-3 sm:grid-cols-2'>
                     {vars.map((v) => (
                       <Field key={v.name} label={v.name} required={v.required && !v.default} desc={v.description || undefined}>

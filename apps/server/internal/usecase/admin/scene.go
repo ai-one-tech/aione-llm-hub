@@ -37,6 +37,9 @@ var sceneCodeRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{1,62}$`)
 type SceneUsecase struct {
 	repo  port.SceneRepository
 	cache port.SceneInvalidator
+	// 导入导出时在模型 ID 与供应商定位信息间转换，由 SetModelResolver 注入。
+	providers port.ProviderRepository
+	models    port.ModelRepository
 }
 
 func NewSceneUsecase(repo port.SceneRepository, cache port.SceneInvalidator) *SceneUsecase {
@@ -278,8 +281,8 @@ func (u *SceneUsecase) CreateVersion(ctx context.Context, sceneID int64, in Vers
 	return v, mapRepoErr(err, "Scene 不存在", "已有新版本，请刷新后基于最新版本重新编辑")
 }
 
-// UpdateVersion 保存即新增：以 versionID 为基础提交新内容，生成一条新版本（版本号 = 最大值 +1），
-// 原版本保留为历史记录；不自动设为生效，需显式 Activate。
+// UpdateVersion 原地更新：直接覆盖该版本的配置，不生成新版本、版本号不变；
+// 若该版本正是生效版本，立即使缓存失效。已归档版本不可修改。
 func (u *SceneUsecase) UpdateVersion(ctx context.Context, sceneID, versionID int64, in VersionInput) (*domain.SceneVersion, error) {
 	sc, err := u.repo.Get(ctx, sceneID)
 	if err != nil {
@@ -289,13 +292,20 @@ func (u *SceneUsecase) UpdateVersion(ctx context.Context, sceneID, versionID int
 	if err != nil {
 		return nil, mapRepoErr(err, "版本不存在", "")
 	}
+	if base.Status == domain.VersionArchived {
+		return nil, apperr.Conflict("已归档版本不能修改")
+	}
 	if err := u.validateVersion(ctx, sceneTaskOf(sc), &in); err != nil {
 		return nil, err
 	}
-	if SameContent(base, in.toDomain("")) {
-		return nil, errNoChange(base.VersionNo)
+	v, err := u.repo.UpdateVersion(ctx, sceneID, versionID, in.toDomain(base.CreatedBy))
+	if err != nil {
+		return nil, mapRepoErr(err, "版本不存在", "")
 	}
-	return u.CreateVersion(ctx, sceneID, in)
+	if sc.ActiveVersionID != nil && *sc.ActiveVersionID == versionID {
+		u.invalidate(ctx, sc.Code)
+	}
+	return v, nil
 }
 
 func (u *SceneUsecase) ListVersions(ctx context.Context, sceneID int64) ([]domain.SceneVersion, error) {

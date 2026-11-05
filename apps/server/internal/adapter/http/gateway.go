@@ -380,7 +380,7 @@ func resolveInput(msgs []ChatMessage) (vars map[string]any, raw []domain.PromptM
 // chatCompletions OpenAI 兼容入口
 //
 //	@Summary		OpenAI 兼容入口
-//	@Description	model 填 sceneCode；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息（含 tool_calls / tool 消息等全部字段）原样传给上游；tools、tool_choice 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
+//	@Description	model 填 sceneCode（取生效版本）或 sceneCode@v<版本号>（指定版本）；变量均可选（缺失用默认值、可不传）：最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，消息（含 tool_calls / tool 消息等全部字段）原样传给上游；tools、tool_choice 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 data 事件）；错误为 OpenAI 风格
 //	@Tags			openai
 //	@Security		BearerAuth
 //	@Accept			json
@@ -432,7 +432,7 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 // embeddings OpenAI 兼容 embeddings 透传
 //
 //	@Summary		OpenAI 兼容 embeddings
-//	@Description	model 填 sceneCode，取其生效版本的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志
+//	@Description	model 填 sceneCode（取生效版本）或 sceneCode@v<版本号>（指定版本）的主模型（失败时降级到备用模型）；除 model 被替换为上游模型名外，请求体原样透传、响应原样返回，不渲染模板、不合并场景调用参数。调用上下文写入调用日志
 //	@Tags			openai
 //	@Security		BearerAuth
 //	@Accept			json
@@ -515,7 +515,7 @@ func (h *gatewayHandler) models(c *gin.Context) {
 //	@Tags		openai
 //	@Security	BearerAuth
 //	@Produce	json
-//	@Param		model	path		string	true	"sceneCode"
+//	@Param		model	path		string	true	"sceneCode，或 sceneCode@v<版本号> 指定版本（返回该版本的变量定义）"
 //	@Success	200		{object}	ModelInfo
 //	@Failure	401		{object}	OpenAIErrorResponse
 //	@Failure	404		{object}	OpenAIErrorResponse

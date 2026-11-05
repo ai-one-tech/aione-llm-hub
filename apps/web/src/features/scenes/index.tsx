@@ -4,25 +4,48 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Copy, FlaskConical, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, Download, FileSpreadsheet, FileJson, FlaskConical, MoreHorizontal, Pencil, Plus, RotateCcw, Search as SearchIcon, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { sceneApi } from '@/api/client'
+import { SceneTypeBadge } from './scene-type-badge'
 import { SCENE_TASK_LABEL, type Scene, type SceneTaskType } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { PageShell } from '@/components/page-shell'
 import { WorkspaceGate } from '@/components/workspace-gate'
+import { ExcelImportDialog } from './excel-import-dialog'
+import { exportScenes, exportScenesExcel } from './export'
+import { ImportDialog } from './transfer-dialogs'
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
+const ALL = 'all'
+
+type Filters = { keyword: string; taskType: string; active: string; createdBy: string }
+const EMPTY_FILTERS: Filters = { keyword: '', taskType: ALL, active: ALL, createdBy: '' }
+
+// 关键字同时匹配编码、名称、描述；其余条件为精确 / 包含匹配。
+function matchScene(s: Scene, f: Filters) {
+  const kw = f.keyword.trim().toLowerCase()
+  if (kw && ![s.sceneCode, s.name, s.description].some((v) => v?.toLowerCase().includes(kw))) return false
+  if (f.taskType !== ALL && s.taskType !== f.taskType) return false
+  if (f.active === 'active' && !s.activeVersionId) return false
+  if (f.active === 'inactive' && s.activeVersionId) return false
+  const cb = f.createdBy.trim().toLowerCase()
+  return !cb || s.createdBy?.toLowerCase().includes(cb)
+}
 
 const schema = z.object({
   sceneCode: z.string().refine((v) => v === '' || /^[A-Za-z0-9][A-Za-z0-9_.-]{1,62}$/.test(v), '2~63 位字母、数字、下划线、点或连字符，且以字母或数字开头'),
@@ -94,6 +117,32 @@ export function Scenes() {
     mutationFn: (id: number) => sceneApi.copy(id),
     onSuccess: (s) => { toast.success(`已复制为「${s.sceneCode}」`); qc.invalidateQueries({ queryKey: key }) },
   })
+  const [selected, setSelected] = useState<number[]>([])
+  const [importing, setImporting] = useState<'json' | 'excel' | null>(null)
+  const exporting = useMutation({ mutationFn: (ids: number[]) => exportScenes(ids, () => setSelected([])) })
+  const exportingXlsx = useMutation({
+    mutationFn: (ids: number[]) => {
+      const noActive = data?.filter((s) => ids.includes(s.id) && !s.activeVersionId).length ?? 0
+      if (noActive > 0) toast.info(`${noActive} 个场景没有生效版本，Excel 中将跳过`)
+      return exportScenesExcel(ids, () => setSelected([]))
+    },
+  })
+  const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const setD = (p: Partial<Filters>) => setDraft((d) => ({ ...d, ...p }))
+  const applyFilters = (f: Filters) => { setFilters(f); setPage(1) }
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0])
+  const list = data?.filter((s) => matchScene(s, filters))
+  const total = list?.length ?? 0
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const curPage = Math.min(page, totalPages)
+  const rows = list?.slice((curPage - 1) * pageSize, curPage * pageSize) ?? []
+  const pageIds = rows.map((s) => s.id)
+  const allIds = data?.map((s) => s.id) ?? []
+  const picked = selected.filter((id) => allIds.includes(id)) // 跨页保留勾选
+  const pagePicked = pageIds.filter((id) => selected.includes(id))
+  const allChecked = pageIds.length > 0 && pagePicked.length === pageIds.length
   const [removing, setRemoving] = useState<Scene | null>(null)
   const remove = useMutation({
     mutationFn: (id: number) => sceneApi.remove(id),
@@ -104,13 +153,71 @@ export function Scenes() {
     <PageShell
       title='场景'
       description='业务只认 sceneCode；提示词（推理）、模型与参数以不可变版本管理，可随时激活任一历史版本，每次切换都会留下记录。'
-      actions={<Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />新建场景</Button>}
+      actions={
+        <div className='flex gap-2'>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant='outline' disabled={ws == null}><Upload />导入<ChevronDown /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='end'>
+              <DropdownMenuItem onClick={() => setImporting('json')}><FileJson />导入 JSON</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setImporting('excel')}><FileSpreadsheet />导入 Excel</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button disabled={ws == null} onClick={() => setTarget('new')}><Plus />新建场景</Button>
+        </div>
+      }
     >
       <WorkspaceGate>
+        <div className='mb-4 grid gap-3 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-4'>
+          <Field label='关键字'>
+            <Input
+              placeholder='编码 / 名称 / 描述'
+              value={draft.keyword}
+              onChange={(e) => setD({ keyword: e.target.value })}
+              onKeyDown={(e) => e.key === 'Enter' && applyFilters(draft)}
+            />
+          </Field>
+          <Field label='类型'>
+            <Select value={draft.taskType} onValueChange={(v) => setD({ taskType: v })}>
+              <SelectTrigger className='w-full'><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>全部</SelectItem>
+                {(Object.keys(SCENE_TASK_LABEL) as SceneTaskType[]).map((t) => <SelectItem key={t} value={t}>{SCENE_TASK_LABEL[t]}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label='生效状态'>
+            <Select value={draft.active} onValueChange={(v) => setD({ active: v })}>
+              <SelectTrigger className='w-full'><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>全部</SelectItem>
+                <SelectItem value='active'>已生效</SelectItem>
+                <SelectItem value='inactive'>未生效</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label='创建人'>
+            <Input value={draft.createdBy} onChange={(e) => setD({ createdBy: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && applyFilters(draft)} />
+          </Field>
+          <div className='flex items-end gap-2 sm:col-span-2 lg:col-span-4'>
+            <Button onClick={() => applyFilters(draft)}><SearchIcon />查询</Button>
+            <Button variant='outline' onClick={() => { setDraft(EMPTY_FILTERS); applyFilters(EMPTY_FILTERS) }}><RotateCcw />重置</Button>
+          </div>
+        </div>
+
         <div className='rounded-md border'>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className='w-10'>
+                  <Checkbox
+                    className='rounded-sm'
+                    aria-label='全选'
+                    checked={allChecked ? true : pagePicked.length > 0 ? 'indeterminate' : false}
+                    onCheckedChange={(v) => setSelected((c) => (v ? [...new Set([...c, ...pageIds])] : c.filter((i) => !pageIds.includes(i))))}
+                  />
+                </TableHead>
                 <TableHead>场景编码</TableHead>
                 <TableHead>名称</TableHead>
                 <TableHead>类型</TableHead>
@@ -121,15 +228,23 @@ export function Scenes() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && <TableRow><TableCell colSpan={7} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
-              {data?.length === 0 && <TableRow><TableCell colSpan={7} className='h-24 text-center text-muted-foreground'>暂无场景</TableCell></TableRow>}
-              {data?.map((s) => (
-                <TableRow key={s.id}>
+              {isLoading && <TableRow><TableCell colSpan={8} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
+              {!isLoading && total === 0 && <TableRow><TableCell colSpan={8} className='h-24 text-center text-muted-foreground'>{data?.length ? '没有符合条件的场景' : '暂无场景'}</TableCell></TableRow>}
+              {rows.map((s) => (
+                <TableRow key={s.id} data-state={selected.includes(s.id) ? 'selected' : undefined}>
+                  <TableCell>
+                    <Checkbox
+                      className='rounded-sm'
+                      aria-label={`选择 ${s.sceneCode}`}
+                      checked={selected.includes(s.id)}
+                      onCheckedChange={(v) => setSelected((c) => (v ? [...c, s.id] : c.filter((i) => i !== s.id)))}
+                    />
+                  </TableCell>
                   <TableCell className='font-mono text-sm'>{s.sceneCode}</TableCell>
                   <TableCell className='font-medium'>{s.name}</TableCell>
-                  <TableCell><Badge variant='outline'>{SCENE_TASK_LABEL[s.taskType] ?? s.taskType}</Badge></TableCell>
+                  <TableCell><SceneTypeBadge type={s.taskType} /></TableCell>
                   <TableCell>
-                    {s.activeVersionId ? <Badge>已生效</Badge> : <Badge variant='outline'>未生效</Badge>}
+                    {s.activeVersionId ? <Badge>v{s.activeVersionNo ?? '?'}</Badge> : <Badge variant='outline'>未生效</Badge>}
                   </TableCell>
                   <TableCell>{s.activatedAt ? `${s.activatedBy} · ${fmtTime(s.activatedAt)}` : '-'}</TableCell>
                   <TableCell>{s.createdBy}</TableCell>
@@ -158,6 +273,40 @@ export function Scenes() {
             </TableBody>
           </Table>
         </div>
+        <div className='mt-4 flex min-h-8 items-center justify-between gap-4 text-sm text-muted-foreground'>
+          {picked.length > 0 ? (
+            <div className='flex items-center gap-2'>
+              <span className='text-foreground'>已选 {picked.length} 项</span>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size='sm' disabled={exporting.isPending || exportingXlsx.isPending}><Download />批量导出<ChevronDown /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='start' side='top'>
+                  <DropdownMenuItem onClick={() => exporting.mutate(picked)}><FileJson />导出 JSON（含全部版本）</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => exportingXlsx.mutate(picked)}><FileSpreadsheet />导出 Excel（仅生效版本）</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button size='icon' variant='ghost' className='size-7' aria-label='取消选择' onClick={() => setSelected([])}><X /></Button>
+            </div>
+          ) : (
+            <span>共 {total} 条</span>
+          )}
+          <div className='flex items-center gap-2'>
+            <span>每页</span>
+            <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1) }}>
+              <SelectTrigger size='sm' className='w-20'><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {PAGE_SIZE_OPTIONS.map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <span>条</span>
+            <Button size='sm' variant='outline' disabled={curPage <= 1} onClick={() => setPage(curPage - 1)}>上一页</Button>
+            <span>{curPage} / {totalPages}</span>
+            <Button size='sm' variant='outline' disabled={curPage >= totalPages} onClick={() => setPage(curPage + 1)}>下一页</Button>
+          </div>
+        </div>
+        {importing === 'json' && <ImportDialog onClose={() => setImporting(null)} onImported={() => qc.invalidateQueries({ queryKey: key })} />}
+        {importing === 'excel' && <ExcelImportDialog onClose={() => setImporting(null)} onImported={() => qc.invalidateQueries({ queryKey: key })} />}
         <SceneDialog target={target} onClose={() => setTarget(null)} onSaved={() => qc.invalidateQueries({ queryKey: key })} />
         <ConfirmDialog
           open={!!removing}

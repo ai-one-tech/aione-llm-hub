@@ -1,5 +1,10 @@
 -- name: ListScenes :many
-SELECT * FROM scene WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY id;
+-- 列表附带生效版本号
+SELECT sqlc.embed(s), v.version_no AS active_version_no
+FROM scene s
+LEFT JOIN scene_version v ON v.id = s.active_version_id AND v.scene_id = s.id
+WHERE s.workspace_id = $1 AND s.deleted_at IS NULL
+ORDER BY s.id;
 
 -- name: GetScene :one
 SELECT * FROM scene WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL;
@@ -33,6 +38,12 @@ INSERT INTO scene_version (workspace_id, scene_id, version_no, prompt_template, 
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
+-- name: UpdateSceneVersion :one
+UPDATE scene_version SET prompt_template = $4, variable_defs = $5, params = $6, model_id = $7,
+       fallback_model_id = $8, timeout_ms = $9, retry_times = $10, remark = $11, updated_at = now()
+WHERE workspace_id = $1 AND scene_id = $2 AND id = $3
+RETURNING *;
+
 -- name: ListSceneVersions :many
 SELECT * FROM scene_version WHERE workspace_id = $1 AND scene_id = $2 ORDER BY version_no DESC;
 
@@ -41,6 +52,10 @@ SELECT * FROM scene_version WHERE workspace_id = $1 AND scene_id = $2 AND id = $
 
 -- name: GetSceneVersionByID :one
 SELECT * FROM scene_version WHERE workspace_id = $1 AND id = $2;
+
+-- name: GetSceneVersionByNo :one
+-- 网关按 sceneCode@vN 指定版本号调用
+SELECT * FROM scene_version WHERE workspace_id = $1 AND scene_id = $2 AND version_no = $3;
 
 -- name: SetSceneVersionStatus :execrows
 UPDATE scene_version SET status = $4, updated_at = now()

@@ -171,7 +171,47 @@ export const modelApi = {
     post<{ ok: boolean; latencyMs: number; message?: string }>(`${A}/models/${id}/test`),
 }
 
+export type SceneModelRef = { type: string; baseUrl: string; modelId: string }
+export type SceneTransfer = { version: number; scenes: unknown[]; modelMappings?: (SceneModelRef & { targetModelId: number })[] }
+export type SceneImportResult = {
+  imported: string[]
+  skipped: { sceneCode: string; name: string; reason: string }[]
+  unresolved: SceneModelRef[]
+}
+
+export type SceneExcelRow = { row: number; sceneCode: string; name: string; status: 'ok' | 'skip' | 'error' | 'imported' | 'failed'; reason?: string }
+export type SceneExcelReport = { rows: SceneExcelRow[]; unresolved: SceneModelRef[]; ok: number; skipped: number; errors: number; imported: number }
+
+// blob 响应的错误体也是 blob，先还原成 JSON 以便统一提取错误信息。
+async function blobCall(fn: () => Promise<Blob>): Promise<Blob> {
+  try {
+    return await fn()
+  } catch (e) {
+    const r = (e as { response?: { data?: unknown } }).response
+    if (r?.data instanceof Blob) {
+      try { r.data = JSON.parse(await r.data.text()) } catch { /* 保留原样 */ }
+    }
+    throw e
+  }
+}
+
+const sceneExcelForm = (file: File, mappings?: SceneTransfer['modelMappings']) => {
+  const fd = new FormData()
+  fd.append('file', file)
+  if (mappings?.length) fd.append('mappings', JSON.stringify(mappings))
+  return fd
+}
+
 export const sceneApi = {
+  excelTemplate: () => blobCall(async () => (await http.get<Blob>(`${A}/scenes/excel-template`, { responseType: 'blob' })).data),
+  exportExcel: (ids: number[]) =>
+    blobCall(async () => (await http.post<Blob>(`${A}/scenes/export-excel`, { ids }, { responseType: 'blob' })).data),
+  previewExcel: async (file: File, mappings?: SceneTransfer['modelMappings']) =>
+    (await http.post<SceneExcelReport>(`${A}/scenes/import-excel/preview`, sceneExcelForm(file, mappings))).data,
+  importExcel: async (file: File, mappings?: SceneTransfer['modelMappings']) =>
+    (await http.post<SceneExcelReport>(`${A}/scenes/import-excel`, sceneExcelForm(file, mappings))).data,
+  exportScenes: (ids: number[]) => post<SceneTransfer>(`${A}/scenes/export`, { ids }),
+  importScenes: (data: SceneTransfer) => post<SceneImportResult>(`${A}/scenes/import`, data),
   list: () => get<Scene[]>(`${A}/scenes`),
   get: (id: number) => get<Scene>(`${A}/scenes/${id}`),
   create: (b: { sceneCode?: string; name: string; description?: string; taskType?: SceneTaskType }) => post<Scene>(`${A}/scenes`, b),

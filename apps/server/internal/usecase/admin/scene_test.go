@@ -13,6 +13,7 @@ type fakeSceneRepo struct {
 	version *domain.SceneVersion
 	list    []domain.SceneVersion
 	created *domain.SceneVersion
+	updated *domain.SceneVersion
 }
 
 func (f *fakeSceneRepo) List(context.Context) ([]domain.Scene, error)      { return nil, nil }
@@ -28,6 +29,10 @@ func (f *fakeSceneRepo) CreateVersion(_ context.Context, _ int64, v *domain.Scen
 	f.created = v
 	return v, nil
 }
+func (f *fakeSceneRepo) UpdateVersion(_ context.Context, _, _ int64, v *domain.SceneVersion) (*domain.SceneVersion, error) {
+	f.updated = v
+	return v, nil
+}
 func (f *fakeSceneRepo) ListActivations(context.Context, int64) ([]domain.SceneActivation, error) {
 	return nil, nil
 }
@@ -40,6 +45,9 @@ func (f *fakeSceneRepo) GetVersion(context.Context, int64, int64) (*domain.Scene
 func (f *fakeSceneRepo) ArchiveVersion(context.Context, int64, int64) error   { return nil }
 func (f *fakeSceneRepo) Activate(context.Context, int64, int64, string) error { return nil }
 func (f *fakeSceneRepo) LoadRuntime(context.Context, int64, string) (*domain.SceneRuntime, error) {
+	return nil, nil
+}
+func (f *fakeSceneRepo) LoadVersionRuntime(context.Context, int64, string, int32) (*domain.SceneRuntime, error) {
 	return nil, nil
 }
 func (f *fakeSceneRepo) ListInfos(context.Context, int64) ([]domain.SceneInfo, error) {
@@ -170,5 +178,32 @@ func TestCreateSceneInvalidTaskType(t *testing.T) {
 	_, err := u.Create(context.Background(), "", "n", "", "image")
 	if ae := apperr.As(err); err == nil || ae.Status != 400 {
 		t.Fatalf("非法类型应 400: %v", err)
+	}
+}
+
+func TestUpdateVersionInPlace(t *testing.T) {
+	base := sampleVersion()
+	repo := &fakeSceneRepo{scene: &domain.Scene{}, version: &base}
+	u := NewSceneUsecase(repo, noopInv{})
+	in := sampleInput()
+	in.RetryTimes = 2
+	if _, err := u.UpdateVersion(context.Background(), 1, base.ID, in); err != nil {
+		t.Fatalf("修改应成功: %v", err)
+	}
+	if repo.created != nil {
+		t.Fatal("修改不应生成新版本")
+	}
+	if repo.updated == nil || repo.updated.RetryTimes != 2 {
+		t.Fatal("版本未原地更新")
+	}
+}
+
+func TestUpdateVersionArchivedRejected(t *testing.T) {
+	base := sampleVersion()
+	base.Status = domain.VersionArchived
+	repo := &fakeSceneRepo{scene: &domain.Scene{}, version: &base}
+	u := NewSceneUsecase(repo, noopInv{})
+	if _, err := u.UpdateVersion(context.Background(), 1, base.ID, sampleInput()); err == nil {
+		t.Fatal("已归档版本不应可修改")
 	}
 }
