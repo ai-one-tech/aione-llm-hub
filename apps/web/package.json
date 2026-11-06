@@ -20,6 +20,7 @@
     "gen:api": "node scripts/gen-api.mjs"
   },
   "dependencies": {
+    "@animate-ui/react": "^2.4.2",
     "@hookform/resolvers": "^5.2.2",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-avatar": "^1.1.11",
@@ -50,7 +51,9 @@
     "date-fns": "^4.1.0",
     "input-otp": "^1.4.2",
     "lucide-react": "^1.8.0",
+    "motion": "^14.9.1",
     "openai": "^7.39.0",
+    "radix-ui": "^1.8.1",
     "react": "^19.2.5",
     "react-day-picker": "9.14.0",
     "react-dom": "^19.2.5",
