@@ -13,10 +13,15 @@ import { VersionDialog, type VersionDialogState } from '@/features/scenes/versio
 
 type EditTarget = { sceneId: number; taskType: SceneTaskType; latestVersionId: number; state: VersionDialogState }
 
-/** 停用模型前的占用提示：表格列出被场景当前生效版本使用的位置，可直接去修改，并支持重新检查。 */
+/**
+ * 停用/删除前的占用提示：表格列出被场景当前生效版本使用的位置，可直接去修改，并支持重新检查。
+ * action 为「删除」时有占用不允许强制继续。
+ */
 export function DisableDialog({
-  models, usage, onUsageChange, onClose, onConfirm, confirming,
+  models, usage, onUsageChange, onClose, onConfirm, confirming, subject = '模型', action = '停用',
 }: {
+  subject?: string
+  action?: '停用' | '删除'
   models: Model[]
   usage: ModelSceneUsage[]
   onUsageChange: (usage: ModelSceneUsage[]) => void
@@ -31,7 +36,7 @@ export function DisableDialog({
     mutationFn: () => modelApi.sceneUsage(models.map((m) => m.id)),
     onSuccess: (u) => {
       onUsageChange(u)
-      if (u.length === 0) toast.success('已无场景占用，可以停用')
+      if (u.length === 0) toast.success(`已无场景占用，可以${action}`)
       else toast.warning(`仍有 ${u.length} 处占用`)
     },
   })
@@ -54,9 +59,11 @@ export function DisableDialog({
       <Dialog open onOpenChange={(o) => !o && onClose()}>
         <DialogContent className='sm:max-w-3xl'>
           <DialogHeader>
-            <DialogTitle>停用模型</DialogTitle>
+            <DialogTitle>{action}{subject}</DialogTitle>
             <DialogDescription>
-              {clear ? '已无场景占用，可以停用。' : '以下模型正被场景的当前生效版本使用，停用后相关场景调用可能失败。可先修改版本换用其他模型，再点「重试」重新检查。'}
+              {clear
+                ? `已无场景占用，可以${action}。`
+                : `以下模型正被场景的当前生效版本使用，${action}后相关场景调用可能失败。可先修改版本换用其他模型，再点「重试」重新检查。`}
             </DialogDescription>
           </DialogHeader>
           <TableScroll className='min-h-0 flex-none max-h-[70dvh]'>
@@ -99,10 +106,12 @@ export function DisableDialog({
               {recheck.isPending && <Loader2 className='animate-spin' />}
               重试
             </Button>
-            <Button variant={clear ? 'default' : 'destructive'} disabled={confirming} onClick={onConfirm}>
-              {confirming && <Loader2 className='animate-spin' />}
-              {clear ? '停用' : '仍然停用'}
-            </Button>
+            {(clear || action === '停用') && (
+              <Button variant={clear ? 'default' : 'destructive'} disabled={confirming} onClick={onConfirm}>
+                {confirming && <Loader2 className='animate-spin' />}
+                {clear ? action : `仍然${action}`}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

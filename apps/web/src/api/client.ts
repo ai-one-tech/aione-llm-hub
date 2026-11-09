@@ -154,6 +154,7 @@ export const providerApi = {
   update: (id: number, b: { name: string; baseUrl: string; credential?: string }) =>
     put<Provider>(`${A}/providers/${id}`, b),
   setStatus: (id: number, status: string) => put<void>(`${A}/providers/${id}/status`, { status }),
+  credential: (id: number) => get<{ credential: string }>(`${A}/providers/${id}/credential`),
   remove: (id: number) => del(`${A}/providers/${id}`),
   syncModels: (id: number) =>
     post<{ added: number; existing: number }>(`${A}/providers/${id}/sync-models`),

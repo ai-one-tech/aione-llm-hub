@@ -5876,6 +5876,10 @@ export interface components {
             activeVersionId?: number;
             /** @description 仅列表返回 */
             activeVersionNo?: number;
+            /** @description 仅列表返回：生效版本的降级模型 */
+            activeFallbackModelId?: number;
+            /** @description 仅列表返回：生效版本的模型 */
+            activeModelId?: number;
             createdAt?: string;
             createdBy?: string;
             description?: string;

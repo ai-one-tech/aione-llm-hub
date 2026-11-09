@@ -352,10 +352,10 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
         <div className='grid min-h-0 flex-1 gap-4 overflow-y-auto lg:grid-cols-[360px_1fr] lg:grid-rows-[minmax(0,1fr)] lg:overflow-visible'>
           <aside className='flex min-h-0 flex-col gap-2'>
             <Button className='w-full shrink-0' variant='outline' onClick={newSession}><Plus />新建会话</Button>
-            <div className='min-h-0 flex-1 space-y-1 overflow-auto'>
+            <div className='min-h-0 flex-1 space-y-2 overflow-auto'>
               {/* 尚未发送的新会话：发送第一条消息时才会在服务器创建，先以占位行显示当前所处位置 */}
               {activeId == null && !booting && (
-                <div className='rounded-md border border-primary bg-muted px-2 py-1.5 text-sm'>
+                <div className='space-y-2 rounded-md border border-primary bg-muted px-3 py-3 text-sm'>
                   <div className='truncate'>新会话</div>
                   <div className='truncate text-xs text-muted-foreground'>尚未发送，发送后保存到列表</div>
                 </div>
@@ -364,9 +364,9 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
               {sessionItems.map((s) => (
                 <div
                   key={s.id}
-                  className={cn('group flex items-center gap-1 rounded-md border px-2 py-1.5 text-sm hover:bg-muted', s.id === activeId && 'border-primary bg-muted')}
+                  className={cn('group flex items-center gap-1 rounded-md border px-3 py-3 text-sm hover:bg-muted', s.id === activeId && 'border-primary bg-muted')}
                 >
-                  <button type='button' className='min-w-0 flex-1 text-start' onClick={() => openSession(s)}>
+                  <button type='button' className='min-w-0 flex-1 space-y-2 text-start' onClick={() => openSession(s)}>
                     <div className='truncate'>{s.title}</div>
                     <div className='flex items-center justify-between gap-2 text-xs text-muted-foreground'>
                       <span className='flex min-w-0 items-center gap-1.5'>

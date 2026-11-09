@@ -127,6 +127,34 @@ func (h *providerHandler) getProvider(c *gin.Context) {
 	c.JSON(200, toProviderDTO(p))
 }
 
+// CredentialDTO 供应商凭证明文，仅超级管理员可取。
+type CredentialDTO struct {
+	Credential string `json:"credential"`
+}
+
+// getProviderCredential 查看供应商凭证明文
+//
+//	@Summary	查看供应商凭证（仅超级管理员）
+//	@Tags		admin-provider
+//	@Produce	json
+//	@Param		id	path		int	true	"供应商 ID"
+//	@Success	200	{object}	CredentialDTO
+//	@Failure	403	{object}	ErrorResponse
+//	@Failure	404	{object}	ErrorResponse
+//	@Router		/api/admin/providers/{id}/credential [get]
+func (h *providerHandler) getProviderCredential(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	p, err := h.uc.GetProvider(c.Request.Context(), id)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(200, CredentialDTO{Credential: p.Credential})
+}
+
 // createProvider 创建供应商
 //
 //	@Summary	创建供应商

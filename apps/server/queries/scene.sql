@@ -1,6 +1,6 @@
 -- name: ListScenes :many
--- 列表附带生效版本号
-SELECT sqlc.embed(s), v.version_no AS active_version_no
+-- 列表附带生效版本号与模型
+SELECT sqlc.embed(s), v.version_no AS active_version_no, v.model_id AS active_model_id, v.fallback_model_id AS active_fallback_model_id
 FROM scene s
 LEFT JOIN scene_version v ON v.id = s.active_version_id AND v.scene_id = s.id
 WHERE s.workspace_id = $1 AND s.deleted_at IS NULL

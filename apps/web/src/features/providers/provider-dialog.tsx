@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { providerApi } from '@/api/client'
 import type { Provider } from '@/api/types'
@@ -10,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Field } from '@/components/form-field'
+import { useAuthStore } from '@/stores/auth-store'
 
 const schema = z.object({
   name: z.string().trim().min(1, '请输入名称'),
@@ -37,6 +40,14 @@ export function ProviderDialog({
       baseUrl: editing?.baseUrl ?? '',
       credential: '',
     },
+  })
+  const isSuper = useAuthStore((s) => !!s.auth.user?.isSuper)
+  // 超级管理员点击查看后，明文以占位符形式展示，不写入表单值，避免保存时被当作凭证变更
+  const [revealed, setRevealed] = useState<{ id: number; value: string } | null>(null)
+  const shown = editing && revealed?.id === editing.id ? revealed.value : null
+  const reveal = useMutation({
+    mutationFn: (id: number) => providerApi.credential(id),
+    onSuccess: (r, id) => setRevealed({ id, value: r.credential }),
   })
   const typeValue = useWatch({ control, name: 'type' })
   const save = useMutation({
@@ -73,7 +84,28 @@ export function ProviderDialog({
             <Input placeholder='https://…' {...register('baseUrl')} />
           </Field>
           <Field label='凭证（API Key）' hint={editing ? '留空表示不修改' : '一期明文存储，接口不回显'}>
-            <Input type='password' autoComplete='off' placeholder={editing?.credentialSet ? editing.credentialMasked : 'sk-…'} {...register('credential')} />
+            <div className='relative'>
+              <Input
+                type={shown ? 'text' : 'password'}
+                autoComplete='off'
+                className={isSuper && editing?.credentialSet ? 'pe-10' : undefined}
+                placeholder={shown ?? (editing?.credentialSet ? editing.credentialMasked : 'sk-…')}
+                {...register('credential')}
+              />
+              {isSuper && editing?.credentialSet && (
+                <Button
+                  type='button'
+                  size='icon'
+                  variant='ghost'
+                  disabled={reveal.isPending}
+                  className='absolute inset-e-1 top-1/2 h-6 w-6 -translate-y-1/2 text-muted-foreground'
+                  onClick={() => (shown ? setRevealed(null) : reveal.mutate(editing.id))}
+                >
+                  {shown ? <Eye size={18} /> : <EyeOff size={18} />}
+                  <span className='sr-only'>{shown ? '隐藏密钥' : '查看密钥'}</span>
+                </Button>
+              )}
+            </div>
           </Field>
         </form>
         <DialogFooter>

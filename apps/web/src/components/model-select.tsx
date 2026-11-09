@@ -18,7 +18,7 @@ type Props = {
 
 /**
  * 可搜索的模型选择器：按供应商分组，只列出「启用的模型 + 启用的供应商」。
- * 搜索匹配 模型名 / 上游标识 / 供应商名；当前已选但已停用的模型仍保留，避免回显丢失。
+ * 搜索匹配 模型名 / 上游标识 / 供应商名；已选的模型若已停用或已删除，则不在列表中，触发器显示「选项不存在」。
  */
 export function ModelSelect({ value, onChange, emptyLabel = '请选择模型', allowEmpty = true, exclude, disabled }: Props) {
   const ws = useWorkspaceId()
@@ -31,22 +31,20 @@ export function ModelSelect({ value, onChange, emptyLabel = '请选择模型', a
       .filter((m) => {
         const id = String(m.id)
         if (exclude?.includes(id)) return false
-        if (id === value) return true
         return m.status === 'active' && pmap.get(m.providerId)?.status === 'active'
       })
       .map((m) => {
         const pname = pmap.get(m.providerId)?.name ?? '未知供应商'
-        const off = m.status !== 'active' || pmap.get(m.providerId)?.status !== 'active' ? '（已停用）' : ''
         return {
           value: String(m.id),
-          label: `${pname} / ${m.name}${off}`,
-          itemLabel: `${m.name}${off}`,
+          label: `${pname} / ${m.name}`,
+          itemLabel: `${m.name}`,
           group: pname,
           hint: m.modelId,
           keywords: `${pname} ${m.name} ${m.modelId}`,
         }
       })
-  }, [models.data, providers.data, value, exclude])
+  }, [models.data, providers.data, exclude])
 
   return (
     <SearchSelect
@@ -57,6 +55,7 @@ export function ModelSelect({ value, onChange, emptyLabel = '请选择模型', a
       allowEmpty={allowEmpty}
       disabled={disabled}
       large
+      missingLabel='选项不存在'
       placeholder='搜索模型名 / 标识 / 供应商…'
     />
   )

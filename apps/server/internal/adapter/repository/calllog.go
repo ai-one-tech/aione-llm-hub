@@ -337,8 +337,8 @@ func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, 
 		case "scene":
 			ls, err := q.SceneLabels(ctx, sqlc.SceneLabelsParams{WorkspaceID: ws, Column2: ids})
 			for _, l := range ls {
-				labels[l.ID] = l.SceneCode
-				descs[l.ID] = l.Name
+				labels[l.ID] = l.Name
+				descs[l.ID] = l.SceneCode
 			}
 			if err != nil {
 				return err
@@ -346,8 +346,8 @@ func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, 
 		case "version":
 			ls, err := q.VersionLabels(ctx, sqlc.VersionLabelsParams{WorkspaceID: ws, Column2: ids})
 			for _, l := range ls {
-				labels[l.ID] = fmt.Sprintf("%s v%d", l.SceneCode, l.VersionNo)
-				descs[l.ID] = l.SceneName
+				labels[l.ID] = fmt.Sprintf("%s v%d", l.SceneName, l.VersionNo)
+				descs[l.ID] = l.SceneCode
 				if l.Remark != "" {
 					descs[l.ID] += " · " + l.Remark
 				}

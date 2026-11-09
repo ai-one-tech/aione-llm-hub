@@ -37,20 +37,22 @@ type VariableDef struct {
 
 // Scene 一类 LLM 调用的配置载体。
 type Scene struct {
-	ID              int64
-	WorkspaceID     int64
-	Code            string
-	Name            string
-	Description     string
-	TaskType        string // chat / embedding，创建后不可修改
-	Status          string
-	ActiveVersionID *int64
-	ActiveVersionNo *int32 // 仅列表查询填充
-	ActivatedBy     string
-	ActivatedAt     *time.Time
-	CreatedBy       string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID                    int64
+	WorkspaceID           int64
+	Code                  string
+	Name                  string
+	Description           string
+	TaskType              string // chat / embedding，创建后不可修改
+	Status                string
+	ActiveVersionID       *int64
+	ActiveVersionNo       *int32 // 仅列表查询填充
+	ActiveModelID         *int64 // 仅列表查询填充：生效版本的模型
+	ActiveFallbackModelID *int64 // 仅列表查询填充：生效版本的降级模型
+	ActivatedBy           string
+	ActivatedAt           *time.Time
+	CreatedBy             string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
 }
 
 // SceneVersion Scene 的配置版本；"新增"生成新版本，"修改"原地覆盖该版本。
