@@ -568,7 +568,7 @@ func (q *Queries) ListSceneVersions(ctx context.Context, arg ListSceneVersionsPa
 }
 
 const listScenes = `-- name: ListScenes :many
-SELECT s.id, s.workspace_id, s.scene_code, s.name, s.description, s.task_type, s.status, s.active_version_id, s.activated_by, s.activated_at, s.created_by, s.created_at, s.updated_at, s.deleted_at, v.version_no AS active_version_no
+SELECT s.id, s.workspace_id, s.scene_code, s.name, s.description, s.task_type, s.status, s.active_version_id, s.activated_by, s.activated_at, s.created_by, s.created_at, s.updated_at, s.deleted_at, v.version_no AS active_version_no, v.model_id AS active_model_id, v.fallback_model_id AS active_fallback_model_id
 FROM scene s
 LEFT JOIN scene_version v ON v.id = s.active_version_id AND v.scene_id = s.id
 WHERE s.workspace_id = $1 AND s.deleted_at IS NULL
@@ -576,11 +576,13 @@ ORDER BY s.id
 `
 
 type ListScenesRow struct {
-	Scene           Scene
-	ActiveVersionNo pgtype.Int4
+	Scene                 Scene
+	ActiveVersionNo       pgtype.Int4
+	ActiveModelID         pgtype.Int8
+	ActiveFallbackModelID pgtype.Int8
 }
 
-// 列表附带生效版本号
+// 列表附带生效版本号与模型
 func (q *Queries) ListScenes(ctx context.Context, workspaceID int64) ([]ListScenesRow, error) {
 	rows, err := q.db.Query(ctx, listScenes, workspaceID)
 	if err != nil {
@@ -606,6 +608,8 @@ func (q *Queries) ListScenes(ctx context.Context, workspaceID int64) ([]ListScen
 			&i.Scene.UpdatedAt,
 			&i.Scene.DeletedAt,
 			&i.ActiveVersionNo,
+			&i.ActiveModelID,
+			&i.ActiveFallbackModelID,
 		); err != nil {
 			return nil, err
 		}

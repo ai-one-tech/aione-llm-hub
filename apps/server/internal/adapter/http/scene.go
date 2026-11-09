@@ -13,19 +13,21 @@ import (
 
 // SceneDTO Scene 响应。
 type SceneDTO struct {
-	ID              int64      `json:"id"`
-	SceneCode       string     `json:"sceneCode"`
-	Name            string     `json:"name"`
-	Description     string     `json:"description"`
-	TaskType        string     `json:"taskType"` // chat 推理 / embedding 嵌入，创建后不可修改
-	Status          string     `json:"status"`
-	ActiveVersionID *int64     `json:"activeVersionId"`
-	ActiveVersionNo *int32     `json:"activeVersionNo"` // 仅列表返回
-	ActivatedBy     string     `json:"activatedBy"`
-	ActivatedAt     *time.Time `json:"activatedAt"`
-	CreatedBy       string     `json:"createdBy"`
-	CreatedAt       time.Time  `json:"createdAt"`
-	UpdatedAt       time.Time  `json:"updatedAt"`
+	ID                    int64      `json:"id"`
+	SceneCode             string     `json:"sceneCode"`
+	Name                  string     `json:"name"`
+	Description           string     `json:"description"`
+	TaskType              string     `json:"taskType"` // chat 推理 / embedding 嵌入，创建后不可修改
+	Status                string     `json:"status"`
+	ActiveVersionID       *int64     `json:"activeVersionId"`
+	ActiveVersionNo       *int32     `json:"activeVersionNo"`       // 仅列表返回
+	ActiveModelID         *int64     `json:"activeModelId"`         // 仅列表返回：生效版本的模型
+	ActiveFallbackModelID *int64     `json:"activeFallbackModelId"` // 仅列表返回：生效版本的降级模型
+	ActivatedBy           string     `json:"activatedBy"`
+	ActivatedAt           *time.Time `json:"activatedAt"`
+	CreatedBy             string     `json:"createdBy"`
+	CreatedAt             time.Time  `json:"createdAt"`
+	UpdatedAt             time.Time  `json:"updatedAt"`
 }
 
 // SceneRequest 创建/修改 Scene。
@@ -89,7 +91,7 @@ type VersionCompareResponse struct {
 func toSceneDTO(s *domain.Scene) SceneDTO {
 	return SceneDTO{
 		ID: s.ID, SceneCode: s.Code, Name: s.Name, Description: s.Description, TaskType: s.TaskType, Status: s.Status,
-		ActiveVersionID: s.ActiveVersionID, ActiveVersionNo: s.ActiveVersionNo, ActivatedBy: s.ActivatedBy, ActivatedAt: s.ActivatedAt,
+		ActiveVersionID: s.ActiveVersionID, ActiveVersionNo: s.ActiveVersionNo, ActiveModelID: s.ActiveModelID, ActiveFallbackModelID: s.ActiveFallbackModelID, ActivatedBy: s.ActivatedBy, ActivatedAt: s.ActivatedAt,
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 }

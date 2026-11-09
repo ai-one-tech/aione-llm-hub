@@ -126,6 +126,7 @@ func NewRouter(d Deps) *gin.Engine {
 	wsAPI.POST("/providers/export", ph.exportProviders)
 	wsAPI.POST("/providers/import", ph.importProviders)
 	wsAPI.GET("/providers/:id", ph.getProvider)
+	wsAPI.GET("/providers/:id/credential", super, ph.getProviderCredential)
 	wsAPI.PUT("/providers/:id", ph.updateProvider)
 	wsAPI.PUT("/providers/:id/status", ph.setProviderStatus)
 	wsAPI.DELETE("/providers/:id", ph.deleteProvider)

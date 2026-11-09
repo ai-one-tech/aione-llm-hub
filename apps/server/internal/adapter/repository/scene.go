@@ -84,6 +84,12 @@ func (r *sceneRepository) List(ctx context.Context) ([]domain.Scene, error) {
 			if row.ActiveVersionNo.Valid {
 				s.ActiveVersionNo = &row.ActiveVersionNo.Int32
 			}
+			if row.ActiveModelID.Valid {
+				s.ActiveModelID = &row.ActiveModelID.Int64
+			}
+			if row.ActiveFallbackModelID.Valid {
+				s.ActiveFallbackModelID = &row.ActiveFallbackModelID.Int64
+			}
 			out = append(out, s)
 		}
 		return err

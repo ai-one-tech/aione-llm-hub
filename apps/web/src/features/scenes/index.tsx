@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronDown, Copy, Download, FileSpreadsheet, FileJson, FlaskConical, MoreHorizontal, Pencil, Plus, RotateCcw, Search as SearchIcon, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { sceneApi } from '@/api/client'
+import { modelApi, providerApi, sceneApi } from '@/api/client'
 import { SceneTypeBadge } from './scene-type-badge'
 import { SCENE_TASK_LABEL, type Scene, type SceneTaskType } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
@@ -132,6 +132,14 @@ export function Scenes() {
   const ws = useWorkspaceId()
   const key = ['scenes', ws]
   const { data, isLoading } = useQuery({ queryKey: key, queryFn: sceneApi.list, enabled: ws != null })
+  const models = useQuery({ queryKey: ['models', ws], queryFn: () => modelApi.list(), enabled: ws != null })
+  const providers = useQuery({ queryKey: ['providers', ws], queryFn: providerApi.list, enabled: ws != null })
+  const modelName = (id: number) => {
+    const m = models.data?.find((x) => x.id === id)
+    if (!m) return `#${id}`
+    const p = providers.data?.find((x) => x.id === m.providerId)
+    return p ? `${p.name} / ${m.name}` : m.name
+  }
   const [target, setTarget] = useState<Scene | 'new' | null>(null)
   const copy = useMutation({
     mutationFn: (id: number) => sceneApi.copy(id),
@@ -242,12 +250,11 @@ export function Scenes() {
                     onCheckedChange={(v) => setSelected((c) => (v ? [...new Set([...c, ...pageIds])] : c.filter((i) => !pageIds.includes(i))))}
                   />
                 </TableHead>
-                <TableHead>场景编码</TableHead>
                 <TableHead>名称</TableHead>
                 <TableHead>类型</TableHead>
                 <TableHead>生效版本</TableHead>
+                <TableHead>模型 / 降级</TableHead>
                 <TableHead>最近切换</TableHead>
-                <TableHead>创建人</TableHead>
                 <TableHead className='text-end'>操作</TableHead>
               </TableRow>
             </TableHeader>
@@ -264,14 +271,23 @@ export function Scenes() {
                       onCheckedChange={(v) => setSelected((c) => (v ? [...c, s.id] : c.filter((i) => i !== s.id)))}
                     />
                   </TableCell>
-                  <TableCell className='font-mono text-sm'>{s.sceneCode}</TableCell>
-                  <TableCell className='font-medium'>{s.name}</TableCell>
+                  <TableCell>
+                    <div className='font-medium'>{s.name}</div>
+                    <div className='font-mono text-xs text-muted-foreground'>{s.sceneCode}</div>
+                  </TableCell>
                   <TableCell><SceneTypeBadge type={s.taskType} /></TableCell>
                   <TableCell>
                     {s.activeVersionId ? <Badge>v{s.activeVersionNo ?? '?'}</Badge> : <Badge variant='outline'>未生效</Badge>}
                   </TableCell>
+                  <TableCell>
+                    {s.activeModelId ? (
+                      <>
+                        <div>{modelName(s.activeModelId)}</div>
+                        {s.activeFallbackModelId && <div className='text-xs text-muted-foreground'>降级：{modelName(s.activeFallbackModelId)}</div>}
+                      </>
+                    ) : '-'}
+                  </TableCell>
                   <TableCell>{s.activatedAt ? `${s.activatedBy} · ${fmtTime(s.activatedAt)}` : '-'}</TableCell>
-                  <TableCell>{s.createdBy}</TableCell>
                   <TableCell className='space-x-1 text-end'>
                     <Button variant='ghost' size='sm' asChild>
                       <Link to='/scenes/$sceneId' params={{ sceneId: String(s.id) }}>版本管理</Link>

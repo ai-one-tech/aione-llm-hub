@@ -38,8 +38,8 @@ export type SceneTaskType = 'chat' | 'embedding'
 export const SCENE_TASK_LABEL: Record<SceneTaskType, string> = { chat: '推理', embedding: '嵌入' }
 export type Scene = Omit<
   Req<S['http.SceneDTO']>,
-  'activeVersionId' | 'activeVersionNo' | 'activatedAt' | 'taskType'
-> & { activeVersionId: number | null; activeVersionNo: number | null; activatedAt: string | null; taskType: SceneTaskType }
+  'activeVersionId' | 'activeVersionNo' | 'activeModelId' | 'activeFallbackModelId' | 'activatedAt' | 'taskType'
+> & { activeVersionId: number | null; activeVersionNo: number | null; activeModelId: number | null; activeFallbackModelId: number | null; activatedAt: string | null; taskType: SceneTaskType }
 export type SceneVersion = Omit<
   Req<S['http.SceneVersionDTO']>,
   'fallbackModelId' | 'variableDefs' | 'promptTemplate'

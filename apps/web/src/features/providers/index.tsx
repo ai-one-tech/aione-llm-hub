@@ -41,7 +41,12 @@ const TYPE_TEXT: Record<string, string> = {
   anthropic: 'Anthropic',
 }
 
-type DisableTarget = { models: Model[]; usage: ModelSceneUsage[] }
+type DisableTarget = {
+  models: Model[]
+  usage: ModelSceneUsage[]
+  /** 供应商维度的操作；缺省为模型批量停用 */
+  provider?: { item: Provider; action: '停用' | '删除' }
+}
 
 type Removing = { kind: 'provider'; item: Provider } | { kind: 'model'; item: Model } | null
 
@@ -82,11 +87,12 @@ export function Providers() {
     qc.invalidateQueries({ queryKey: providersKey(ws) })
     if (withModels) qc.invalidateQueries({ queryKey: modelsKey(ws) })
   }
+  const [disableTarget, setDisableTarget] = useState<DisableTarget | null>(null)
   const toggleProvider = useMutation({
     mutationFn: (p: Provider) => providerApi.setStatus(p.id, p.status === 'active' ? 'disabled' : 'active'),
-    onSuccess: () => { toast.success('状态已更新'); refresh() },
+    onSuccess: () => { toast.success('状态已更新'); setDisableTarget(null); refresh() },
+    onError: () => setDisableTarget(null),
   })
-  const [disableTarget, setDisableTarget] = useState<DisableTarget | null>(null)
   const setModelsStatus = useMutation({
     mutationFn: ({ models, status }: { models: Model[]; status: 'active' | 'disabled' }) =>
       modelApi.setStatusBatch(models.map((m) => m.id), status),
@@ -103,6 +109,19 @@ export function Providers() {
     onSuccess: (usage, models) => {
       if (usage.length > 0) setDisableTarget({ models, usage })
       else setModelsStatus.mutate({ models, status: 'disabled' })
+    },
+  })
+  // 停用/删除供应商前，检查其下模型的场景占用；有占用弹窗提示，无占用直接执行
+  const checkProviderUsage = useMutation({
+    mutationFn: ({ p }: { p: Provider; action: '停用' | '删除' }) => {
+      const ms = models.data?.filter((m) => m.providerId === p.id) ?? []
+      return ms.length === 0 ? Promise.resolve([]) : modelApi.sceneUsage(ms.map((m) => m.id))
+    },
+    onSuccess: (usage, { p, action }) => {
+      const ms = models.data?.filter((m) => m.providerId === p.id) ?? []
+      if (usage.length > 0) setDisableTarget({ models: ms, usage, provider: { item: p, action } })
+      else if (action === '停用') toggleProvider.mutate(p)
+      else setRemoving({ kind: 'provider', item: p })
     },
   })
   const changeStatus = (models: Model[], status: 'active' | 'disabled') => {
@@ -168,11 +187,13 @@ export function Providers() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align='end'>
                 <DropdownMenuItem onSelect={() => setProviderTarget(p)}>编辑</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => toggleProvider.mutate(p)}>
+                <DropdownMenuItem
+                  onSelect={() => (p.status === 'active' ? checkProviderUsage.mutate({ p, action: '停用' }) : toggleProvider.mutate(p))}
+                >
                   {p.status === 'active' ? '停用' : '启用'}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant='destructive' onSelect={() => setRemoving({ kind: 'provider', item: p })}>
+                <DropdownMenuItem variant='destructive' onSelect={() => checkProviderUsage.mutate({ p, action: '删除' })}>
                   删除
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -397,8 +418,15 @@ export function Providers() {
           usage={disableTarget.usage}
           onUsageChange={(usage) => setDisableTarget({ ...disableTarget, usage })}
           onClose={() => setDisableTarget(null)}
-          onConfirm={() => setModelsStatus.mutate({ models: disableTarget.models, status: 'disabled' })}
-          confirming={setModelsStatus.isPending}
+          subject={disableTarget.provider ? '供应商' : '模型'}
+          action={disableTarget.provider?.action ?? '停用'}
+          onConfirm={() => {
+            const pv = disableTarget.provider
+            if (!pv) setModelsStatus.mutate({ models: disableTarget.models, status: 'disabled' })
+            else if (pv.action === '停用') toggleProvider.mutate(pv.item)
+            else { setDisableTarget(null); setRemoving({ kind: 'provider', item: pv.item }) }
+          }}
+          confirming={setModelsStatus.isPending || toggleProvider.isPending}
         />
       )}
       <ConfirmDialog

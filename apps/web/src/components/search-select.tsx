@@ -25,13 +25,16 @@ type Props = {
   disabled?: boolean
   /** 大尺寸弹窗（固定 600×450），用于模型这类长列表；默认宽度随内容自适应（不小于触发器）、高度自适应 */
   large?: boolean
+  /** value 非空但在 options 中找不到时，触发器显示的文案（如已停用/已删除的选项） */
+  missingLabel?: string
 }
 
 /** 可搜索的单选下拉：value 为空串表示「全部」；搜索匹配 label / hint / keywords。 */
-export function SearchSelect({ value, onChange, options, allLabel, placeholder = '搜索…', allowEmpty = true, disabled, large = false }: Props) {
+export function SearchSelect({ value, onChange, options, allLabel, placeholder = '搜索…', allowEmpty = true, disabled, large = false, missingLabel }: Props) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('') // 供应商 tab：空串 = 全部
   const cur = options.find((o) => o.value === value)
+  const missing = !cur && !!value && !!missingLabel
   const pick = (v: string) => { onChange(v); setOpen(false) }
   // tab 数据：各分组及数量（仅在存在 2 个及以上分组时展示）
   const tabCounts = new Map<string, number>()
@@ -48,9 +51,9 @@ export function SearchSelect({ value, onChange, options, allLabel, placeholder =
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setTab('') }}>
       <PopoverTrigger asChild>
         <Button variant='outline' role='combobox' disabled={disabled} className='w-full justify-between font-normal'>
-          <span className={cn('flex min-w-0 items-center gap-2', !cur && 'text-muted-foreground')}>
+          <span className={cn('flex min-w-0 items-center gap-2', (!cur || missing) && 'text-muted-foreground')}>
             {cur?.tag}
-            <span className='truncate'>{cur ? cur.label : allLabel}</span>
+            <span className='truncate'>{cur ? cur.label : missing ? missingLabel : allLabel}</span>
           </span>
           <ChevronsUpDown className='size-4 shrink-0 opacity-50' />
         </Button>

@@ -46,3 +46,4 @@ apps/server/tmp/
 
 # 系统设置页面写入的覆盖文件（含敏感值）
 apps/server/env/settings.*.json
+/.openidea/
