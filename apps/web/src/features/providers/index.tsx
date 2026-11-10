@@ -156,7 +156,7 @@ export function Providers() {
     mutationFn: (r: NonNullable<Removing>) =>
       r.kind === 'provider' ? providerApi.remove(r.item.id) : modelApi.remove(r.item.id),
     onSuccess: () => { toast.success('已删除'); setRemoving(null); refresh() },
-    // 409（被引用/仍有模型）由全局错误提示展示后关闭对话框
+    // 409（模型被场景引用）由全局错误提示展示后关闭对话框
     onError: () => setRemoving(null),
   })
 
@@ -433,7 +433,7 @@ export function Providers() {
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}
         title={removing?.kind === 'provider' ? '删除供应商' : '删除模型'}
-        desc={`确定删除「${removing?.item.name}」吗？若已被引用或下面仍有模型，将无法删除，请改为停用。`}
+        desc={`确定删除「${removing?.item.name}」吗？将同时删除其下所有模型；若模型已被场景引用，将无法删除，请改为停用。`}
         confirmText='删除'
         cancelBtnText='取消'
         destructive

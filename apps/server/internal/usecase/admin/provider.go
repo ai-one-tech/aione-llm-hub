@@ -125,14 +125,14 @@ func (u *ProviderUsecase) SetProviderStatus(ctx context.Context, id int64, statu
 	return mapRepoErr(err, "供应商不存在", "")
 }
 
-// DeleteProvider 下面仍有模型时拒绝删除，只能停用。
+// DeleteProvider 供应商下的模型被场景引用时拒绝删除，只能停用；否则连同模型一并删除。
 func (u *ProviderUsecase) DeleteProvider(ctx context.Context, id int64) error {
-	n, err := u.providers.CountModels(ctx, id)
+	n, err := u.providers.CountSceneRefs(ctx, id)
 	if err != nil {
 		return apperr.Internal(err)
 	}
 	if n > 0 {
-		return apperr.Conflict("供应商下仍有模型，请先删除模型或改为停用")
+		return apperr.Conflict("供应商下的模型仍被场景引用，请先解除引用或改为停用")
 	}
 	err = u.providers.Delete(ctx, id)
 	if err == nil {

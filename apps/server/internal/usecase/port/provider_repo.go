@@ -14,8 +14,10 @@ type ProviderRepository interface {
 	// Update 修改名称、地址；credential 为空串表示不修改。
 	Update(ctx context.Context, id int64, name, baseURL, credential string) (*domain.Provider, error)
 	SetStatus(ctx context.Context, id int64, status string) error
+	// Delete 连同供应商下的模型一并删除。
 	Delete(ctx context.Context, id int64) error
-	CountModels(ctx context.Context, id int64) (int64, error)
+	// CountSceneRefs 引用该供应商模型的场景数。
+	CountSceneRefs(ctx context.Context, id int64) (int64, error)
 }
 
 // ModelRepository 模型存储端口（平台级）。

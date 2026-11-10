@@ -9,17 +9,21 @@ import (
 	"context"
 )
 
-const countModelsOfProvider = `-- name: CountModelsOfProvider :one
-SELECT count(*) FROM model WHERE workspace_id = $1 AND provider_id = $2 AND deleted_at IS NULL
+const countSceneRefsOfProvider = `-- name: CountSceneRefsOfProvider :one
+SELECT count(DISTINCT s.id) FROM scene s
+JOIN scene_version v ON v.scene_id = s.id
+JOIN model m ON m.id = v.model_id OR m.id = v.fallback_model_id
+WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND m.provider_id = $2
 `
 
-type CountModelsOfProviderParams struct {
+type CountSceneRefsOfProviderParams struct {
 	WorkspaceID int64
 	ProviderID  int64
 }
 
-func (q *Queries) CountModelsOfProvider(ctx context.Context, arg CountModelsOfProviderParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countModelsOfProvider, arg.WorkspaceID, arg.ProviderID)
+// 供应商下的模型被多少个（未删除）场景的版本引用（主模型或备用模型）
+func (q *Queries) CountSceneRefsOfProvider(ctx context.Context, arg CountSceneRefsOfProviderParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSceneRefsOfProvider, arg.WorkspaceID, arg.ProviderID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -64,6 +68,24 @@ func (q *Queries) CreateProvider(ctx context.Context, arg CreateProviderParams) 
 		&i.WorkspaceID,
 	)
 	return i, err
+}
+
+const deleteModelsOfProvider = `-- name: DeleteModelsOfProvider :execrows
+UPDATE model SET deleted_at = now(), updated_at = now()
+WHERE workspace_id = $1 AND provider_id = $2 AND deleted_at IS NULL
+`
+
+type DeleteModelsOfProviderParams struct {
+	WorkspaceID int64
+	ProviderID  int64
+}
+
+func (q *Queries) DeleteModelsOfProvider(ctx context.Context, arg DeleteModelsOfProviderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteModelsOfProvider, arg.WorkspaceID, arg.ProviderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteProvider = `-- name: DeleteProvider :execrows
