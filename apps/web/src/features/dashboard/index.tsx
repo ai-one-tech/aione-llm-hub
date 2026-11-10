@@ -22,7 +22,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageShell } from '@/components/page-shell'
 import { WorkspaceGate } from '@/components/workspace-gate'
 
-const RANGES = { '7': '最近 7 天', '14': '最近 14 天', '30': '最近 30 天' } as const
+const RANGES = { today: '今日', yesterday: '昨日', '7': '最近 7 天', '14': '最近 14 天', '30': '最近 30 天' } as const
+// 整数形式的 key 会被 JS 排到最前，下拉顺序需显式指定
+const RANGE_ORDER: (keyof typeof RANGES)[] = ['today', 'yesterday', '7', '14', '30']
 const DIMS = { scene: '场景', version: '版本', model: '模型', apiKey: '虚拟密钥' } as const
 
 type LogSearch = { sceneCode?: string; versionId?: string; modelId?: string; apiKeyId?: string; status?: string; from?: string; to?: string }
@@ -47,14 +49,16 @@ export function Dashboard() {
   const ws = useWorkspaceId()
   const navigate = useNavigate()
   const search = useSearch({ from: '/_authenticated/dashboard/' })
-  const days: keyof typeof RANGES = search.days ?? '7'
+  const days: keyof typeof RANGES = search.days ?? 'today'
   const dim: keyof typeof DIMS = search.dim ?? 'scene'
   // replace：切换 tab 不产生历史记录，返回键直接回到上一个页面
   const setDays = (v: keyof typeof RANGES) => navigate({ to: '.', search: (p) => ({ ...p, days: v }), replace: true })
   const setDim = (v: keyof typeof DIMS) => navigate({ to: '.', search: (p) => ({ ...p, dim: v }), replace: true })
 
-  const to = format(new Date(), 'yyyy-MM-dd')
-  const from = format(subDays(new Date(), Number(days) - 1), 'yyyy-MM-dd')
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd')
+  const to = days === 'yesterday' ? yesterday : today
+  const from = days === 'today' ? today : days === 'yesterday' ? yesterday : format(subDays(new Date(), Number(days) - 1), 'yyyy-MM-dd')
 
   const trend = useQuery({ queryKey: ['usage-trend', ws, from, to], queryFn: () => usageApi.trend({ from, to }), enabled: ws != null })
   const rank = useQuery({ queryKey: ['usage-rank', ws, dim, from, to], queryFn: () => usageApi.rank({ by: dim, from, to, limit: 10 }), enabled: ws != null })
@@ -80,6 +84,7 @@ export function Dashboard() {
     const date = d.payload?.date ?? d.date
     if (date) goLogs({}, { from: date, to: date })
   }
+  const tick = { fontSize: 12 }
   const chart = (trend.data ?? []).map((p) => ({ ...p, label: p.date.slice(5) }))
 
   return (
@@ -89,7 +94,7 @@ export function Dashboard() {
       actions={
         <Select value={days} onValueChange={(v) => setDays(v as keyof typeof RANGES)}>
           <SelectTrigger className='w-36'><SelectValue /></SelectTrigger>
-          <SelectContent>{Object.entries(RANGES).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+          <SelectContent>{RANGE_ORDER.map((k) => <SelectItem key={k} value={k}>{RANGES[k]}</SelectItem>)}</SelectContent>
         </Select>
       }
     >
@@ -102,7 +107,7 @@ export function Dashboard() {
         </div>
 
         <Card className='mt-4'>
-          <CardHeader><CardTitle className='text-base'>每日 token 趋势</CardTitle></CardHeader>
+          <CardHeader><CardTitle className='text-sm font-medium'>每日 token 趋势</CardTitle></CardHeader>
           <CardContent>
             {trend.data && calls === 0 ? (
               <p className='py-16 text-center text-muted-foreground'>所选时间范围内暂无调用数据</p>
@@ -110,10 +115,10 @@ export function Dashboard() {
               <ResponsiveContainer width='100%' height={280}>
                 <BarChart data={chart} style={{ cursor: 'pointer' }}>
                   <CartesianGrid strokeDasharray='3 3' vertical={false} />
-                  <XAxis dataKey='label' tickLine={false} axisLine={false} />
-                  <YAxis tickLine={false} axisLine={false} width={56} />
-                  <Tooltip />
-                  <Legend />
+                  <XAxis dataKey='label' tick={tick} tickLine={false} axisLine={false} />
+                  <YAxis tick={tick} tickLine={false} axisLine={false} width={56} />
+                  <Tooltip contentStyle={tick} itemStyle={tick} labelStyle={tick} />
+                  <Legend wrapperStyle={tick} />
                   <Bar dataKey='promptTokens' name='输入 token' stackId='t' fill='var(--chart-1)' onClick={onBar} />
                   <Bar dataKey='completionTokens' name='输出 token' stackId='t' fill='var(--chart-2)' radius={[4, 4, 0, 0]} onClick={onBar} />
                 </BarChart>

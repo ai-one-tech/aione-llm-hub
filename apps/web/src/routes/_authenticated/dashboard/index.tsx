@@ -6,7 +6,7 @@ import { Dashboard } from '@/features/dashboard'
 export const Route = createFileRoute('/_authenticated/dashboard/')({
   validateSearch: z.object({
     dim: z.enum(['scene', 'version', 'model', 'apiKey']).optional().catch(undefined),
-    days: z.union([z.string(), z.number()]).transform(String).pipe(z.enum(['7', '14', '30'])).optional().catch(undefined),
+    days: z.union([z.string(), z.number()]).transform(String).pipe(z.enum(['today', 'yesterday', '7', '14', '30'])).optional().catch(undefined),
   }),
   component: Dashboard,
 })
