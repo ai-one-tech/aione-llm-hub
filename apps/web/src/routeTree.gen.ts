@@ -30,6 +30,7 @@ import { Route as AuthenticatedEvalTasksTaskIdRouteImport } from './routes/_auth
 import { Route as AuthenticatedEvalTasksNewRouteImport } from './routes/_authenticated/eval-tasks/new'
 import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_authenticated/playground/index'
 import { Route as AuthenticatedProvidersIndexRouteImport } from './routes/_authenticated/providers/index'
+import { Route as AuthenticatedRealtimeIndexRouteImport } from './routes/_authenticated/realtime/index'
 import { Route as AuthenticatedScenesIndexRouteImport } from './routes/_authenticated/scenes/index'
 import { Route as AuthenticatedScenesSceneIdRouteImport } from './routes/_authenticated/scenes/$sceneId'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
@@ -150,6 +151,12 @@ const AuthenticatedProvidersIndexRoute =
     path: '/providers/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedRealtimeIndexRoute =
+  AuthenticatedRealtimeIndexRouteImport.update({
+    id: '/realtime/',
+    path: '/realtime/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedScenesIndexRoute =
   AuthenticatedScenesIndexRouteImport.update({
     id: '/scenes/',
@@ -202,6 +209,7 @@ export interface FileRoutesByFullPath {
   '/eval-tasks/': typeof AuthenticatedEvalTasksIndexRoute
   '/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/providers/': typeof AuthenticatedProvidersIndexRoute
+  '/realtime/': typeof AuthenticatedRealtimeIndexRoute
   '/scenes/': typeof AuthenticatedScenesIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
@@ -229,6 +237,7 @@ export interface FileRoutesByTo {
   '/eval-tasks': typeof AuthenticatedEvalTasksIndexRoute
   '/playground': typeof AuthenticatedPlaygroundIndexRoute
   '/providers': typeof AuthenticatedProvidersIndexRoute
+  '/realtime': typeof AuthenticatedRealtimeIndexRoute
   '/scenes': typeof AuthenticatedScenesIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
@@ -258,6 +267,7 @@ export interface FileRoutesById {
   '/_authenticated/eval-tasks/': typeof AuthenticatedEvalTasksIndexRoute
   '/_authenticated/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/_authenticated/providers/': typeof AuthenticatedProvidersIndexRoute
+  '/_authenticated/realtime/': typeof AuthenticatedRealtimeIndexRoute
   '/_authenticated/scenes/': typeof AuthenticatedScenesIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
@@ -287,6 +297,7 @@ export interface FileRouteTypes {
     | '/eval-tasks/'
     | '/playground/'
     | '/providers/'
+    | '/realtime/'
     | '/scenes/'
     | '/settings/'
     | '/users/'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/eval-tasks'
     | '/playground'
     | '/providers'
+    | '/realtime'
     | '/scenes'
     | '/settings'
     | '/users'
@@ -342,6 +354,7 @@ export interface FileRouteTypes {
     | '/_authenticated/eval-tasks/'
     | '/_authenticated/playground/'
     | '/_authenticated/providers/'
+    | '/_authenticated/realtime/'
     | '/_authenticated/scenes/'
     | '/_authenticated/settings/'
     | '/_authenticated/users/'
@@ -510,6 +523,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProvidersIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/realtime/': {
+      id: '/_authenticated/realtime/'
+      path: '/realtime'
+      fullPath: '/realtime/'
+      preLoaderRoute: typeof AuthenticatedRealtimeIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/scenes/': {
       id: '/_authenticated/scenes/'
       path: '/scenes'
@@ -561,6 +581,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedEvalTasksIndexRoute: typeof AuthenticatedEvalTasksIndexRoute
   AuthenticatedPlaygroundIndexRoute: typeof AuthenticatedPlaygroundIndexRoute
   AuthenticatedProvidersIndexRoute: typeof AuthenticatedProvidersIndexRoute
+  AuthenticatedRealtimeIndexRoute: typeof AuthenticatedRealtimeIndexRoute
   AuthenticatedScenesIndexRoute: typeof AuthenticatedScenesIndexRoute
   AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
@@ -581,6 +602,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedEvalTasksIndexRoute: AuthenticatedEvalTasksIndexRoute,
   AuthenticatedPlaygroundIndexRoute: AuthenticatedPlaygroundIndexRoute,
   AuthenticatedProvidersIndexRoute: AuthenticatedProvidersIndexRoute,
+  AuthenticatedRealtimeIndexRoute: AuthenticatedRealtimeIndexRoute,
   AuthenticatedScenesIndexRoute: AuthenticatedScenesIndexRoute,
   AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,

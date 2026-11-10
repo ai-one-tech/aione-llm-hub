@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"aione-llm-hub/server/internal/domain"
 )
 
 // NewPool 创建连接池并做一次连通性检查。
@@ -40,4 +42,17 @@ func Ping(ctx context.Context, url string) error {
 	}
 	defer conn.Close(context.Background())
 	return conn.Ping(ctx)
+}
+
+// PoolSnapshot 读取连接池的实时统计（廉价，可频繁调用）。
+func PoolSnapshot(pool *pgxpool.Pool) domain.DBPoolSnapshot {
+	st := pool.Stat()
+	out := domain.DBPoolSnapshot{
+		Acquired: st.AcquiredConns(), Idle: st.IdleConns(), Max: st.MaxConns(),
+		WaitCount: st.EmptyAcquireCount(), WaitDuration: st.EmptyAcquireWaitTime().Milliseconds(),
+	}
+	if out.Max > 0 {
+		out.UsagePercent = float64(out.Acquired) * 100 / float64(out.Max)
+	}
+	return out
 }

@@ -1652,6 +1652,69 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/admin/models/scene-usage": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-provider"
+                ],
+                "summary": "模型占用检查（仅场景当前生效版本）",
+                "parameters": [
+                    {
+                        "description": "模型 ID 列表",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.ModelSceneUsageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/http.ModelSceneUsageDTO"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/models/status": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-provider"
+                ],
+                "summary": "批量启用/停用模型",
+                "parameters": [
+                    {
+                        "description": "模型 ID 列表与状态",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.BatchStatusRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/api/admin/models/{id}": {
             "put": {
                 "consumes": [
@@ -2252,6 +2315,46 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/providers/{id}/credential": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-provider"
+                ],
+                "summary": "查看供应商凭证（仅超级管理员）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "供应商 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.CredentialDTO"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/http.ErrorResponse"
                         }
@@ -3298,6 +3401,40 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/http.UsageRankDTO"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/usage/realtime": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-usage"
+                ],
+                "summary": "实时监控快照（并发/QPS/错误率/延迟/供应商与模型状态；超级管理员额外返回系统与框架负载及瓶颈提示）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "当前工作空间",
+                        "name": "X-Workspace-Id",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.RealtimeResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
                         }
                     }
                 }
@@ -5285,6 +5422,25 @@ const docTemplate = `{
                 }
             }
         },
+        "http.BatchStatusRequest": {
+            "type": "object",
+            "required": [
+                "ids",
+                "status"
+            ],
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
         "http.CallLogDetailDTO": {
             "type": "object",
             "properties": {
@@ -5609,6 +5765,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.CredentialDTO": {
+            "type": "object",
+            "properties": {
+                "credential": {
                     "type": "string"
                 }
             }
@@ -6530,6 +6694,50 @@ const docTemplate = `{
                 }
             }
         },
+        "http.ModelSceneUsageDTO": {
+            "type": "object",
+            "properties": {
+                "fallback": {
+                    "type": "boolean"
+                },
+                "modelId": {
+                    "type": "integer"
+                },
+                "sceneCode": {
+                    "type": "string"
+                },
+                "sceneId": {
+                    "type": "integer"
+                },
+                "sceneName": {
+                    "type": "string"
+                },
+                "taskType": {
+                    "type": "string"
+                },
+                "versionId": {
+                    "type": "integer"
+                },
+                "versionNo": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.ModelSceneUsageRequest": {
+            "type": "object",
+            "required": [
+                "ids"
+            ],
+            "properties": {
+                "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
         "http.ModelVariable": {
             "type": "object",
             "properties": {
@@ -6871,6 +7079,432 @@ const docTemplate = `{
                 }
             }
         },
+        "http.RealtimeAlertDTO": {
+            "type": "object",
+            "properties": {
+                "advice": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string",
+                    "enum": [
+                        "warning",
+                        "critical"
+                    ]
+                },
+                "metric": {
+                    "type": "string"
+                },
+                "rule": {
+                    "type": "string"
+                },
+                "sinceMs": {
+                    "type": "integer"
+                },
+                "threshold": {
+                    "type": "number"
+                },
+                "unit": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "number"
+                }
+            }
+        },
+        "http.RealtimeDBDTO": {
+            "type": "object",
+            "properties": {
+                "acquired": {
+                    "type": "integer"
+                },
+                "idle": {
+                    "type": "integer"
+                },
+                "max": {
+                    "type": "integer"
+                },
+                "usagePercent": {
+                    "type": "number"
+                },
+                "waitCount": {
+                    "type": "integer"
+                },
+                "waitDurationMs": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimeEntityDTO": {
+            "type": "object",
+            "properties": {
+                "abnormal": {
+                    "type": "boolean"
+                },
+                "calls5m": {
+                    "type": "integer"
+                },
+                "desc": {
+                    "description": "模型所属供应商",
+                    "type": "string"
+                },
+                "errorRate": {
+                    "type": "number"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "inflight": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "p95Ms": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimeHTTPDTO": {
+            "type": "object",
+            "properties": {
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.RealtimeHTTPGroupDTO"
+                    }
+                },
+                "inflight": {
+                    "type": "integer"
+                },
+                "routes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.RealtimeRouteDTO"
+                    }
+                }
+            }
+        },
+        "http.RealtimeHTTPGroupDTO": {
+            "type": "object",
+            "properties": {
+                "bytesPerSec": {
+                    "type": "number"
+                },
+                "inflight": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string",
+                    "enum": [
+                        "gateway",
+                        "admin",
+                        "other"
+                    ]
+                },
+                "p50Ms": {
+                    "type": "integer"
+                },
+                "p95Ms": {
+                    "type": "integer"
+                },
+                "p99Ms": {
+                    "type": "integer"
+                },
+                "panics": {
+                    "type": "integer"
+                },
+                "rate5xx": {
+                    "type": "number"
+                },
+                "requests5m": {
+                    "type": "integer"
+                },
+                "rps": {
+                    "type": "number"
+                },
+                "s2xx": {
+                    "type": "integer"
+                },
+                "s3xx": {
+                    "type": "integer"
+                },
+                "s4xx": {
+                    "type": "integer"
+                },
+                "s5xx": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimeHostDTO": {
+            "type": "object",
+            "properties": {
+                "cpuBasis": {
+                    "type": "string",
+                    "enum": [
+                        "container",
+                        "host",
+                        ""
+                    ]
+                },
+                "cpuPercent": {
+                    "type": "number"
+                },
+                "diskPercent": {
+                    "type": "number"
+                },
+                "load1": {
+                    "type": "number"
+                },
+                "load15": {
+                    "type": "number"
+                },
+                "load5": {
+                    "type": "number"
+                },
+                "memBasis": {
+                    "type": "string",
+                    "enum": [
+                        "container",
+                        "host",
+                        ""
+                    ]
+                },
+                "memPercent": {
+                    "type": "number"
+                },
+                "memTotalBytes": {
+                    "type": "integer"
+                },
+                "memUsedBytes": {
+                    "type": "integer"
+                },
+                "netRxBps": {
+                    "type": "number"
+                },
+                "netTxBps": {
+                    "type": "number"
+                },
+                "swapTotalBytes": {
+                    "type": "integer"
+                },
+                "swapUsedBytes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimeLogQueueDTO": {
+            "type": "object",
+            "properties": {
+                "cap": {
+                    "type": "integer"
+                },
+                "dropped": {
+                    "type": "integer"
+                },
+                "failed": {
+                    "type": "integer"
+                },
+                "len": {
+                    "type": "integer"
+                },
+                "written": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimePointDTO": {
+            "type": "object",
+            "properties": {
+                "avgConcurrency": {
+                    "type": "number"
+                },
+                "calls": {
+                    "type": "integer"
+                },
+                "completionTokens": {
+                    "type": "integer"
+                },
+                "failCount": {
+                    "type": "integer"
+                },
+                "promptTokens": {
+                    "type": "integer"
+                },
+                "timeMs": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimeResponse": {
+            "type": "object",
+            "properties": {
+                "inflight": {
+                    "type": "integer"
+                },
+                "models": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.RealtimeEntityDTO"
+                    }
+                },
+                "providers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.RealtimeEntityDTO"
+                    }
+                },
+                "qps": {
+                    "type": "number"
+                },
+                "series": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.RealtimePointDTO"
+                    }
+                },
+                "serverTimeMs": {
+                    "type": "integer"
+                },
+                "system": {
+                    "$ref": "#/definitions/http.RealtimeSystemDTO"
+                },
+                "todayCalls": {
+                    "type": "integer"
+                },
+                "uptimeSeconds": {
+                    "description": "实时指标统计起点（服务启动以来）",
+                    "type": "integer"
+                },
+                "w1": {
+                    "$ref": "#/definitions/http.RealtimeWindowDTO"
+                },
+                "w15": {
+                    "$ref": "#/definitions/http.RealtimeWindowDTO"
+                },
+                "w5": {
+                    "$ref": "#/definitions/http.RealtimeWindowDTO"
+                }
+            }
+        },
+        "http.RealtimeRouteDTO": {
+            "type": "object",
+            "properties": {
+                "p95Ms": {
+                    "type": "integer"
+                },
+                "requests": {
+                    "type": "integer"
+                },
+                "route": {
+                    "type": "string"
+                },
+                "s5xx": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimeRuntimeDTO": {
+            "type": "object",
+            "properties": {
+                "fds": {
+                    "type": "integer"
+                },
+                "gcCount": {
+                    "type": "integer"
+                },
+                "gcPauseMaxMs": {
+                    "type": "number"
+                },
+                "goroutines": {
+                    "type": "integer"
+                },
+                "heapAllocBytes": {
+                    "type": "integer"
+                },
+                "heapInuseBytes": {
+                    "type": "integer"
+                },
+                "uptimeSeconds": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimeSystemDTO": {
+            "type": "object",
+            "properties": {
+                "alerts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.RealtimeAlertDTO"
+                    }
+                },
+                "db": {
+                    "$ref": "#/definitions/http.RealtimeDBDTO"
+                },
+                "host": {
+                    "$ref": "#/definitions/http.RealtimeHostDTO"
+                },
+                "http": {
+                    "$ref": "#/definitions/http.RealtimeHTTPDTO"
+                },
+                "logQueue": {
+                    "$ref": "#/definitions/http.RealtimeLogQueueDTO"
+                },
+                "runtime": {
+                    "$ref": "#/definitions/http.RealtimeRuntimeDTO"
+                },
+                "sampledAtMs": {
+                    "description": "0 表示尚无采样",
+                    "type": "integer"
+                }
+            }
+        },
+        "http.RealtimeWindowDTO": {
+            "type": "object",
+            "properties": {
+                "calls": {
+                    "type": "integer"
+                },
+                "completionTokens": {
+                    "type": "integer"
+                },
+                "errorRate": {
+                    "type": "number"
+                },
+                "failCount": {
+                    "type": "integer"
+                },
+                "fallbackCount": {
+                    "type": "integer"
+                },
+                "fallbackRate": {
+                    "type": "number"
+                },
+                "interrupted": {
+                    "type": "integer"
+                },
+                "p50Ms": {
+                    "type": "integer"
+                },
+                "p95Ms": {
+                    "type": "integer"
+                },
+                "p99Ms": {
+                    "type": "integer"
+                },
+                "promptTokens": {
+                    "type": "integer"
+                },
+                "ttfbP50Ms": {
+                    "type": "integer"
+                },
+                "ttfbP95Ms": {
+                    "type": "integer"
+                }
+            }
+        },
         "http.RegisterByInvitationRequest": {
             "type": "object",
             "required": [
@@ -6963,6 +7597,14 @@ const docTemplate = `{
                 },
                 "activatedBy": {
                     "type": "string"
+                },
+                "activeFallbackModelId": {
+                    "description": "仅列表返回：生效版本的降级模型",
+                    "type": "integer"
+                },
+                "activeModelId": {
+                    "description": "仅列表返回：生效版本的模型",
+                    "type": "integer"
                 },
                 "activeVersionId": {
                     "type": "integer"

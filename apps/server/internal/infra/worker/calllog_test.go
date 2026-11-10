@@ -93,3 +93,15 @@ func TestMissingPartitionSelfHeals(t *testing.T) {
 		t.Fatalf("ensured=%d total=%d", pm.ensured, repo.total())
 	}
 }
+
+func TestQueueLenAndCap(t *testing.T) {
+	w := NewCallLogWorker(&fakeRepo{}, nil, 4)
+	if w.QueueCap() != 4 || w.QueueLen() != 0 {
+		t.Fatalf("初始: len=%d cap=%d", w.QueueLen(), w.QueueCap())
+	}
+	w.Record(&domain.CallEvent{})
+	w.Record(&domain.CallEvent{})
+	if w.QueueLen() != 2 {
+		t.Fatalf("入队后长度应为 2: %d", w.QueueLen())
+	}
+}

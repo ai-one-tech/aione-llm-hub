@@ -11,9 +11,11 @@ import (
 	apihttp "aione-llm-hub/server/internal/adapter/http"
 	"aione-llm-hub/server/internal/adapter/provider"
 	"aione-llm-hub/server/internal/adapter/repository"
+	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/config"
 	"aione-llm-hub/server/internal/infra/db"
 	"aione-llm-hub/server/internal/infra/mailer"
+	"aione-llm-hub/server/internal/infra/metrics"
 	"aione-llm-hub/server/internal/infra/runtimecfg"
 	"aione-llm-hub/server/internal/infra/worker"
 	"aione-llm-hub/server/internal/pkg/session"
@@ -112,6 +114,21 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		gateway.NewAuthenticator(apiKeyCache, lastUsed), sceneCache, sceneRepo,
 		provider.NewFactory(), callLogWorker)
 
+	// 实时指标：调用指标（网关埋点）、HTTP 层指标（gin 中间件）、主机/运行时/连接池采样与瓶颈诊断
+	callMetrics := metrics.NewCollector()
+	httpMetrics := metrics.NewHTTPCollector()
+	gatewaySvc.SetMetrics(callMetrics)
+	sampler := metrics.NewSampler(metrics.SamplerConfig{
+		Source: metrics.NewGopsutilSource(), HTTP: httpMetrics, Calls: callMetrics, Thresholds: rt.Thresholds,
+		Pool: func() domain.DBPoolSnapshot { return db.PoolSnapshot(pool) },
+		Queue: func() domain.LogQueueSnapshot {
+			written, dropped, failed := callLogWorker.Stats()
+			return domain.LogQueueSnapshot{Len: callLogWorker.QueueLen(), Cap: callLogWorker.QueueCap(), Written: written, Dropped: dropped, Failed: failed}
+		},
+	})
+	runWorker(sampler.Run)
+	realtimeUC := admin.NewRealtimeUsecase(callMetrics, sampler, providerRepo, modelRepo, usageUC, rt.Thresholds)
+
 	// 评测：独立执行器，不经网关、不写调用日志与用量
 	evalLimits := eval.Limits{
 		MaxItems: cfg.EvalMaxItems, MaxConcurrency: cfg.EvalMaxConcurrency,
@@ -161,6 +178,8 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		WebDistDir:     cfg.WebDistDir,
 		SessionSecret:  sessionSecret,
 		SessionTTL:     rt.SessionTTL,
+		Realtime:       realtimeUC,
+		HTTPMetrics:    httpMetrics,
 		CookieSecure:   cfg.CookieSecure,
 	})
 

@@ -62,6 +62,7 @@ type Service struct {
 	lister    sceneLister
 	providers port.ProviderFactory
 	rec       port.CallRecorder
+	metrics   port.CallMetrics
 	now       func() time.Time
 }
 
@@ -69,7 +70,14 @@ func NewService(auth *Authenticator, scenes port.SceneLoader, lister sceneLister
 	if rec == nil {
 		rec = NopRecorder{}
 	}
-	return &Service{auth: auth, scenes: scenes, lister: lister, providers: providers, rec: rec, now: time.Now}
+	return &Service{auth: auth, scenes: scenes, lister: lister, providers: providers, rec: rec, metrics: port.NopCallMetrics{}, now: time.Now}
+}
+
+// SetMetrics 设置实时指标采集端；未设置时不采集。
+func (s *Service) SetMetrics(m port.CallMetrics) {
+	if m != nil {
+		s.metrics = m
+	}
 }
 
 // NopRecorder 丢弃日志事件。
@@ -257,6 +265,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 
 	// 从此处起每次调用都有日志（成功/失败/中断），由守卫统一投递。
 	var started bool
+	tracker := s.metrics.BeginCall(ev.WorkspaceID)
 	defer func() {
 		ev.LatencyMS = s.now().Sub(start).Milliseconds()
 		switch {
@@ -267,6 +276,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 		default:
 			ev.Status, ev.ErrorMsg = domain.CallFailed, err.Error()
 		}
+		tracker.Finish(ev)
 		s.rec.Record(ev)
 	}()
 
@@ -288,6 +298,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 	var lastErr error
 	for i, tgt := range targets {
 		ev.ModelID, ev.FallbackUsed = tgt.Model.ID, i > 0
+		tracker.SetTarget(tgt.Provider.ID, tgt.Model.ID)
 		prov, perr := s.providers.For(tgt.Provider.Type)
 		if perr != nil {
 			return apperr.Internal(perr)
@@ -399,6 +410,7 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 		return attemptResult{}, err
 	}
 	addRaw(first)
+	ev.FirstByteMS = max(1, s.now().Sub(ev.CreatedAt).Milliseconds())
 	if err := sink.BeginStream(); err != nil {
 		return attemptResult{started: true}, err
 	}

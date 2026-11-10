@@ -57,6 +57,42 @@ export type CallLogPage = { total: number; page: number; pageSize: number; items
 export type UsagePoint = Req<S['http.UsagePointDTO']>
 export type UsageRank = Req<S['http.UsageRankDTO']>
 
+// 实时监控：无样本/平台不支持的指标后端返回 null，这里显式声明为可空。
+type Nullify<T, K extends keyof T> = Omit<T, K> & { [P in K]: T[P] | null }
+export type RealtimeWindow = Nullify<
+  Req<S['http.RealtimeWindowDTO']>,
+  'errorRate' | 'fallbackRate' | 'p50Ms' | 'p95Ms' | 'p99Ms' | 'ttfbP50Ms' | 'ttfbP95Ms'
+>
+export type RealtimePoint = Req<S['http.RealtimePointDTO']>
+export type RealtimeEntity = Nullify<Req<S['http.RealtimeEntityDTO']>, 'errorRate' | 'p95Ms'>
+export type RealtimeHost = Nullify<
+  Req<S['http.RealtimeHostDTO']>,
+  | 'cpuPercent' | 'load1' | 'load5' | 'load15' | 'memUsedBytes' | 'memTotalBytes' | 'memPercent'
+  | 'swapUsedBytes' | 'swapTotalBytes' | 'diskPercent' | 'netRxBps' | 'netTxBps'
+>
+export type RealtimeRuntime = Nullify<Req<S['http.RealtimeRuntimeDTO']>, 'fds'>
+export type RealtimeHTTPGroup = Nullify<Req<S['http.RealtimeHTTPGroupDTO']>, 'rate5xx' | 'p50Ms' | 'p95Ms' | 'p99Ms'>
+export type RealtimeRoute = Nullify<Req<S['http.RealtimeRouteDTO']>, 'p95Ms'>
+export type RealtimeAlert = Req<S['http.RealtimeAlertDTO']>
+export type RealtimeSystem = Omit<Req<S['http.RealtimeSystemDTO']>, 'host' | 'runtime' | 'http' | 'db' | 'logQueue' | 'alerts'> & {
+  host: RealtimeHost
+  db: Req<S['http.RealtimeDBDTO']>
+  logQueue: Req<S['http.RealtimeLogQueueDTO']>
+  runtime: RealtimeRuntime
+  http: { inflight: number; groups: RealtimeHTTPGroup[]; routes: RealtimeRoute[] }
+  alerts: RealtimeAlert[]
+}
+/** 仅超级管理员的响应含 system。 */
+export type Realtime = Omit<Req<S['http.RealtimeResponse']>, 'w1' | 'w5' | 'w15' | 'series' | 'providers' | 'models' | 'system'> & {
+  w1: RealtimeWindow
+  w5: RealtimeWindow
+  w15: RealtimeWindow
+  series: RealtimePoint[]
+  providers: RealtimeEntity[]
+  models: RealtimeEntity[]
+  system?: RealtimeSystem
+}
+
 export type SceneVersionInput = {
   // 嵌入场景不含提示词模板、变量与调用参数，后端会忽略
   promptTemplate?: PromptMessage[]

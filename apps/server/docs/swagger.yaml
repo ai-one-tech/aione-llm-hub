@@ -407,6 +407,19 @@ definitions:
     required:
     - name
     type: object
+  http.BatchStatusRequest:
+    properties:
+      ids:
+        items:
+          type: integer
+        minItems: 1
+        type: array
+      status:
+        type: string
+    required:
+    - ids
+    - status
+    type: object
   http.CallLogDetailDTO:
     properties:
       apiKeyId:
@@ -625,6 +638,11 @@ definitions:
     required:
     - code
     - name
+    type: object
+  http.CredentialDTO:
+    properties:
+      credential:
+        type: string
     type: object
   http.ErrorResponse:
     properties:
@@ -1229,6 +1247,35 @@ definitions:
     required:
     - name
     type: object
+  http.ModelSceneUsageDTO:
+    properties:
+      fallback:
+        type: boolean
+      modelId:
+        type: integer
+      sceneCode:
+        type: string
+      sceneId:
+        type: integer
+      sceneName:
+        type: string
+      taskType:
+        type: string
+      versionId:
+        type: integer
+      versionNo:
+        type: integer
+    type: object
+  http.ModelSceneUsageRequest:
+    properties:
+      ids:
+        items:
+          type: integer
+        minItems: 1
+        type: array
+    required:
+    - ids
+    type: object
   http.ModelVariable:
     properties:
       default:
@@ -1454,6 +1501,289 @@ definitions:
     - baseUrl
     - name
     type: object
+  http.RealtimeAlertDTO:
+    properties:
+      advice:
+        type: string
+      level:
+        enum:
+        - warning
+        - critical
+        type: string
+      metric:
+        type: string
+      rule:
+        type: string
+      sinceMs:
+        type: integer
+      threshold:
+        type: number
+      unit:
+        type: string
+      value:
+        type: number
+    type: object
+  http.RealtimeDBDTO:
+    properties:
+      acquired:
+        type: integer
+      idle:
+        type: integer
+      max:
+        type: integer
+      usagePercent:
+        type: number
+      waitCount:
+        type: integer
+      waitDurationMs:
+        type: integer
+    type: object
+  http.RealtimeEntityDTO:
+    properties:
+      abnormal:
+        type: boolean
+      calls5m:
+        type: integer
+      desc:
+        description: 模型所属供应商
+        type: string
+      errorRate:
+        type: number
+      id:
+        type: integer
+      inflight:
+        type: integer
+      name:
+        type: string
+      p95Ms:
+        type: integer
+    type: object
+  http.RealtimeHTTPDTO:
+    properties:
+      groups:
+        items:
+          $ref: '#/definitions/http.RealtimeHTTPGroupDTO'
+        type: array
+      inflight:
+        type: integer
+      routes:
+        items:
+          $ref: '#/definitions/http.RealtimeRouteDTO'
+        type: array
+    type: object
+  http.RealtimeHTTPGroupDTO:
+    properties:
+      bytesPerSec:
+        type: number
+      inflight:
+        type: integer
+      name:
+        enum:
+        - gateway
+        - admin
+        - other
+        type: string
+      p50Ms:
+        type: integer
+      p95Ms:
+        type: integer
+      p99Ms:
+        type: integer
+      panics:
+        type: integer
+      rate5xx:
+        type: number
+      requests5m:
+        type: integer
+      rps:
+        type: number
+      s2xx:
+        type: integer
+      s3xx:
+        type: integer
+      s4xx:
+        type: integer
+      s5xx:
+        type: integer
+    type: object
+  http.RealtimeHostDTO:
+    properties:
+      cpuBasis:
+        enum:
+        - container
+        - host
+        - ""
+        type: string
+      cpuPercent:
+        type: number
+      diskPercent:
+        type: number
+      load1:
+        type: number
+      load5:
+        type: number
+      load15:
+        type: number
+      memBasis:
+        enum:
+        - container
+        - host
+        - ""
+        type: string
+      memPercent:
+        type: number
+      memTotalBytes:
+        type: integer
+      memUsedBytes:
+        type: integer
+      netRxBps:
+        type: number
+      netTxBps:
+        type: number
+      swapTotalBytes:
+        type: integer
+      swapUsedBytes:
+        type: integer
+    type: object
+  http.RealtimeLogQueueDTO:
+    properties:
+      cap:
+        type: integer
+      dropped:
+        type: integer
+      failed:
+        type: integer
+      len:
+        type: integer
+      written:
+        type: integer
+    type: object
+  http.RealtimePointDTO:
+    properties:
+      avgConcurrency:
+        type: number
+      calls:
+        type: integer
+      completionTokens:
+        type: integer
+      failCount:
+        type: integer
+      promptTokens:
+        type: integer
+      timeMs:
+        type: integer
+    type: object
+  http.RealtimeResponse:
+    properties:
+      inflight:
+        type: integer
+      models:
+        items:
+          $ref: '#/definitions/http.RealtimeEntityDTO'
+        type: array
+      providers:
+        items:
+          $ref: '#/definitions/http.RealtimeEntityDTO'
+        type: array
+      qps:
+        type: number
+      series:
+        items:
+          $ref: '#/definitions/http.RealtimePointDTO'
+        type: array
+      serverTimeMs:
+        type: integer
+      system:
+        $ref: '#/definitions/http.RealtimeSystemDTO'
+      todayCalls:
+        type: integer
+      uptimeSeconds:
+        description: 实时指标统计起点（服务启动以来）
+        type: integer
+      w1:
+        $ref: '#/definitions/http.RealtimeWindowDTO'
+      w5:
+        $ref: '#/definitions/http.RealtimeWindowDTO'
+      w15:
+        $ref: '#/definitions/http.RealtimeWindowDTO'
+    type: object
+  http.RealtimeRouteDTO:
+    properties:
+      p95Ms:
+        type: integer
+      requests:
+        type: integer
+      route:
+        type: string
+      s5xx:
+        type: integer
+    type: object
+  http.RealtimeRuntimeDTO:
+    properties:
+      fds:
+        type: integer
+      gcCount:
+        type: integer
+      gcPauseMaxMs:
+        type: number
+      goroutines:
+        type: integer
+      heapAllocBytes:
+        type: integer
+      heapInuseBytes:
+        type: integer
+      uptimeSeconds:
+        type: integer
+    type: object
+  http.RealtimeSystemDTO:
+    properties:
+      alerts:
+        items:
+          $ref: '#/definitions/http.RealtimeAlertDTO'
+        type: array
+      db:
+        $ref: '#/definitions/http.RealtimeDBDTO'
+      host:
+        $ref: '#/definitions/http.RealtimeHostDTO'
+      http:
+        $ref: '#/definitions/http.RealtimeHTTPDTO'
+      logQueue:
+        $ref: '#/definitions/http.RealtimeLogQueueDTO'
+      runtime:
+        $ref: '#/definitions/http.RealtimeRuntimeDTO'
+      sampledAtMs:
+        description: 0 表示尚无采样
+        type: integer
+    type: object
+  http.RealtimeWindowDTO:
+    properties:
+      calls:
+        type: integer
+      completionTokens:
+        type: integer
+      errorRate:
+        type: number
+      failCount:
+        type: integer
+      fallbackCount:
+        type: integer
+      fallbackRate:
+        type: number
+      interrupted:
+        type: integer
+      p50Ms:
+        type: integer
+      p95Ms:
+        type: integer
+      p99Ms:
+        type: integer
+      promptTokens:
+        type: integer
+      ttfbP50Ms:
+        type: integer
+      ttfbP95Ms:
+        type: integer
+    type: object
   http.RegisterByInvitationRequest:
     properties:
       displayName:
@@ -1516,6 +1846,12 @@ definitions:
         type: string
       activatedBy:
         type: string
+      activeFallbackModelId:
+        description: 仅列表返回：生效版本的降级模型
+        type: integer
+      activeModelId:
+        description: 仅列表返回：生效版本的模型
+        type: integer
       activeVersionId:
         type: integer
       activeVersionNo:
@@ -3284,6 +3620,46 @@ paths:
       summary: 测试模型是否可用（发送一条极短请求）
       tags:
       - admin-provider
+  /api/admin/models/scene-usage:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 模型 ID 列表
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ModelSceneUsageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.ModelSceneUsageDTO'
+            type: array
+      summary: 模型占用检查（仅场景当前生效版本）
+      tags:
+      - admin-provider
+  /api/admin/models/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 模型 ID 列表与状态
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.BatchStatusRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: 批量启用/停用模型
+      tags:
+      - admin-provider
   /api/admin/playground/sessions:
     get:
       parameters:
@@ -3545,6 +3921,32 @@ paths:
           schema:
             $ref: '#/definitions/http.ErrorResponse'
       summary: 修改供应商
+      tags:
+      - admin-provider
+  /api/admin/providers/{id}/credential:
+    get:
+      parameters:
+      - description: 供应商 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.CredentialDTO'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 查看供应商凭证（仅超级管理员）
       tags:
       - admin-provider
   /api/admin/providers/{id}/status:
@@ -4280,6 +4682,28 @@ paths:
               $ref: '#/definitions/http.UsageRankDTO'
             type: array
       summary: 按维度的用量排行（按 token 降序）
+      tags:
+      - admin-usage
+  /api/admin/usage/realtime:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.RealtimeResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 实时监控快照（并发/QPS/错误率/延迟/供应商与模型状态；超级管理员额外返回系统与框架负载及瓶颈提示）
       tags:
       - admin-usage
   /api/admin/usage/trend:

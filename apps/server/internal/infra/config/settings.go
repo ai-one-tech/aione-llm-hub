@@ -22,7 +22,8 @@ const (
 	groupLog      = "日志"
 	groupSecurity = "会话与安全"
 	groupEval     = "评测"
-	groupEmail    = "邮件（注册验证码）"
+	groupEmail    = "邮件"
+	groupMetrics  = "监控诊断"
 )
 
 // spec 参数注册表项：校验规则与默认值只在此定义一次。
@@ -73,6 +74,25 @@ var specs = []spec{
 	{SettingDef: port.SettingDef{Key: "EMAIL_FROM_NAME", Group: groupEmail, Label: "发件人名称", Kind: "string", Mode: port.SettingRestart},
 		Default: constDefault("AiOne LLM Hub"), Validate: func(string) error { return nil }},
 
+	{SettingDef: port.SettingDef{Key: "METRICS_ALERT_CPU_PCT", Group: groupMetrics, Label: "CPU 使用率告警阈值（%，连续 3 次采样越线才提示）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("85"), Validate: validPercent},
+	{SettingDef: port.SettingDef{Key: "METRICS_ALERT_MEM_PCT", Group: groupMetrics, Label: "内存使用率告警阈值（%）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("85"), Validate: validPercent},
+	{SettingDef: port.SettingDef{Key: "METRICS_ALERT_DB_POOL_PCT", Group: groupMetrics, Label: "数据库连接池使用率告警阈值（%；有请求等待连接时也会提示）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("90"), Validate: validPercent},
+	{SettingDef: port.SettingDef{Key: "METRICS_ALERT_LOG_QUEUE_PCT", Group: groupMetrics, Label: "调用日志队列使用率告警阈值（%；有日志被丢弃时也会提示）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("80"), Validate: validPercent},
+	{SettingDef: port.SettingDef{Key: "METRICS_ALERT_GC_PAUSE_MS", Group: groupMetrics, Label: "GC 最大暂停告警阈值（毫秒）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("50"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "METRICS_ALERT_GOROUTINE_GROWTH_PCT", Group: groupMetrics, Label: "goroutine 数增长告警阈值（%，约 5 分钟内的增长）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("50"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "METRICS_ALERT_HTTP_5XX_PCT", Group: groupMetrics, Label: "HTTP 5xx 占比告警阈值（%，近 5 分钟，请求数不少于 20 才判定）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("5"), Validate: validPercent},
+	{SettingDef: port.SettingDef{Key: "METRICS_ABNORMAL_MIN_CALLS", Group: groupMetrics, Label: "供应商/模型判定为异常所需的最少调用数（近 5 分钟）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("10"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "METRICS_ABNORMAL_ERR_PCT", Group: groupMetrics, Label: "供应商/模型判定为异常的错误率阈值（%，近 5 分钟）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("20"), Validate: validPercent},
+
 	{SettingDef: port.SettingDef{Key: "EVAL_MAX_ITEMS", Group: groupEval, Label: "评测集/单任务最大条目数", Kind: "int", Mode: port.SettingRestart},
 		Default: constDefault("500"), Validate: validPositiveInt},
 	{SettingDef: port.SettingDef{Key: "EVAL_MAX_CONCURRENCY", Group: groupEval, Label: "评测回放最大并发", Kind: "int", Mode: port.SettingRestart},
@@ -99,6 +119,17 @@ func validPositiveInt(v string) error {
 	}
 	if n <= 0 {
 		return errors.New("必须大于 0")
+	}
+	return nil
+}
+
+func validPercent(v string) error {
+	n, err := strconv.ParseInt(v, 10, 32)
+	if err != nil {
+		return errors.New("必须为整数")
+	}
+	if n < 1 || n > 100 {
+		return errors.New("必须在 1-100 之间")
 	}
 	return nil
 }
@@ -229,6 +260,18 @@ func (s *Store) source(key string) string {
 		return port.SourceDotenv
 	}
 	return port.SourceDefault
+}
+
+// Effective 返回参数的有效值（未设置时为默认值），供运行期参数初始化使用。
+func (s *Store) Effective(key string) string {
+	sp, ok := findSpec(key)
+	if !ok {
+		return ""
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	v, _ := s.value(sp)
+	return v
 }
 
 // value 有效值与来源：取值为空时回落到默认值。

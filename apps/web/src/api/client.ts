@@ -43,6 +43,7 @@ import type {
   SetupTestResult,
   UsagePoint,
   UsageRank,
+  Realtime,
   VersionCompare,
   Workspace,
   WorkspaceMembers,
@@ -263,6 +264,7 @@ export const usageApi = {
   trend: (p: { from?: string; to?: string; sceneId?: number }) => get<UsagePoint[]>(`${A}/usage/trend`, p),
   rank: (p: { by: string; from?: string; to?: string; limit?: number }) =>
     get<UsageRank[]>(`${A}/usage/rank`, p),
+  realtime: () => get<Realtime>(`${A}/usage/realtime`),
 }
 
 export const evalDatasetApi = {
