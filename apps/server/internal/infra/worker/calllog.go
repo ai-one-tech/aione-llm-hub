@@ -45,6 +45,10 @@ func (w *CallLogWorker) Stats() (written, dropped, failed int64) {
 	return w.written.Load(), w.dropped.Load(), w.failed.Load()
 }
 
+// QueueLen / QueueCap 返回队列当前深度与容量。
+func (w *CallLogWorker) QueueLen() int { return len(w.ch) }
+func (w *CallLogWorker) QueueCap() int { return cap(w.ch) }
+
 // Run 阻塞运行；ctx 结束后把队列内剩余事件尽力写入（最长 10s）再返回。
 func (w *CallLogWorker) Run(ctx context.Context) {
 	tick := time.NewTicker(flushInterval)

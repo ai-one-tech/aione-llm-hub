@@ -199,3 +199,29 @@ func TestLookupUnregisteredKeyFromProcessEnv(t *testing.T) {
 		t.Fatalf("非登记键应读取进程环境变量: %s", got)
 	}
 }
+
+func TestMetricSettingsValidationAndDefaults(t *testing.T) {
+	c := loadWith(t, "", "")
+	for _, key := range []string{"METRICS_ALERT_CPU_PCT", "METRICS_ALERT_MEM_PCT", "METRICS_ALERT_DB_POOL_PCT", "METRICS_ALERT_LOG_QUEUE_PCT", "METRICS_ALERT_HTTP_5XX_PCT", "METRICS_ABNORMAL_ERR_PCT"} {
+		for _, bad := range []string{"0", "150", "-1", "abc", ""} {
+			if err := c.Settings.Validate(key, bad); err == nil {
+				t.Errorf("%s=%q 应被拒绝", key, bad)
+			}
+		}
+		if err := c.Settings.Validate(key, "70"); err != nil {
+			t.Errorf("%s=70 应合法: %v", key, err)
+		}
+	}
+	for _, key := range []string{"METRICS_ALERT_GC_PAUSE_MS", "METRICS_ALERT_GOROUTINE_GROWTH_PCT", "METRICS_ABNORMAL_MIN_CALLS"} {
+		if c.Settings.Validate(key, "0") == nil || c.Settings.Validate(key, "200") != nil {
+			t.Errorf("%s 校验不符", key)
+		}
+	}
+	v := find(t, c.Settings, "METRICS_ALERT_CPU_PCT")
+	if v.Value != "85" || v.Group != "监控诊断" || v.Mode != port.SettingHot {
+		t.Fatalf("默认值/分组/生效方式不符: %+v", v)
+	}
+	if c.Settings.Effective("METRICS_ALERT_MEM_PCT") != "85" {
+		t.Fatal("Effective 应返回默认值")
+	}
+}

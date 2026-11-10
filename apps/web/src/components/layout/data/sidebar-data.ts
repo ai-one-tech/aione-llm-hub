@@ -1,4 +1,5 @@
 import {
+  Activity,
   Building2,
   Cpu,
   FlaskConical,
@@ -34,6 +35,7 @@ export const sidebarData: SidebarData = {
     {
       title: '可观测',
       items: [
+        { title: '实时监控', url: '/realtime', icon: Activity },
         { title: '用量统计', url: '/dashboard', icon: LayoutDashboard },
         { title: '请求日志', url: '/call-logs', icon: ScrollText },
       ],

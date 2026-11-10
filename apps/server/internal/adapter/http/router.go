@@ -8,6 +8,7 @@ import (
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 
+	"aione-llm-hub/server/internal/infra/metrics"
 	"aione-llm-hub/server/internal/pkg/session"
 	"aione-llm-hub/server/internal/usecase/admin"
 	"aione-llm-hub/server/internal/usecase/eval"
@@ -29,6 +30,7 @@ type Deps struct {
 	ApiKey         *admin.ApiKeyUsecase
 	CallLog        *admin.CallLogUsecase
 	Usage          *admin.UsageUsecase
+	Realtime       *admin.RealtimeUsecase
 	Gateway        *gateway.Service
 	Settings       *admin.SettingsUsecase
 	Playground     *admin.PlaygroundUsecase
@@ -39,8 +41,9 @@ type Deps struct {
 	GlobalDebug    func() bool  // 运行期可调；为 true 时网关入口对所有调用记录原始请求/响应日志（不改变响应内容）
 	WebDistDir     string       // 前端构建产物目录，为空则不托管
 	SessionSecret  string
-	SessionTTL     func() time.Duration // 运行期可调
-	CookieSecure   bool                 // 会话 Cookie 是否带 Secure 属性
+	SessionTTL     func() time.Duration   // 运行期可调
+	CookieSecure   bool                   // 会话 Cookie 是否带 Secure 属性
+	HTTPMetrics    *metrics.HTTPCollector // HTTP 层负载指标；为空则不统计
 }
 
 // NewRouter 构建 gin 引擎。
@@ -49,7 +52,7 @@ func NewRouter(d Deps) *gin.Engine {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(gin.Recovery(), requestID(), accessLog())
+	r.Use(gin.Recovery(), httpMetrics(d.HTTPMetrics), requestID(), accessLog())
 
 	r.GET("/healthz", healthz)
 	r.GET("/docs/usage.md", usageDocMarkdown) // 公开：无需登录，供 AI Agent 读取
@@ -154,6 +157,7 @@ func NewRouter(d Deps) *gin.Engine {
 	uh := &usageHandler{uc: d.Usage}
 	wsAPI.GET("/usage/trend", uh.trend)
 	wsAPI.GET("/usage/rank", uh.rank)
+	wsAPI.GET("/usage/realtime", (&realtimeHandler{uc: d.Realtime}).get)
 
 	pgh := &playgroundHandler{uc: d.Playground}
 	wsAPI.GET("/playground/sessions", pgh.list)

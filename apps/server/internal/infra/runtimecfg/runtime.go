@@ -3,9 +3,11 @@ package runtimecfg
 
 import (
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/config"
 	"aione-llm-hub/server/internal/infra/logger"
 )
@@ -16,6 +18,9 @@ type Runtime struct {
 	maxBodyBytes  atomic.Int64
 	retentionDays atomic.Int64
 	globalDebug   atomic.Bool
+
+	thMu sync.RWMutex
+	th   domain.MetricThresholds
 }
 
 func New(c *config.Config) *Runtime {
@@ -24,7 +29,32 @@ func New(c *config.Config) *Runtime {
 	r.maxBodyBytes.Store(c.MaxRequestBodyBytes)
 	r.retentionDays.Store(int64(c.LogRetentionDays))
 	r.globalDebug.Store(c.GlobalDebug)
+	for key := range metricKeys {
+		if c.Settings != nil {
+			r.Apply(key, c.Settings.Effective(key))
+		}
+	}
 	return r
+}
+
+// metricKeys 监控诊断阈值设置项到阈值字段的映射。
+var metricKeys = map[string]func(*domain.MetricThresholds) *int{
+	"METRICS_ALERT_CPU_PCT":              func(t *domain.MetricThresholds) *int { return &t.CPUPct },
+	"METRICS_ALERT_MEM_PCT":              func(t *domain.MetricThresholds) *int { return &t.MemPct },
+	"METRICS_ALERT_DB_POOL_PCT":          func(t *domain.MetricThresholds) *int { return &t.DBPoolPct },
+	"METRICS_ALERT_LOG_QUEUE_PCT":        func(t *domain.MetricThresholds) *int { return &t.LogQueuePct },
+	"METRICS_ALERT_GC_PAUSE_MS":          func(t *domain.MetricThresholds) *int { return &t.GCPauseMS },
+	"METRICS_ALERT_GOROUTINE_GROWTH_PCT": func(t *domain.MetricThresholds) *int { return &t.GoroutineGrowth },
+	"METRICS_ALERT_HTTP_5XX_PCT":         func(t *domain.MetricThresholds) *int { return &t.HTTP5xxPct },
+	"METRICS_ABNORMAL_MIN_CALLS":         func(t *domain.MetricThresholds) *int { return &t.AbnormalMinCalls },
+	"METRICS_ABNORMAL_ERR_PCT":           func(t *domain.MetricThresholds) *int { return &t.AbnormalErrPct },
+}
+
+// Thresholds 返回当前的监控诊断阈值。
+func (r *Runtime) Thresholds() domain.MetricThresholds {
+	r.thMu.RLock()
+	defer r.thMu.RUnlock()
+	return r.th
 }
 
 func (r *Runtime) SessionTTL() time.Duration { return time.Duration(r.sessionTTL.Load()) }
@@ -52,6 +82,14 @@ func (r *Runtime) Apply(key, value string) {
 	case "LOG_RETENTION_DAYS":
 		if n, err := strconv.ParseInt(value, 10, 32); err == nil {
 			r.retentionDays.Store(n)
+		}
+	default:
+		if field, ok := metricKeys[key]; ok {
+			if n, err := strconv.ParseInt(value, 10, 32); err == nil && n > 0 {
+				r.thMu.Lock()
+				*field(&r.th) = int(n)
+				r.thMu.Unlock()
+			}
 		}
 	}
 }

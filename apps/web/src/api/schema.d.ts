@@ -1681,6 +1681,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/models/scene-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 模型占用检查（仅场景当前生效版本） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 模型 ID 列表 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.ModelSceneUsageRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ModelSceneUsageDTO"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/models/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 批量启用/停用模型 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 模型 ID 列表与状态 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.BatchStatusRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/models/{id}": {
         parameters: {
             query?: never;
@@ -2321,6 +2401,63 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/providers/{id}/credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看供应商凭证（仅超级管理员） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 供应商 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.CredentialDTO"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3391,6 +3528,54 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["http.UsageRankDTO"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/usage/realtime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 实时监控快照（并发/QPS/错误率/延迟/供应商与模型状态；超级管理员额外返回系统与框架负载及瓶颈提示） */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.RealtimeResponse"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
                     };
                 };
             };
@@ -5315,6 +5500,10 @@ export interface components {
             name: string;
             sceneWhitelist?: string[];
         };
+        "http.BatchStatusRequest": {
+            ids: number[];
+            status: string;
+        };
         "http.CallLogDetailDTO": {
             apiKeyId?: number;
             apiKeyMasked?: string;
@@ -5424,6 +5613,9 @@ export interface components {
         "http.CreateWorkspaceRequest": {
             code: string;
             name: string;
+        };
+        "http.CredentialDTO": {
+            credential?: string;
         };
         "http.ErrorResponse": {
             code?: string;
@@ -5723,6 +5915,19 @@ export interface components {
             name: string;
             providerId?: number;
         };
+        "http.ModelSceneUsageDTO": {
+            fallback?: boolean;
+            modelId?: number;
+            sceneCode?: string;
+            sceneId?: number;
+            sceneName?: string;
+            taskType?: string;
+            versionId?: number;
+            versionNo?: number;
+        };
+        "http.ModelSceneUsageRequest": {
+            ids: number[];
+        };
         "http.ModelVariable": {
             default?: string;
             description?: string;
@@ -5840,6 +6045,146 @@ export interface components {
             name: string;
             type?: string;
         };
+        "http.RealtimeAlertDTO": {
+            advice?: string;
+            /** @enum {string} */
+            level?: "warning" | "critical";
+            metric?: string;
+            rule?: string;
+            sinceMs?: number;
+            threshold?: number;
+            unit?: string;
+            value?: number;
+        };
+        "http.RealtimeDBDTO": {
+            acquired?: number;
+            idle?: number;
+            max?: number;
+            usagePercent?: number;
+            waitCount?: number;
+            waitDurationMs?: number;
+        };
+        "http.RealtimeEntityDTO": {
+            abnormal?: boolean;
+            calls5m?: number;
+            /** @description 模型所属供应商 */
+            desc?: string;
+            errorRate?: number;
+            id?: number;
+            inflight?: number;
+            name?: string;
+            p95Ms?: number;
+        };
+        "http.RealtimeHTTPDTO": {
+            groups?: components["schemas"]["http.RealtimeHTTPGroupDTO"][];
+            inflight?: number;
+            routes?: components["schemas"]["http.RealtimeRouteDTO"][];
+        };
+        "http.RealtimeHTTPGroupDTO": {
+            bytesPerSec?: number;
+            inflight?: number;
+            /** @enum {string} */
+            name?: "gateway" | "admin" | "other";
+            p50Ms?: number;
+            p95Ms?: number;
+            p99Ms?: number;
+            panics?: number;
+            rate5xx?: number;
+            requests5m?: number;
+            rps?: number;
+            s2xx?: number;
+            s3xx?: number;
+            s4xx?: number;
+            s5xx?: number;
+        };
+        "http.RealtimeHostDTO": {
+            /** @enum {string} */
+            cpuBasis?: "container" | "host" | "";
+            cpuPercent?: number;
+            diskPercent?: number;
+            load1?: number;
+            load15?: number;
+            load5?: number;
+            /** @enum {string} */
+            memBasis?: "container" | "host" | "";
+            memPercent?: number;
+            memTotalBytes?: number;
+            memUsedBytes?: number;
+            netRxBps?: number;
+            netTxBps?: number;
+            swapTotalBytes?: number;
+            swapUsedBytes?: number;
+        };
+        "http.RealtimeLogQueueDTO": {
+            cap?: number;
+            dropped?: number;
+            failed?: number;
+            len?: number;
+            written?: number;
+        };
+        "http.RealtimePointDTO": {
+            avgConcurrency?: number;
+            calls?: number;
+            completionTokens?: number;
+            failCount?: number;
+            promptTokens?: number;
+            timeMs?: number;
+        };
+        "http.RealtimeResponse": {
+            inflight?: number;
+            models?: components["schemas"]["http.RealtimeEntityDTO"][];
+            providers?: components["schemas"]["http.RealtimeEntityDTO"][];
+            qps?: number;
+            series?: components["schemas"]["http.RealtimePointDTO"][];
+            serverTimeMs?: number;
+            system?: components["schemas"]["http.RealtimeSystemDTO"];
+            todayCalls?: number;
+            /** @description 实时指标统计起点（服务启动以来） */
+            uptimeSeconds?: number;
+            w1?: components["schemas"]["http.RealtimeWindowDTO"];
+            w15?: components["schemas"]["http.RealtimeWindowDTO"];
+            w5?: components["schemas"]["http.RealtimeWindowDTO"];
+        };
+        "http.RealtimeRouteDTO": {
+            p95Ms?: number;
+            requests?: number;
+            route?: string;
+            s5xx?: number;
+        };
+        "http.RealtimeRuntimeDTO": {
+            fds?: number;
+            gcCount?: number;
+            gcPauseMaxMs?: number;
+            goroutines?: number;
+            heapAllocBytes?: number;
+            heapInuseBytes?: number;
+            uptimeSeconds?: number;
+        };
+        "http.RealtimeSystemDTO": {
+            alerts?: components["schemas"]["http.RealtimeAlertDTO"][];
+            db?: components["schemas"]["http.RealtimeDBDTO"];
+            host?: components["schemas"]["http.RealtimeHostDTO"];
+            http?: components["schemas"]["http.RealtimeHTTPDTO"];
+            logQueue?: components["schemas"]["http.RealtimeLogQueueDTO"];
+            runtime?: components["schemas"]["http.RealtimeRuntimeDTO"];
+            /** @description 0 表示尚无采样 */
+            sampledAtMs?: number;
+        };
+        "http.RealtimeWindowDTO": {
+            calls?: number;
+            completionTokens?: number;
+            errorRate?: number;
+            failCount?: number;
+            fallbackCount?: number;
+            fallbackRate?: number;
+            interrupted?: number;
+            p50Ms?: number;
+            p95Ms?: number;
+            p99Ms?: number;
+            promptTokens?: number;
+            ttfbP50Ms?: number;
+            ttfbP95Ms?: number;
+        };
         "http.RegisterByInvitationRequest": {
             displayName: string;
             password: string;
@@ -5873,13 +6218,13 @@ export interface components {
         "http.SceneDTO": {
             activatedAt?: string;
             activatedBy?: string;
-            activeVersionId?: number;
-            /** @description 仅列表返回 */
-            activeVersionNo?: number;
             /** @description 仅列表返回：生效版本的降级模型 */
             activeFallbackModelId?: number;
             /** @description 仅列表返回：生效版本的模型 */
             activeModelId?: number;
+            activeVersionId?: number;
+            /** @description 仅列表返回 */
+            activeVersionNo?: number;
             createdAt?: string;
             createdBy?: string;
             description?: string;

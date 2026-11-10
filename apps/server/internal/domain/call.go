@@ -47,6 +47,7 @@ type CallEvent struct {
 	FallbackUsed     bool
 	UsageEstimated   bool
 	Stream           bool
+	FirstByteMS      int64 // 流式首字延迟（毫秒），仅用于实时指标，不入库
 	LatencyMS        int64
 	CreatedAt        time.Time
 }
