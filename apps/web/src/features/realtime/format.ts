@@ -1,5 +1,8 @@
 const DASH = '—'
 
+/** 最多保留 2 位小数，整数不补零。 */
+const trim2 = (v: number) => String(Number(v.toFixed(2)))
+
 /** 0..1 的比率 → 百分比；null 表示无样本。 */
 export function fmtRate(r: number | null | undefined) {
   return r == null ? DASH : `${(r * 100).toFixed(1)}%`
@@ -12,7 +15,7 @@ export function fmtPercent(p: number | null | undefined) {
 
 export function fmtMs(ms: number | null | undefined) {
   if (ms == null) return DASH
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`
+  return ms < 1000 ? `${trim2(ms)} ms` : `${(ms / 1000).toFixed(2)} s`
 }
 
 export function fmtBytes(b: number | null | undefined) {
@@ -24,7 +27,7 @@ export function fmtBytes(b: number | null | undefined) {
     v /= 1024
     i++
   }
-  return `${i === 0 ? v : v.toFixed(1)} ${units[i]}`
+  return `${trim2(v)} ${units[i]}`
 }
 
 export function fmtBps(b: number | null | undefined) {

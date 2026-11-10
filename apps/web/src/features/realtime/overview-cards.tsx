@@ -132,7 +132,7 @@ export function OverviewCards({ d }: { d: Realtime }) {
         >
           <StackBar
             parts={[
-              { value: success5, className: 'bg-emerald-500', label: '成功' },
+              { value: success5, className: 'bg-[var(--chart-2)]', label: '成功' },
               { value: w5.interrupted, className: 'bg-amber-400', label: '中断' },
               { value: w5.failCount, className: 'bg-destructive', label: '失败' },
             ]}

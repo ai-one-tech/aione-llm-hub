@@ -3,7 +3,7 @@ import type { RealtimeSystem } from '@/api/types'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 
-const num = (v: number, unit: string) => `${Number.isInteger(v) ? v : v.toFixed(1)}${unit}`
+const num = (v: number, unit: string) => `${Number.isInteger(v) ? v : Number(v.toFixed(2))}${unit}`
 
 /** 性能瓶颈提示条：按严重级别排序展示；无提示显示“运行正常”。仅超级管理员（响应含 system）渲染。 */
 export function DiagnosticsBanner({ system }: { system: RealtimeSystem }) {
