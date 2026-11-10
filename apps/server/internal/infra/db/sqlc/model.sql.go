@@ -103,6 +103,60 @@ func (q *Queries) GetModel(ctx context.Context, arg GetModelParams) (Model, erro
 	return i, err
 }
 
+const listActiveSceneUsageByModels = `-- name: ListActiveSceneUsageByModels :many
+SELECT sv.model_id, sv.fallback_model_id, s.id AS scene_id, s.task_type, sv.id AS version_id, s.scene_code, s.name AS scene_name, sv.version_no
+FROM scene s
+JOIN scene_version sv ON sv.id = s.active_version_id
+WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND sv.status = 'active'
+  AND (sv.model_id = ANY($2::bigint[]) OR sv.fallback_model_id = ANY($2::bigint[]))
+ORDER BY s.scene_code
+`
+
+type ListActiveSceneUsageByModelsParams struct {
+	WorkspaceID int64
+	Ids         []int64
+}
+
+type ListActiveSceneUsageByModelsRow struct {
+	ModelID         int64
+	FallbackModelID pgtype.Int8
+	SceneID         int64
+	TaskType        string
+	VersionID       int64
+	SceneCode       string
+	SceneName       string
+	VersionNo       int32
+}
+
+func (q *Queries) ListActiveSceneUsageByModels(ctx context.Context, arg ListActiveSceneUsageByModelsParams) ([]ListActiveSceneUsageByModelsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveSceneUsageByModels, arg.WorkspaceID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActiveSceneUsageByModelsRow
+	for rows.Next() {
+		var i ListActiveSceneUsageByModelsRow
+		if err := rows.Scan(
+			&i.ModelID,
+			&i.FallbackModelID,
+			&i.SceneID,
+			&i.TaskType,
+			&i.VersionID,
+			&i.SceneCode,
+			&i.SceneName,
+			&i.VersionNo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listModels = `-- name: ListModels :many
 SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM model
 WHERE workspace_id = $1 AND deleted_at IS NULL
@@ -167,6 +221,25 @@ func (q *Queries) SetModelStatus(ctx context.Context, arg SetModelStatusParams) 
 	return result.RowsAffected(), nil
 }
 
+const setModelsStatus = `-- name: SetModelsStatus :execrows
+UPDATE model SET status = $1, updated_at = now()
+WHERE workspace_id = $2 AND id = ANY($3::bigint[]) AND deleted_at IS NULL
+`
+
+type SetModelsStatusParams struct {
+	Status      string
+	WorkspaceID int64
+	Ids         []int64
+}
+
+func (q *Queries) SetModelsStatus(ctx context.Context, arg SetModelsStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setModelsStatus, arg.Status, arg.WorkspaceID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateModel = `-- name: UpdateModel :one
 UPDATE model SET name = $3, context_length = $4, capabilities = $5, updated_at = now()
 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
@@ -206,68 +279,4 @@ func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model
 		&i.WorkspaceID,
 	)
 	return i, err
-}
-
-const listActiveSceneUsageByModels = `-- name: ListActiveSceneUsageByModels :many
-SELECT sv.model_id, sv.fallback_model_id, s.id AS scene_id, s.task_type, sv.id AS version_id, s.scene_code, s.name AS scene_name, sv.version_no
-FROM scene s
-JOIN scene_version sv ON sv.id = s.active_version_id
-WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND sv.status = 'active'
-  AND (sv.model_id = ANY($2::bigint[]) OR sv.fallback_model_id = ANY($2::bigint[]))
-ORDER BY s.scene_code
-`
-
-type ListActiveSceneUsageByModelsParams struct {
-	WorkspaceID int64
-	Ids         []int64
-}
-
-type ListActiveSceneUsageByModelsRow struct {
-	ModelID         int64
-	FallbackModelID pgtype.Int8
-	SceneID         int64
-	TaskType        string
-	VersionID       int64
-	SceneCode       string
-	SceneName       string
-	VersionNo       int32
-}
-
-func (q *Queries) ListActiveSceneUsageByModels(ctx context.Context, arg ListActiveSceneUsageByModelsParams) ([]ListActiveSceneUsageByModelsRow, error) {
-	rows, err := q.db.Query(ctx, listActiveSceneUsageByModels, arg.WorkspaceID, arg.Ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListActiveSceneUsageByModelsRow
-	for rows.Next() {
-		var i ListActiveSceneUsageByModelsRow
-		if err := rows.Scan(&i.ModelID, &i.FallbackModelID, &i.SceneID, &i.TaskType, &i.VersionID, &i.SceneCode, &i.SceneName, &i.VersionNo); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const setModelsStatus = `-- name: SetModelsStatus :execrows
-UPDATE model SET status = $1, updated_at = now()
-WHERE workspace_id = $2 AND id = ANY($3::bigint[]) AND deleted_at IS NULL
-`
-
-type SetModelsStatusParams struct {
-	Status      string
-	WorkspaceID int64
-	Ids         []int64
-}
-
-func (q *Queries) SetModelsStatus(ctx context.Context, arg SetModelsStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setModelsStatus, arg.Status, arg.WorkspaceID, arg.Ids)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }

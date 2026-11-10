@@ -100,17 +100,22 @@ func (r *providerRepository) SetStatus(ctx context.Context, id int64, status str
 	}))
 }
 
+// Delete 同一事务内先删除供应商下的模型，再删除供应商。
 func (r *providerRepository) Delete(ctx context.Context, id int64) error {
 	ws, err := wsOf(ctx)
 	if err != nil {
 		return err
 	}
 	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
+		if _, err := q.DeleteModelsOfProvider(ctx, sqlc.DeleteModelsOfProviderParams{WorkspaceID: ws, ProviderID: id}); err != nil {
+			return 0, err
+		}
 		return q.DeleteProvider(ctx, sqlc.DeleteProviderParams{WorkspaceID: ws, ID: id})
 	}))
 }
 
-func (r *providerRepository) CountModels(ctx context.Context, id int64) (int64, error) {
+// CountSceneRefs 返回引用该供应商模型的场景数。
+func (r *providerRepository) CountSceneRefs(ctx context.Context, id int64) (int64, error) {
 	ws, err := wsOf(ctx)
 	if err != nil {
 		return 0, err
@@ -118,7 +123,7 @@ func (r *providerRepository) CountModels(ctx context.Context, id int64) (int64, 
 	var n int64
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		var err error
-		n, err = q.CountModelsOfProvider(ctx, sqlc.CountModelsOfProviderParams{WorkspaceID: ws, ProviderID: id})
+		n, err = q.CountSceneRefsOfProvider(ctx, sqlc.CountSceneRefsOfProviderParams{WorkspaceID: ws, ProviderID: id})
 		return err
 	})
 	return n, err

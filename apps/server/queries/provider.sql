@@ -23,5 +23,13 @@ UPDATE provider SET status = $3, updated_at = now() WHERE workspace_id = $1 AND 
 -- name: DeleteProvider :execrows
 UPDATE provider SET deleted_at = now(), updated_at = now() WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL;
 
--- name: CountModelsOfProvider :one
-SELECT count(*) FROM model WHERE workspace_id = $1 AND provider_id = $2 AND deleted_at IS NULL;
+-- name: CountSceneRefsOfProvider :one
+-- 供应商下的模型被多少个（未删除）场景的版本引用（主模型或备用模型）
+SELECT count(DISTINCT s.id) FROM scene s
+JOIN scene_version v ON v.scene_id = s.id
+JOIN model m ON m.id = v.model_id OR m.id = v.fallback_model_id
+WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND m.provider_id = $2;
+
+-- name: DeleteModelsOfProvider :execrows
+UPDATE model SET deleted_at = now(), updated_at = now()
+WHERE workspace_id = $1 AND provider_id = $2 AND deleted_at IS NULL;

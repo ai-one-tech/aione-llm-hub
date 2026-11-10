@@ -69,7 +69,7 @@ export function Dashboard() {
     navigate({ to: '/call-logs', search: { from: `${range.from}T00:00`, to: `${range.to}T23:59`, ...extra } })
   const rankFilter = (r: UsageRank): LogSearch => {
     switch (dim) {
-      case 'scene': return { sceneCode: r.label } // 场景排行的 label 即 sceneCode
+      case 'scene': return { sceneCode: r.desc } // 场景排行：label 是名称，desc 才是 sceneCode
       case 'version': return { versionId: String(r.id) }
       case 'model': return { modelId: String(r.id) }
       default: return { apiKeyId: String(r.id) }
