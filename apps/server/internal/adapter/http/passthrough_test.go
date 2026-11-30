@@ -166,10 +166,13 @@ func TestResponsesExtra(t *testing.T) {
 		"reasoning":{"effort":"high"}}`), &raw)
 	out := responsesExtra(raw)
 
-	for _, k := range []string{"model", "input", "instructions", "stream", "previous_response_id", "include", "truncation", "max_output_tokens", "text", "reasoning"} {
+	for _, k := range []string{"model", "input", "instructions", "stream", "max_output_tokens", "text", "reasoning"} {
 		if _, ok := out[k]; ok {
-			t.Errorf("Responses 专有字段 %s 不应透传", k)
+			t.Errorf("已转换的字段 %s 不应再透传", k)
 		}
+	}
+	if out["previous_response_id"] != "r" || out["truncation"] != "auto" || out["include"] == nil {
+		t.Errorf("无转换的 Responses 字段应原样透传: %v", out)
 	}
 	if out["temperature"] != 0.3 || out["parallel_tool_calls"] != false || out["user"] != "u1" || out["store"] != false {
 		t.Errorf("通用字段应原样透传: %v", out)
@@ -178,8 +181,8 @@ func TestResponsesExtra(t *testing.T) {
 		t.Errorf("max_output_tokens → max_tokens: %v", out["max_tokens"])
 	}
 	tools := out["tools"].([]any)
-	if len(tools) != 1 {
-		t.Fatalf("内置工具应忽略: %v", tools)
+	if len(tools) != 2 || tools[1].(map[string]any)["type"] != "web_search" {
+		t.Fatalf("内置工具应原样保留: %v", tools)
 	}
 	fn := tools[0].(map[string]any)["function"].(map[string]any)
 	if tools[0].(map[string]any)["type"] != "function" || fn["name"] != "weather" || fn["description"] != "d" || fn["strict"] != true || fn["parameters"] == nil {
@@ -201,11 +204,11 @@ func TestResponsesExtra(t *testing.T) {
 
 func TestResponsesExtraToolChoiceWithoutTools(t *testing.T) {
 	out := responsesExtra(map[string]any{"tool_choice": "auto", "tools": []any{map[string]any{"type": "web_search"}}})
-	if _, ok := out["tools"]; ok {
-		t.Errorf("没有可映射的工具时不应输出 tools: %v", out)
+	if tools, _ := out["tools"].([]any); len(tools) != 1 || out["tool_choice"] != "auto" {
+		t.Errorf("内置工具应原样保留: %v", out)
 	}
-	if _, ok := out["tool_choice"]; ok {
-		t.Errorf("没有 tools 时不应输出 tool_choice: %v", out)
+	if _, ok := responsesExtra(map[string]any{"tool_choice": "auto"})["tool_choice"]; ok {
+		t.Error("没有 tools 时不应输出 tool_choice")
 	}
 	if responsesExtra(nil) != nil {
 		t.Error("nil 入参应返回 nil")
@@ -445,10 +448,13 @@ func TestAnthropicExtra(t *testing.T) {
 			{"type":"web_search_20250305","name":"web_search"}],
 		"tool_choice":{"type":"tool","name":"weather","disable_parallel_tool_use":true}}`), &raw)
 	out := anthropicExtra(raw)
-	for _, k := range []string{"model", "system", "messages", "stream", "thinking", "metadata", "stop_sequences"} {
+	for _, k := range []string{"model", "system", "messages", "stream", "metadata", "stop_sequences"} {
 		if _, ok := out[k]; ok {
 			t.Errorf("Anthropic 专有字段 %s 不应透传", k)
 		}
+	}
+	if _, ok := anthropicExtra(map[string]any{"mcp_servers": []any{map[string]any{"name": "m"}}})["mcp_servers"]; !ok {
+		t.Error("mcp_servers 应原样透传")
 	}
 	if out["max_tokens"] != float64(512) || out["temperature"] != 0.1 || out["top_k"] != float64(5) {
 		t.Errorf("通用字段应透传: %v", out)
@@ -457,8 +463,11 @@ func TestAnthropicExtra(t *testing.T) {
 		t.Errorf("stop / user: %v", out)
 	}
 	tools := out["tools"].([]any)
-	if len(tools) != 1 {
-		t.Fatalf("内置工具应忽略: %v", tools)
+	if len(tools) != 2 || tools[1].(map[string]any)["type"] != "web_search_20250305" {
+		t.Fatalf("内置工具应原样保留: %v", tools)
+	}
+	if out["thinking"] == nil {
+		t.Errorf("无转换的 thinking 应原样透传: %v", out)
 	}
 	fn := tools[0].(map[string]any)["function"].(map[string]any)
 	if fn["name"] != "weather" || fn["description"] != "d" || fn["parameters"] == nil {

@@ -5,12 +5,11 @@ import (
 	"strings"
 )
 
-// anthropicOnlyFields 只在 Anthropic Messages 协议存在、chat/completions 不认识的请求字段：
-// 已被转换或无对应语义，不透传给上游（其余字段一律原样透传）。
+// anthropicOnlyFields 网关自身消费、或已转换为 chat/completions 对应字段的请求字段，不再原样透传；
+// 其余字段（含 thinking、mcp_servers 等无对应转换的）一律原样透传给上游。
 var anthropicOnlyFields = []string{
 	"model", "system", "messages", "stream", "debug", "biz_id",
-	"tools", "tool_choice", "stop_sequences", "thinking", "metadata",
-	"mcp_servers", "container", "service_tier", "context_management",
+	"tools", "tool_choice", "stop_sequences", "metadata",
 }
 
 // anthropicExtra 把 Anthropic 请求体中除消息外的字段转换为 chat/completions 的对应字段，其余字段原样透传。
@@ -56,7 +55,7 @@ func anthropicExtra(raw map[string]any) map[string]any {
 }
 
 // anthropicChatTools 把 Anthropic 的自定义工具转为 chat 的 function 工具；
-// web_search 等服务端内置工具在 chat 协议中没有对应物，忽略。
+// web_search 等服务端内置工具在 chat 协议中没有对应物，原样保留交给上游处理。
 func anthropicChatTools(v any) []any {
 	list, _ := v.([]any)
 	out := make([]any, 0, len(list))
@@ -66,6 +65,7 @@ func anthropicChatTools(v any) []any {
 			continue
 		}
 		if typ, _ := t["type"].(string); typ != "" && typ != "custom" {
+			out = append(out, t)
 			continue
 		}
 		fn := map[string]any{"name": t["name"], "parameters": t["input_schema"]}
