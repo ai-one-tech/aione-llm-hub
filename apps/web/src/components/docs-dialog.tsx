@@ -221,6 +221,27 @@ export function DocsDialog() {
     "input": [{"role": "user", "content": "{\\"key\\": \\"value\\"}"}]
   }'`
 
+  const curlMedia = `curl -X POST '${origin}/v1/chat/completions' \\
+  -H 'Authorization: Bearer <API_KEY>' \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "model": "<sceneCode>",
+    "messages": [{"role": "user", "content": [
+      {"type": "text", "text": "{\\"page_no\\": 3}"},
+      {"type": "image_url",
+       "image_url": {"url": "data:image/jpeg;base64,..."},
+       "x_source_url": "https://oss.example.com/p3.jpg"},
+      {"type": "input_audio",
+       "input_audio": {"data": "<base64>", "format": "mp3"},
+       "x_source_url": "https://oss.example.com/a.mp3"},
+      {"type": "video_url",
+       "video_url": {"url": "https://oss.example.com/v.mp4"}},
+      {"type": "file",
+       "file": {"filename": "doc.pdf", "file_data": "data:application/pdf;base64,..."},
+       "x_source_url": "https://oss.example.com/doc.pdf"}
+    ]}]
+  }'`
+
   const curlEmbeddings = `curl -X POST '${origin}/v1/embeddings' \\
   -H 'Authorization: Bearer <API_KEY>' \\
   -H 'Content-Type: application/json' \\
@@ -374,6 +395,33 @@ export function DocsDialog() {
                     </li>
                     <li>
                       OpenAI SDK 调用：<code>client.embeddings.create(model=&lt;sceneCode&gt;, input=...)</code>，base_url 同为 <code>{origin}/v1</code>。
+                    </li>
+                  </ul>
+                </Section>
+                <Section title='7. 多模态输入（图片 / 音频 / 视频 / 文件）与 x_source_url'>
+                  <p className='text-sm text-muted-foreground'>
+                    最后一条 user 消息的 <code>content</code> 用数组：<code>text</code> 片段放变量 JSON，其余片段放媒体。网关渲染模板后，把媒体片段挂到最后一条 user 消息上再发给上游；
+                    场景绑定的模型须支持对应输入。
+                  </p>
+                  <CodeBlock code={curlMedia} />
+                  <ul className='list-disc space-y-1 ps-5 text-xs text-muted-foreground'>
+                    <li>
+                      片段类型：<code>image_url</code>（URL 或 base64 data URL）、<code>input_audio</code>（<code>data</code> 为纯 base64，<code>format</code> 为 wav / mp3）、
+                      <code>video_url</code>（OpenAI 官方不支持，仅部分兼容上游支持）、<code>file</code>（<code>file_data</code> 为 data URL，或 <code>file_id</code>）。
+                      Responses 协议对应 <code>input_image</code> / <code>input_file</code>，Anthropic 协议对应 <code>image</code> / <code>document</code> 块，同样支持 <code>x_source_url</code>。
+                    </li>
+                    <li>
+                      <code>x_source_url</code>（可选）：媒体的原始 http(s) 地址。可与片段类型字段同级，也可放在 <code>image_url</code> / <code>file</code> 等内层对象里。
+                      转发上游前会被剥离，不会到达上游；调用日志只保存这个地址，不保存 base64，评测回放时可据此重新下载。
+                    </li>
+                    <li>
+                      不传 <code>x_source_url</code> 时：若片段本身是 http(s) 地址则记录它；传的是 base64 则日志里没有来源，只留类型、mime 与长度。
+                    </li>
+                    <li>
+                      日志的原始请求（debug / GLOBAL_DEBUG）中，base64 内容一律替换为占位；请求体上限由 <code>MAX_REQUEST_BODY_BYTES</code> 控制（默认 64 MiB）。
+                    </li>
+                    <li>
+                      Anthropic 类型上游：<code>file</code> 转为 document 块（PDF 等），<code>file_id</code>、音频、视频不支持，会返回错误而非静默丢弃。
                     </li>
                   </ul>
                 </Section>

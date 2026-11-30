@@ -108,7 +108,7 @@ func newChatMessage(role string, content any) ChatMessage {
 	return ChatMessage{Role: role, Content: content, Raw: map[string]any{"role": role, "content": content}}
 }
 
-// responsesMessage 把 Responses 的 message 条目转为 chat 消息：input_text / output_text → text，input_image → image_url。
+// responsesMessage 把 Responses 的 message 条目转为 chat 消息：input_text / output_text → text，input_image → image_url，input_file → file；其余类型（音频、视频等）原样保留。
 func responsesMessage(role string, content any) ChatMessage {
 	parts, ok := content.([]any)
 	if !ok {
@@ -141,7 +141,25 @@ func chatParts(parts []any) []any {
 			if d, ok := m["detail"]; ok {
 				img["detail"] = d
 			}
-			out = append(out, map[string]any{"type": "image_url", "image_url": img})
+			part := map[string]any{"type": "image_url", "image_url": img}
+			if src, ok := m["x_source_url"]; ok { // 网关扩展：媒体原始地址
+				part["x_source_url"] = src
+			}
+			out = append(out, part)
+		case "input_file":
+			file := map[string]any{}
+			for _, k := range []string{"file_data", "file_id", "file_url", "filename"} {
+				if v, ok := m[k]; ok {
+					file[k] = v
+				}
+			}
+			part := map[string]any{"type": "file", "file": file}
+			if src, ok := m["x_source_url"]; ok {
+				part["x_source_url"] = src
+			}
+			out = append(out, part)
+		default: // input_audio、video_url 等：网关不认识的片段原样交给上游，不静默丢弃
+			out = append(out, m)
 		}
 	}
 	return out

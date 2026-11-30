@@ -51,6 +51,7 @@ type CallLogDetailDTO struct {
 	APIPath            string                 `json:"apiPath"`
 	SceneName          string                 `json:"sceneName"`
 	InputVars          map[string]any         `json:"inputVars"`
+	Images             []domain.ImageRef      `json:"images"`
 	RenderedMessages   []domain.PromptMessage `json:"renderedMessages"`
 	Response           string                 `json:"response"`
 	ClientRequest      string                 `json:"clientRequest"`
@@ -203,7 +204,7 @@ func (h *callLogHandler) get(c *gin.Context) {
 		return
 	}
 	c.JSON(200, CallLogDetailDTO{
-		CallLogItemDTO: toLogItemDTO(&d.CallLogItem), APIPath: d.APIPath, SceneName: d.SceneName, InputVars: d.InputVars,
+		CallLogItemDTO: toLogItemDTO(&d.CallLogItem), APIPath: d.APIPath, SceneName: d.SceneName, InputVars: d.InputVars, Images: d.Images,
 		RenderedMessages: d.RenderedMessages, Response: d.Response, ClientRequest: d.ClientRequest, RawRequest: d.RawRequest, RawResponse: d.RawResponse,
 		RawRequestPath: d.RawRequestPath, RawRequestHeaders: d.RawRequestHeaders, RawResponseStatus: d.RawResponseStatus, RawResponseHeaders: d.RawResponseHeaders, ErrorMsg: d.ErrorMsg,
 	})

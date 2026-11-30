@@ -81,7 +81,7 @@ func anthropicChatTools(v any) []any {
 }
 
 // anthropicToChat 把 Anthropic 的 messages 转为 chat 消息：
-// text → text 片段，image → image_url，assistant 的 tool_use → tool_calls，user 的 tool_result → tool 消息；thinking 等块忽略。
+// text → text 片段，image → image_url，document → file，assistant 的 tool_use → tool_calls，user 的 tool_result → tool 消息；thinking 等块忽略。
 func anthropicToChat(msgs []ChatMessage) []ChatMessage {
 	out := make([]ChatMessage, 0, len(msgs))
 	for _, m := range msgs {
@@ -108,7 +108,15 @@ func anthropicBlocksToChat(role string, blocks []any) []ChatMessage {
 			parts = append(parts, map[string]any{"type": "text", "text": blk["text"]})
 		case "image":
 			if url := anthropicImageURL(blk["source"]); url != "" {
-				parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
+				part := map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}}
+				if src, ok := blk["x_source_url"]; ok {
+					part["x_source_url"] = src
+				}
+				parts = append(parts, part)
+			}
+		case "document":
+			if part := anthropicDocumentPart(blk); part != nil {
+				parts = append(parts, part)
 			}
 		case "tool_use":
 			args, _ := json.Marshal(blk["input"])
@@ -176,6 +184,30 @@ func anthropicImageURL(src any) string {
 		return u
 	}
 	return ""
+}
+
+// anthropicDocumentPart 把 document 块转为 chat 的 file 片段：base64 转为 data URL，url 来源放入 file_url。
+func anthropicDocumentPart(blk map[string]any) map[string]any {
+	src, _ := blk["source"].(map[string]any)
+	file := map[string]any{}
+	switch src["type"] {
+	case "base64":
+		mt, _ := src["media_type"].(string)
+		data, _ := src["data"].(string)
+		file["file_data"] = "data:" + mt + ";base64," + data
+	case "url":
+		file["file_url"] = src["url"]
+	default:
+		return nil
+	}
+	if t, ok := blk["title"]; ok {
+		file["filename"] = t
+	}
+	part := map[string]any{"type": "file", "file": file}
+	if s, ok := blk["x_source_url"]; ok {
+		part["x_source_url"] = s
+	}
+	return part
 }
 
 // anthropicResultText tool_result 的 content：字符串，或 text 块数组（取文本拼接）。

@@ -18,7 +18,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.SessionTTLHours != 12 || c.LogQueueSize != 10000 || c.MaxRequestBodyBytes != 1<<20 {
+	if c.SessionTTLHours != 12 || c.LogQueueSize != 10000 || c.MaxRequestBodyBytes != 64<<20 {
 		t.Fatalf("默认值不符: %+v", c)
 	}
 }

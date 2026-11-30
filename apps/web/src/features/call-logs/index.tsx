@@ -4,7 +4,7 @@ import { RotateCcw, Search as SearchIcon } from 'lucide-react'
 import { apiKeyApi, callLogApi, modelApi, sceneApi } from '@/api/client'
 import type { CallLogItem, CallLogQuery } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
-import { fmtTime } from '@/lib/format'
+import { fmtNum, fmtTime, fmtTokens } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -179,8 +179,8 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
                     <div className='text-xs text-muted-foreground'>{l.entryType === 'openai' ? 'OpenAI' : '自有'}{l.stream && ' · 流式'}{l.source === 'playground' && <Badge variant='secondary' className='ms-1'>测试</Badge>}</div>
                   </TableCell>
                   <TableCell><StatusBadge status={l.status} /></TableCell>
-                  <TableCell className='text-end tabular-nums'>
-                    {l.promptTokens} / {l.completionTokens}{l.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈</span>}
+                  <TableCell className='text-end tabular-nums' title={`${fmtNum(l.promptTokens)} / ${fmtNum(l.completionTokens)}`}>
+                    {fmtTokens(l.promptTokens)} / {fmtTokens(l.completionTokens)}{l.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈</span>}
                   </TableCell>
                   <TableCell className='text-end tabular-nums'>{l.latencyMs} ms</TableCell>
                 </TableRow>

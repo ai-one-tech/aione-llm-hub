@@ -35,6 +35,9 @@ type Input struct {
 	// RawMessages 非空（与 Messages 同时设置）时，作为上游 messages 原样发出，保留 tool_calls、tool_call_id、
 	// 多模态 content 等所有字段；Messages 仅用于日志与 token 估算。
 	RawMessages []map[string]any
+	// MediaParts 渲染 Scene 模板时，调用方在最后一条 user 消息里附带的多媒体内容片段（图片、音频、视频、文件），
+	// 渲染后挂到最后一条 user 消息上；片段上的 x_source_url 扩展字段转发上游前剥离。
+	MediaParts []map[string]any
 	// TailMessages 渲染 Scene 模板时，追加在模板消息之后的原始消息（工具调用的 assistant/tool 续接消息）。
 	TailMessages []map[string]any
 	// Extra 调用方请求体中除 model/messages/stream 外的其余字段（tools、tool_choice 等），透传给上游；
@@ -187,19 +190,24 @@ func EstimateTokens(s string) int {
 // 渲染模板时在模板消息后追加原始的工具调用续接消息。
 func upstreamMessages(in Input, rendered []domain.PromptMessage) any {
 	if len(in.RawMessages) > 0 {
-		return in.RawMessages
+		return stripMediaExt(in.RawMessages)
 	}
-	if len(in.TailMessages) > 0 {
-		out := make([]any, 0, len(rendered)+len(in.TailMessages))
+	if len(in.MediaParts) == 0 && len(in.TailMessages) == 0 {
+		return rendered
+	}
+	var out []any
+	if len(in.MediaParts) > 0 {
+		out = withMedia(rendered, in.MediaParts)
+	} else {
+		out = make([]any, 0, len(rendered)+len(in.TailMessages))
 		for _, m := range rendered {
 			out = append(out, m)
 		}
-		for _, m := range in.TailMessages {
-			out = append(out, m)
-		}
-		return out
 	}
-	return rendered
+	for _, m := range stripMediaExt(in.TailMessages) {
+		out = append(out, m)
+	}
+	return out
 }
 
 // BuildUpstreamBody 合并 Scene 调用参数、上游模型名与消息，构造发往上游的请求体（评测回放共用）。
@@ -286,6 +294,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 		rendered = domain.RenderLenient(rt.Version.Messages, rt.Version.Variables, in.Variables)
 	}
 	ev.RenderedMessages = rendered
+	ev.ImageRefs = mediaRefs(in)
 
 	targets := []*domain.ResolvedModel{&rt.Primary}
 	if rt.Fallback != nil {
@@ -347,7 +356,7 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 	// 仅 debug 调用记录原始请求/响应，且只保留最后一次尝试
 	if debug {
 		rb, _ := json.Marshal(req.Body)
-		ev.RawRequest, ev.RawResponse = string(rb), ""
+		ev.RawRequest, ev.RawResponse = RedactDataURLs(string(rb)), "" // 媒体 base64 不入日志
 		ev.RawResponseStatus, ev.RawResponseHeaders = 0, nil
 		if u, ok := prov.(port.RequestURLer); ok {
 			ev.RawRequestPath = u.RequestURL(req.BaseURL)
@@ -456,9 +465,10 @@ func clientRequestJSON(in Input) string {
 		}
 		headers[k] = v
 	}
-	var body any = in.ClientBody
-	if json.Valid([]byte(in.ClientBody)) { // 合法 JSON 时内嵌为对象，避免转义后难读
-		body = json.RawMessage(in.ClientBody)
+	clientBody := RedactDataURLs(in.ClientBody) // 媒体 base64 不入日志；x_source_url 原样保留
+	var body any = clientBody
+	if json.Valid([]byte(clientBody)) { // 合法 JSON 时内嵌为对象，避免转义后难读
+		body = json.RawMessage(clientBody)
 	}
 	b, _ := json.Marshal(map[string]any{"path": in.APIPath, "headers": headers, "body": body})
 	return capRaw(string(b))

@@ -65,7 +65,7 @@ docker build -t aione-llm-hub .
 | `LOG_RETENTION_DAYS` | 否 | 请求日志保留天数，默认 30 |
 | `GLOBAL_DEBUG` | 否 | 全局记录 debug 日志，默认 false；开启后所有调用都记录原始请求/响应，但不在响应中附带 debug 内容（需请求显式传 debug=true） |
 | `LOG_QUEUE_SIZE` | 否 | 日志异步队列容量，默认 10000 |
-| `MAX_REQUEST_BODY_BYTES` | 否 | 调用入口请求体上限，默认 1048576 |
+| `MAX_REQUEST_BODY_BYTES` | 否 | 调用入口请求体上限，默认 67108864（64 MiB，需容纳 base64 图片）；反向代理的 `client_max_body_size` 须不小于该值 |
 | `SESSION_TTL_HOURS` | 否 | 管理端会话有效期，默认 12 |
 | `SWAGGER_ENABLED` | 否 | 是否开放 `/swagger/index.html`，`prod` / `local-prod` 默认关闭 |
 | `WEB_DIST_DIR` | 否 | 前端静态资源目录，镜像内默认 `/app/web`；留空则不托管 |

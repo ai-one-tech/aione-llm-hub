@@ -14,7 +14,7 @@ import {
 import { usageApi } from '@/api/client'
 import type { UsageRank } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
-import { fmtNum } from '@/lib/format'
+import { fmtNum, fmtTokens } from '@/lib/format'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -29,7 +29,7 @@ const DIMS = { scene: '场景', version: '版本', model: '模型', apiKey: '虚
 
 type LogSearch = { sceneCode?: string; versionId?: string; modelId?: string; apiKeyId?: string; status?: string; from?: string; to?: string }
 
-function Stat({ title, value, sub, onClick }: { title: string; value: string; sub?: string; onClick?: () => void }) {
+function Stat({ title, value, sub, raw, onClick }: { title: string; value: string; sub?: string; raw?: string; onClick?: () => void }) {
   return (
     <Card
       className={onClick ? 'cursor-pointer transition-colors hover:bg-muted/50' : undefined}
@@ -38,7 +38,7 @@ function Stat({ title, value, sub, onClick }: { title: string; value: string; su
     >
       <CardHeader className='pb-2'><CardTitle className='text-sm font-medium text-muted-foreground'>{title}</CardTitle></CardHeader>
       <CardContent>
-        <div className='text-2xl font-bold tabular-nums'>{value}</div>
+        <div className='text-2xl font-bold tabular-nums' title={raw}>{value}</div>
         {sub && <p className='text-xs text-muted-foreground'>{sub}</p>}
       </CardContent>
     </Card>
@@ -102,8 +102,8 @@ export function Dashboard() {
         <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
           <Stat title='调用次数' value={fmtNum(calls)} onClick={() => goLogs()} />
           <Stat title='失败率' value={`${failRate}%`} sub={`失败 ${fmtNum(sum('failCount'))} 次`} onClick={() => goLogs({ status: 'failed' })} />
-          <Stat title='总 token' value={fmtNum(sum('totalTokens'))} onClick={() => goLogs()} />
-          <Stat title='输入 / 输出 token' value={`${fmtNum(sum('promptTokens'))} / ${fmtNum(sum('completionTokens'))}`} onClick={() => goLogs()} />
+          <Stat title='总 token' value={fmtTokens(sum('totalTokens'))} raw={fmtNum(sum('totalTokens'))} onClick={() => goLogs()} />
+          <Stat title='输入 / 输出 token' value={`${fmtTokens(sum('promptTokens'))} / ${fmtTokens(sum('completionTokens'))}`} raw={`${fmtNum(sum('promptTokens'))} / ${fmtNum(sum('completionTokens'))}`} onClick={() => goLogs()} />
         </div>
 
         <Card className='mt-4'>
@@ -116,8 +116,8 @@ export function Dashboard() {
                 <BarChart data={chart} style={{ cursor: 'pointer' }}>
                   <CartesianGrid strokeDasharray='3 3' vertical={false} />
                   <XAxis dataKey='label' tick={tick} tickLine={false} axisLine={false} />
-                  <YAxis tick={tick} tickLine={false} axisLine={false} width={56} />
-                  <Tooltip contentStyle={tick} itemStyle={tick} labelStyle={tick} />
+                  <YAxis tick={tick} tickLine={false} axisLine={false} width={56} tickFormatter={fmtTokens} />
+                  <Tooltip formatter={(v) => `${fmtTokens(Number(v))}（${fmtNum(Number(v))}）`} contentStyle={tick} itemStyle={tick} labelStyle={tick} />
                   <Legend wrapperStyle={tick} />
                   <Bar dataKey='promptTokens' name='输入 token' stackId='t' fill='var(--chart-1)' onClick={onBar} />
                   <Bar dataKey='completionTokens' name='输出 token' stackId='t' fill='var(--chart-2)' radius={[4, 4, 0, 0]} onClick={onBar} />
@@ -167,9 +167,9 @@ export function Dashboard() {
                         >{fmtNum(r.failCount)}</button>
                       ) : fmtNum(r.failCount)}
                     </TableCell>
-                    <TableCell className='text-end tabular-nums'>{fmtNum(r.promptTokens)}</TableCell>
-                    <TableCell className='text-end tabular-nums'>{fmtNum(r.completionTokens)}</TableCell>
-                    <TableCell className='text-end font-medium tabular-nums'>{fmtNum(r.totalTokens)}</TableCell>
+                    <TableCell className='text-end tabular-nums' title={fmtNum(r.promptTokens)}>{fmtTokens(r.promptTokens)}</TableCell>
+                    <TableCell className='text-end tabular-nums' title={fmtNum(r.completionTokens)}>{fmtTokens(r.completionTokens)}</TableCell>
+                    <TableCell className='text-end font-medium tabular-nums' title={fmtNum(r.totalTokens)}>{fmtTokens(r.totalTokens)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

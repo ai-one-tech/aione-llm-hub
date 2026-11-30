@@ -56,7 +56,7 @@ func (r *callLogRepository) WriteBatch(ctx context.Context, events []*domain.Cal
 	agg := map[usageKey]*usageVal{}
 	logs := &pgx.Batch{}
 	for _, e := range events {
-		input, _ := json.Marshal(map[string]any{"variables": e.InputVars, "renderedMessages": e.RenderedMessages, "clientRequest": e.ClientRequest, "rawRequest": e.RawRequest, "rawRequestPath": e.RawRequestPath, "rawRequestHeaders": e.RawRequestHeaders, "apiPath": e.APIPath})
+		input, _ := json.Marshal(map[string]any{"variables": e.InputVars, "images": e.ImageRefs, "renderedMessages": e.RenderedMessages, "clientRequest": e.ClientRequest, "rawRequest": e.RawRequest, "rawRequestPath": e.RawRequestPath, "rawRequestHeaders": e.RawRequestHeaders, "apiPath": e.APIPath})
 		output, _ := json.Marshal(map[string]any{"content": e.Response, "rawResponse": e.RawResponse, "rawResponseStatus": e.RawResponseStatus, "rawResponseHeaders": e.RawResponseHeaders})
 		logs.Queue(insertCallLogSQL, e.WorkspaceID, e.TraceID, e.ApiKeyID, e.EntryType, e.BizID, e.SceneID, e.SceneCode,
 			e.SceneVersionID, e.VersionNo, e.ModelID, input, output, e.PromptTokens, e.CompletionTokens, e.Status, e.ErrorMsg,
@@ -192,6 +192,7 @@ func (r *callLogRepository) Get(ctx context.Context, workspaceID, id int64) (*do
 		}
 		var in struct {
 			Variables        map[string]any         `json:"variables"`
+			Images           []domain.ImageRef      `json:"images"`
 			RenderedMessages []domain.PromptMessage `json:"renderedMessages"`
 			ClientRequest    string                 `json:"clientRequest"`
 			RawRequest       string                 `json:"rawRequest"`
@@ -201,6 +202,7 @@ func (r *callLogRepository) Get(ctx context.Context, workspaceID, id int64) (*do
 		}
 		_ = json.Unmarshal(row.Input, &in)
 		out.InputVars, out.RenderedMessages, out.RawRequest = in.Variables, in.RenderedMessages, in.RawRequest
+		out.Images = in.Images
 		out.ClientRequest = in.ClientRequest
 		out.RawRequestPath, out.RawRequestHeaders = in.RawRequestPath, in.RawRequestHdrs
 		out.APIPath = in.APIPath

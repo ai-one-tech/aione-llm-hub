@@ -30,7 +30,8 @@ import { SceneTypeBadge } from '@/features/scenes/scene-type-badge'
 import { VersionDialog, type VersionDialogState } from '@/features/scenes/version-dialog'
 import { MessageCard, Panel, PrettyPre } from '@/features/call-logs/shared'
 import { loadPrefs, putDraft, savePrefs, type SceneDraft } from './prefs'
-import { type CallOptions, type InputValues, PROTOCOLS, type Protocol, buildUserContent, errorText, listScenes, makeClient, runCall, runEmbedding } from './chat'
+import { AttachmentChips, AttachmentPicker } from './attachments'
+import { type Attachment, type AttachmentRef, type CallOptions, type InputValues, PROTOCOLS, type Protocol, buildUserContent, checkSourceUrl, errorText, listScenes, makeClient, previewStore, previewsFromDebug, runCall, runEmbedding, toRef } from './chat'
 
 const MODE_LABEL: Record<PlaygroundInputMode, string> = { form: '变量表单', json: '原始 JSON', text: '纯文本' }
 
@@ -104,7 +105,9 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   const [viewingVersion, setViewingVersion] = useState(false)
   const [versionDialog, setVersionDialog] = useState<VersionDialogState | null>(null)
   const [dimensions, setDimensions] = useState('') // 嵌入场景的 dimensions，空串 = 不传
-  const [live, setLive] = useState<{ user: string; content: string } | null>(null)
+  const [live, setLive] = useState<{ user: string; content: string; media: AttachmentRef[]; previews: string[] } | null>(null)
+  // 多模态附件只保留在内存：文件内容不随会话保存，会话里只记摘要（含 x_source_url）
+  const [attachments, setAttachments] = useState<Attachment[]>([])
   const [keyLost, setKeyLost] = useState(false)
   const [renaming, setRenaming] = useState<PlaygroundSession | null>(null)
   const [removing, setRemoving] = useState<PlaygroundSession | null>(null)
@@ -228,7 +231,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   }
   const changeScene = (v: string) => { setScene(v); applyDraft(draftsRef.current[v]) }
 
-  const newSession = () => { autoOpenedRef.current = true; setBooting(false); setActiveId(null); setMessages([]); setLive(null) }
+  const newSession = () => { autoOpenedRef.current = true; setBooting(false); setActiveId(null); setMessages([]); setLive(null); setAttachments([]) }
 
   const openSession = async (s: PlaygroundSession) => {
     try {
@@ -295,18 +298,23 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
       if (built.error !== undefined) { toast.error(built.error); return }
       content = built.content
     }
+    const media = isEmbedding ? [] : attachments
+    const badSource = media.map(checkSourceUrl).find(Boolean)
+    if (badSource) { toast.error(badSource); return }
+    const refs = media.map(toRef)
     const ctl = new AbortController()
     abortRef.current = ctl
-    setLive({ user: content, content: '' })
+    setLive({ user: content, content: '', media: refs, previews: media.map((a) => a.dataUrl) })
     const r = isEmbedding
       ? await runEmbedding(client, model, content, dimensions, opt, ctl.signal)
-      : await runCall(client, model, content, opt, ctl.signal, (acc) => setLive({ user: content, content: acc }))
+      : await runCall(client, model, content, { ...opt, media }, ctl.signal, (acc) => setLive({ user: content, content: acc, media: refs, previews: media.map((a) => a.dataUrl) }))
     abortRef.current = null
     setLive(null)
 
     const sync = { apiKeyId: Number(keyId), sceneCode: scene, inputMode: isEmbedding ? 'text' as const : input.mode, options: { protocol: opt.protocol, stream: opt.stream, debug: opt.debug, versionNo: chosenNo, onlyKey, bizId: opt.bizId, ...(isEmbedding ? { dimensions: dimensions.trim() } : {}), input: { form: input.form, json: input.json, text: input.text } } }
     const batch: PlaygroundMessageInput[] = [
-      { role: 'user', content, bizId: opt.bizId.trim() },
+      // 附件摘要放在 user 消息的 debug 字段（不含文件内容）
+      { role: 'user', content, bizId: opt.bizId.trim(), debug: refs.length ? { attachments: refs } : null },
       {
         role: 'assistant', content: r.content, status: r.status, errorMsg: r.errorMsg, traceId: r.traceId, bizId: opt.bizId.trim(),
         latencyMs: r.latencyMs, firstTokenMs: r.firstTokenMs, promptTokens: r.promptTokens, completionTokens: r.completionTokens, debug: r.debug ?? null, rawResponse: r.rawResponse,
@@ -322,12 +330,16 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
         setActiveId(sid)
       }
       const saved = await playgroundApi.append(sid, { ...sync, messages: batch })
+      const uid = saved.messages.find((x) => x.role === 'user')?.id
+      if (uid != null && media.length) previewStore.set(uid, media.map((a) => a.dataUrl))
       setMessages((m) => [...m, ...saved.messages])
       qc.invalidateQueries({ queryKey: sessionsKey })
     } catch {
       // 保存失败不影响本次结果展示
       toast.error('调用已完成，但保存到会话失败')
       const now = new Date().toISOString()
+      const localUser = localId - 1 // 下面 batch 第一条 user 消息将使用的临时 ID
+      if (media.length) previewStore.set(localUser, media.map((x) => x.dataUrl))
       setMessages((m) => [...m, ...batch.map((b) => ({
         id: --localId, role: b.role, content: b.content ?? '', status: b.status ?? 'success', errorMsg: b.errorMsg ?? '', traceId: b.traceId ?? '',
         bizId: b.bizId ?? '', latencyMs: b.latencyMs ?? 0, firstTokenMs: b.firstTokenMs ?? 0, promptTokens: b.promptTokens ?? 0,
@@ -514,6 +526,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
                   <Textarea className='min-h-28 max-h-[calc(20lh+1rem+2px)] overflow-y-auto' value={input.text} onChange={(e) => setInput((s) => ({ ...s, text: e.target.value }))} />
                 </Field>
               )}
+              <AttachmentPicker value={attachments} onChange={setAttachments} disabled={!!live} />
 
                 </>
               )}
@@ -546,6 +559,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
               {live && (
                 <RoundShell no={rounds.length + 1} time='进行中'>
                   <MessageCard role='user' content={live.user} />
+                  <AttachmentChips items={live.media} previews={live.previews} />
                   <div className='space-y-2 rounded-md bg-muted p-3'>
                     <Badge variant='outline'>assistant · 生成中…</Badge>
                     <PrettyPre className='text-sm break-words whitespace-pre-wrap' text={live.content || '…'} />
@@ -622,7 +636,7 @@ function RoundItem({ no, round }: { no: number; round: Round }) {
   const emb = isEmbeddingResult(round.assistant)
   return (
     <RoundShell no={no} time={fmtTime(first?.createdAt)}>
-      {round.user && <MessageItem m={round.user} embedding={emb} />}
+      {round.user && <MessageItem m={round.user} embedding={emb} debug={round.assistant?.debug} />}
       {round.assistant && <MessageItem m={round.assistant} embedding={emb} />}
     </RoundShell>
   )
@@ -633,8 +647,16 @@ function isEmbeddingResult(m?: PlaygroundMessage) {
   return !!m?.rawResponse && /"object":\s*"embedding"/.test(m.rawResponse)
 }
 
-function MessageItem({ m, embedding }: { m: PlaygroundMessage; embedding: boolean }) {
-  if (m.role === 'user') return <MessageCard role={embedding ? '输入' : 'user'} content={m.content} />
+function MessageItem({ m, embedding, debug }: { m: PlaygroundMessage; embedding: boolean; debug?: unknown }) {
+  if (m.role === 'user') {
+    const files = (m.debug as { attachments?: AttachmentRef[] } | null)?.attachments ?? []
+    return (
+      <>
+        <MessageCard role={embedding ? '输入' : 'user'} content={m.content} />
+        <AttachmentChips items={files} previews={previewStore.get(m.id) ?? previewsFromDebug(debug, files)} />
+      </>
+    )
+  }
   const dbg = m.debug == null ? '' : JSON.stringify(m.debug, null, 2)
   return (
     <div className='space-y-2 rounded-md bg-muted p-3'>

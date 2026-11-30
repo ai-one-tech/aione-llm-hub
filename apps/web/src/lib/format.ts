@@ -8,3 +8,14 @@ export function fmtTime(t?: string | null) {
 export function fmtNum(n?: number | null) {
   return (n ?? 0).toLocaleString('zh-CN')
 }
+
+/** token 数自动换算单位：≥1B 用 B，≥1M 用 M，≥1K 用 K，否则原样。 */
+export function fmtTokens(n?: number | null) {
+  const v = n ?? 0
+  const abs = Math.abs(v)
+  const trim = (x: number) => String(Number(x.toFixed(2)))
+  if (abs >= 1e9) return `${trim(v / 1e9)}B`
+  if (abs >= 1e6) return `${trim(v / 1e6)}M`
+  if (abs >= 1e3) return `${trim(v / 1e3)}K`
+  return fmtNum(v)
+}

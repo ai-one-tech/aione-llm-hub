@@ -313,6 +313,30 @@ func rawMessages(msgs []ChatMessage) []map[string]any {
 	return out
 }
 
+// lastUserMedia 取最后一条 user 消息 content 数组里的多媒体片段（图片、音频、视频、文件）。
+// 变量模式下这些片段由网关挂到渲染后的最后一条 user 消息上；片段原样保留（含 x_source_url 扩展字段）。
+func lastUserMedia(msgs []ChatMessage) []map[string]any {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role != "user" {
+			continue
+		}
+		parts, ok := msgs[i].Content.([]any)
+		if !ok {
+			return nil
+		}
+		var out []map[string]any
+		for _, p := range parts {
+			if m, ok := p.(map[string]any); ok {
+				if gateway.IsMediaPart(m) {
+					out = append(out, m)
+				}
+			}
+		}
+		return out
+	}
+	return nil
+}
+
 // tailMessages 渲染 Scene 模板时，最后一条 user 消息之后的 assistant / tool 消息（工具调用续接），
 // 追加在模板消息之后，使「模型发起工具调用 → 返回工具结果」的多轮流程可以继续。
 func tailMessages(msgs []ChatMessage) []map[string]any {
@@ -421,6 +445,7 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 	if len(raw) > 0 {
 		in.RawMessages = rawMessages(req.Messages)
 	} else {
+		in.MediaParts = lastUserMedia(req.Messages)
 		in.TailMessages = tailMessages(req.Messages)
 	}
 	err = h.svc.Execute(c.Request.Context(), in, sink)

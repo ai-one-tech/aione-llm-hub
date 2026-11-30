@@ -33,6 +33,7 @@ type CallLogDetail struct {
 	APIPath          string
 	SceneName        string // 场景中文名
 	InputVars        map[string]any
+	Images           []ImageRef
 	RenderedMessages []PromptMessage
 	Response         string
 	ClientRequest    string
