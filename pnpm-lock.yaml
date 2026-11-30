@@ -83,7 +83,7 @@ importers:
         specifier: ^8.21.3
         version: 8.21.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       axios:
-        specifier: ^1.15.0
+        specifier: ^1.20.0
         version: 1.20.0
       class-variance-authority:
         specifier: ^0.7.1
@@ -143,7 +143,7 @@ importers:
         specifier: ^1.4.0
         version: 1.4.0
       zod:
-        specifier: ^4.3.6
+        specifier: ^4.6.6
         version: 4.6.7
       zustand:
         specifier: ^5.0.12
@@ -228,10 +228,10 @@ importers:
         specifier: ^8.58.2
         version: 8.71.2(eslint@10.13.0(jiti@2.7.0))(typescript@6.0.3)
       vite:
-        specifier: ^8.0.8
+        specifier: ^8.1.6
         version: 8.3.4(@types/node@25.9.9)(jiti@2.7.0)(yaml@2.9.1)
       vitest:
-        specifier: ^4.1.4
+        specifier: ^4.1.11
         version: 4.1.12(@types/node@25.9.9)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(vite@8.3.4(@types/node@25.9.9)(jiti@2.7.0)(yaml@2.9.1))
       vitest-browser-react:
         specifier: ^2.2.0
