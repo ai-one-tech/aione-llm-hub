@@ -227,6 +227,34 @@ resp = client.chat.completions.create(
 print(resp.choices[0].message.content)
 ```
 
+带多媒体的调用（变量 + 图片 / 音频 / 视频 / 文件）：最后一条 user 消息的 `content` 用数组，`text` 片段放变量 JSON，其余片段放媒体。网关渲染模板后，把媒体片段挂到最后一条 user 消息上再发给上游：
+
+```python
+resp = client.chat.completions.create(
+    model="page.profile",
+    messages=[{"role": "user", "content": [
+        {"type": "text", "text": '{"page_no": 3}'},
+        {"type": "image_url",                                   # 图片：URL 或 base64 data URL
+         "image_url": {"url": "data:image/jpeg;base64,..."},
+         "x_source_url": "https://oss.example.com/p3.jpg"},     # 可选：原始地址
+        {"type": "input_audio",                                 # 音频：data 为纯 base64
+         "input_audio": {"data": "<base64>", "format": "mp3"},
+         "x_source_url": "https://oss.example.com/a.mp3"},
+        {"type": "video_url",                                   # 视频：仅部分兼容上游支持
+         "video_url": {"url": "https://oss.example.com/v.mp4"}},
+        {"type": "file",                                        # 文件（PDF 等）：data URL 或 file_id
+         "file": {"filename": "doc.pdf", "file_data": "data:application/pdf;base64,...",
+                  "x_source_url": "https://oss.example.com/doc.pdf"}},  # 也可放在内层对象里
+    ]}],
+)
+```
+
+- 支持的片段类型：`image_url` / `input_image`、`input_audio`、`audio_url`、`video_url`、`file` / `input_file`。Responses 协议用 `input_image` / `input_file`，Anthropic 协议用 `image` / `document` 块，同样支持 `x_source_url`。
+- `x_source_url` 是网关扩展字段（可选，放在片段同级或 `image_url` / `file` 等内层对象里）：转发上游前会被剥离；调用日志只保留这个地址，不保存 base64，评测回放时可据此重新下载。不传时，若片段本身是 http(s) 地址则记录它，否则日志里只留类型、mime 与长度，没有来源。
+- 请求体上限由 `MAX_REQUEST_BODY_BYTES` 控制（默认 64 MiB）；场景绑定的模型须支持对应输入。
+- 调用日志中记录的原始请求（debug / `GLOBAL_DEBUG`）里，base64 内容（data URL、`input_audio.data`、`file_data`）会被替换为占位，只保留 mime 与长度。
+- 发往 Anthropic 类型上游时：`file` 转为 document 块，`file_id`、音频、视频不支持，会返回错误而不是静默丢弃。
+
 说明：
 
 - 变量均为可选，便于其他工具做测试调用：不传变量时按场景变量默认值渲染模板（无默认值的按空串）；最后一条 user 消息不是 JSON 对象时，不渲染模板，消息原样传给上游（仍使用场景的模型、参数、重试与降级配置）。
@@ -288,6 +316,7 @@ location / {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_buffering off;
+    client_max_body_size 64m;   # 带 base64 图片的请求体较大，须不小于 MAX_REQUEST_BODY_BYTES
     proxy_read_timeout 600s;
 }
 ```

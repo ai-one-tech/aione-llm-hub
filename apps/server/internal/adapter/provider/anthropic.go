@@ -228,6 +228,13 @@ func toAnthropicContent(c any) (any, error) {
 				}
 				blocks = append(blocks, img)
 				textOnly = false
+			case "file", "input_file":
+				doc, err := toAnthropicDocument(p)
+				if err != nil {
+					return nil, err
+				}
+				blocks = append(blocks, doc)
+				textOnly = false
 			default:
 				return nil, &port.UnsupportedError{Field: "content[" + typ + "]"}
 			}
@@ -268,6 +275,35 @@ func toAnthropicImage(v any) (map[string]any, error) {
 		return map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": mime, "data": data}}, nil
 	}
 	return map[string]any{"type": "image", "source": map[string]any{"type": "url", "url": url}}, nil
+}
+
+// toAnthropicDocument 转换 file / input_file 片段：data URL 走 base64，file_url 走 url；
+// file_id 是 OpenAI 侧的文件引用，Anthropic 无法解析，返回 UnsupportedError。
+func toAnthropicDocument(p map[string]any) (map[string]any, error) {
+	file := p
+	if f, ok := p["file"].(map[string]any); ok {
+		file = f
+	}
+	field := "content[" + p["type"].(string) + "]"
+	var src map[string]any
+	if data, _ := file["file_data"].(string); data != "" {
+		rest, ok := strings.CutPrefix(data, "data:")
+		meta, b64, found := strings.Cut(rest, ",")
+		mime, _, _ := strings.Cut(meta, ";")
+		if !ok || !found || mime == "" || !strings.HasSuffix(meta, ";base64") {
+			return nil, &port.UnsupportedError{Field: field}
+		}
+		src = map[string]any{"type": "base64", "media_type": mime, "data": b64}
+	} else if u, _ := file["file_url"].(string); u != "" {
+		src = map[string]any{"type": "url", "url": u}
+	} else {
+		return nil, &port.UnsupportedError{Field: field}
+	}
+	doc := map[string]any{"type": "document", "source": src}
+	if name, _ := file["filename"].(string); name != "" {
+		doc["title"] = name
+	}
+	return doc, nil
 }
 
 // contentText 取 content 中的纯文本（system 只接受文本）。

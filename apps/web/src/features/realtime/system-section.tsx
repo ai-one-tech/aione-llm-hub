@@ -68,6 +68,8 @@ const basisBadge = (b: string) => (b ? <Badge variant='outline'>{BASIS[b] ?? b}<
 /** 系统与框架：主机/容器、Go 运行时、HTTP 框架（gin）、数据库连接池与日志队列。命中诊断规则的指标高亮。 */
 export function SystemSection({ system }: { system: RealtimeSystem }) {
   const { host, runtime, http, db, logQueue, alerts } = system
+  // 只展示开放给 LLM 调用的网关路由，管理后台等接口不在此排行（数据库仍照常记录）
+  const gatewayRoutes = http.routes.filter((r) => r.route.startsWith('/v1/'))
   const hot = (rule: string) => alerts.some((a) => a.rule === rule)
   const queuePct = logQueue.cap > 0 ? (logQueue.len / logQueue.cap) * 100 : null
   return (
@@ -167,7 +169,7 @@ export function SystemSection({ system }: { system: RealtimeSystem }) {
               ))}
             </TableBody>
           </Table>
-          {http.routes.length > 0 && (
+          {gatewayRoutes.length > 0 && (
             <div>
               <p className='mb-2 text-sm font-medium'>请求最多的路由（近 5 分钟）</p>
               <Table>
@@ -180,7 +182,7 @@ export function SystemSection({ system }: { system: RealtimeSystem }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {http.routes.map((r) => (
+                  {gatewayRoutes.map((r) => (
                     <TableRow key={r.route}>
                       <TableCell className='font-mono text-xs'>{r.route}</TableCell>
                       <TableCell className='text-right tabular-nums'>{fmtNum(r.requests)}</TableCell>

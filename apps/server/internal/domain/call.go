@@ -14,6 +14,17 @@ const (
 	CallInterrupted = "interrupted"
 )
 
+// ImageRef 调用日志中的多媒体引用（图片、音频、视频、文件）：只记录原始地址与类型、大小，不保存 base64 内容。
+// 沿用 ImageRef 名称与日志里的 images 键，兼容已落库的历史日志。
+type ImageRef struct {
+	Type   string `json:"type,omitempty"`    // 内容片段类型：image_url / input_audio / file 等
+	Source string `json:"source,omitempty"`  // 媒体原始 http(s) 地址（调用方经 x_source_url 提供，或 url 本身即 http 地址）
+	Mime   string `json:"mime,omitempty"`    // data URL 的 mime，或 input_audio 的 audio/<format>
+	Bytes  int    `json:"bytes,omitempty"`   // base64 内容的字符长度
+	Name   string `json:"name,omitempty"`    // 文件名（file / input_file）
+	FileID string `json:"file_id,omitempty"` // 上游文件 ID（file / input_file）
+}
+
 // CallEvent 一次网关调用的日志事件，由网关产出、日志 worker 消费。
 type CallEvent struct {
 	TraceID          string
@@ -29,6 +40,7 @@ type CallEvent struct {
 	VersionNo        int32
 	ModelID          int64
 	InputVars        map[string]any
+	ImageRefs        []ImageRef // 本次调用附带的多媒体引用（不含 base64）
 	RenderedMessages []PromptMessage
 	Response         string
 	ClientRequest    string // 客户端原始请求（头+体，凭证脱敏），仅 debug

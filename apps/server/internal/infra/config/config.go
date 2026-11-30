@@ -136,7 +136,7 @@ func Load() (*Config, error) {
 	} else {
 		c.LogQueueSize = int(v)
 	}
-	if v, err := getInt32(get, "MAX_REQUEST_BODY_BYTES", 1<<20); err != nil {
+	if v, err := getInt32(get, "MAX_REQUEST_BODY_BYTES", 64<<20); err != nil {
 		errs = append(errs, err)
 	} else {
 		c.MaxRequestBodyBytes = int64(v)

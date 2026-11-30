@@ -129,6 +129,7 @@ func (h *gatewayHandler) messages(c *gin.Context) {
 			in.RawMessages = append([]map[string]any{{"role": "system", "content": sys}}, in.RawMessages...)
 		}
 	} else {
+		in.MediaParts = lastUserMedia(msgs)
 		in.TailMessages = tailMessages(msgs)
 	}
 	err = h.svc.Execute(c.Request.Context(), in, sink)

@@ -25,9 +25,9 @@ concurrency:
 
 env:
   # Docker Hub 需在仓库 Settings -> Secrets and variables -> Actions 配置：
-  #   secrets.DOCKERHUB_USERNAME / secrets.DOCKERHUB_TOKEN（Docker Hub Access Token）
+  #   vars.DOCKERHUB_USERNAME / secrets.DOCKERHUB_TOKEN（Docker Hub Access Token）
   # 可选 vars.DOCKERHUB_IMAGE，默认 <用户名>/aione-llm-hub
-  IMAGE: ${{ vars.DOCKERHUB_IMAGE || format('{0}/aione-llm-hub', secrets.DOCKERHUB_USERNAME) }}
+  IMAGE: ${{ vars.DOCKERHUB_IMAGE || format('{0}/aione-llm-hub', vars.DOCKERHUB_USERNAME) }}
 
 jobs:
   build:
@@ -128,6 +128,69 @@ jobs:
           fi
           gh release upload "${TAG}" "${FILE}" "${FILE}.sha256" --clobber
 
+  # 通过 SSH 把安装包上传到静态文件服务器，同时保留两份：
+  #   aione-llm-hub-linux-x86_64-<版本号>.tar.gz   （带版本号，永久保留）
+  #   aione-llm-hub-linux-x86_64-latest.tar.gz     （固定文件名，始终指向最新版本）
+  # 需配置 secrets：DEPLOY_SSH_KEY
+  # 需配置 vars：DEPLOY_HOST / DEPLOY_USER / PACKAGE_DIR（服务器上存放安装包的目录，需已存在且部署用户可写）
+  # 可选 vars：DEPLOY_PORT（SSH 端口，默认 22）/ DEPLOY_KNOWN_HOSTS（不配则首次连接时自动信任）
+  upload:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SSH_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+      REMOTE: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+      REMOTE_DIR: ${{ vars.PACKAGE_DIR }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-package
+          path: dist
+
+      - name: 配置 SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${SSH_KEY}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # 配了 DEPLOY_KNOWN_HOSTS 则严格校验服务器身份；未配则现场扫描（等同首次连接自动信任）
+          if [[ -n "${KNOWN_HOSTS}" ]]; then
+            printf '%s\n' "${KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "${SSH_PORT}" -H "${{ vars.DEPLOY_HOST }}" > ~/.ssh/known_hosts
+          fi
+
+      - name: 上传安装包
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+          NAME: ${{ needs.build.outputs.name }}
+        run: |
+          BASE="aione-llm-hub-linux-x86_64"
+          VER="${TAG#v}" # v0.1.6 -> 0.1.6
+
+          mkdir -p upload
+          cp "dist/${NAME}.tar.gz" "upload/${BASE}-${VER}.tar.gz"
+          # 预发布版本（带 - 的 tag，如 v1.0.0-rc1）不覆盖 latest
+          if [[ "${TAG}" != *-* ]]; then
+            cp "dist/${NAME}.tar.gz" "upload/${BASE}-latest.tar.gz"
+          fi
+          # 校验文件按各自的文件名重新生成
+          (cd upload && for f in *.tar.gz; do sha256sum "$f" > "$f.sha256"; done)
+
+          # 直接拷贝到目标目录；rsync 对每个文件先写临时文件再原子重命名，下载方不会读到传了一半的文件
+          rsync -t -e "ssh -p ${SSH_PORT}" upload/* "${REMOTE}:${REMOTE_DIR}/"
+
+          {
+            echo "### 安装包已上传"
+            echo '```'
+            ls upload
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   docker:
     needs: build
     runs-on: ubuntu-latest
@@ -173,7 +236,7 @@ jobs:
 
       - uses: docker/login-action@v4
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - uses: docker/build-push-action@v7

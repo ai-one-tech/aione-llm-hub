@@ -78,6 +78,84 @@ export function buildUserContent(
   return { content: JSON.stringify(obj) }
 }
 
+// ---------- 多模态附件 ----------
+
+/** 待发送的附件：文件内容以 data URL 留在内存中，不落库；sourceUrl 对应网关扩展字段 x_source_url。 */
+export type Attachment = { id: string; name: string; mime: string; size: number; dataUrl: string; sourceUrl: string }
+/** 随会话保存的附件摘要（不含内容），sourceUrl 即 x_source_url */
+export type AttachmentRef = { name: string; mime: string; size: number; source: string }
+
+/** 刚发送的附件预览（消息 ID → data URL，与附件摘要按序对应）；只在当前页面内存里，刷新后只剩来源地址可看。 */
+export const previewStore = new Map<number, string[]>()
+
+/**
+ * 从 debug 回显（发给上游的请求）里取图片 base64，按附件摘要的顺序一一对应：
+ * 刷新后内存预览已丢失时，仍可用上游实际收到的 base64 显示图片。未开 debug 时取不到，返回空数组。
+ */
+export function previewsFromDebug(debug: unknown, refs: AttachmentRef[]): string[] {
+  const imgs: string[] = []
+  const walk = (v: unknown) => {
+    if (typeof v === 'string') { if (v.startsWith('data:image/')) imgs.push(v) }
+    else if (Array.isArray(v)) v.forEach(walk)
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk)
+  }
+  walk(debug)
+  let n = 0
+  return refs.map((r) => (r.mime.startsWith('image/') ? imgs[n++] ?? '' : ''))
+}
+
+export const MAX_FILE_BYTES = 20 * 1024 * 1024
+export const MAX_TOTAL_BYTES = 32 * 1024 * 1024 // base64 后约 43 MiB，低于网关默认请求体上限 64 MiB
+
+const EXT_MIME: Record<string, string> = { pdf: 'application/pdf', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', json: 'application/json' }
+
+/** 读取文件为附件；浏览器识别不出类型时按扩展名补 mime。 */
+export function readAttachment(file: File): Promise<Attachment> {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  const mime = file.type || EXT_MIME[ext] || 'application/octet-stream'
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader()
+    fr.onerror = () => reject(new Error(`读取失败：${file.name}`))
+    fr.onload = () => {
+      // readAsDataURL 的 mime 以浏览器识别为准，统一替换成上面补全后的 mime
+      const b64 = String(fr.result).split(',', 2)[1] ?? ''
+      resolve({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, name: file.name, mime, size: file.size, dataUrl: `data:${mime};base64,${b64}`, sourceUrl: '' })
+    }
+    fr.readAsDataURL(file)
+  })
+}
+
+/** x_source_url 必须是 http(s) 地址；返回错误文案或空串。 */
+export function checkSourceUrl(a: Attachment): string {
+  const u = a.sourceUrl.trim()
+  if (u && !/^https?:\/\/\S+$/i.test(u)) return `${a.name} 的原始地址必须是 http(s) 链接`
+  return ''
+}
+
+export const toRef = (a: Attachment): AttachmentRef => ({ name: a.name, mime: a.mime, size: a.size, source: a.sourceUrl.trim() })
+
+const audioFormat = (mime: string) => {
+  const sub = mime.split('/')[1] ?? ''
+  return sub === 'mpeg' ? 'mp3' : sub.startsWith('x-') || sub === 'wave' ? 'wav' : sub
+}
+
+/**
+ * 按协议把附件转为内容片段：图片 / 音频 / 视频 / 其他文件各用对应的片段类型，
+ * 有原始地址时写入顶层 x_source_url（网关转发上游前剥离，日志只保留该地址）。
+ */
+export function mediaPart(a: Attachment, protocol: Protocol): Record<string, unknown> {
+  const src = a.sourceUrl.trim() ? { x_source_url: a.sourceUrl.trim() } : {}
+  const kind = a.mime.split('/')[0]
+  if (kind === 'image') {
+    return protocol === 'responses' ? { type: 'input_image', image_url: a.dataUrl, ...src } : { type: 'image_url', image_url: { url: a.dataUrl }, ...src }
+  }
+  if (kind === 'audio') return { type: 'input_audio', input_audio: { data: a.dataUrl.split(',', 2)[1] ?? '', format: audioFormat(a.mime) }, ...src }
+  if (kind === 'video') return { type: 'video_url', video_url: { url: a.dataUrl }, ...src }
+  return protocol === 'responses'
+    ? { type: 'input_file', filename: a.name, file_data: a.dataUrl, ...src }
+    : { type: 'file', file: { filename: a.name, file_data: a.dataUrl }, ...src }
+}
+
 // ---------- 调用 ----------
 
 /** 对外协议的官方名称：Chat Completions（/v1/chat/completions）与 Responses（/v1/responses） */
@@ -87,7 +165,7 @@ export const PROTOCOLS: { value: Protocol; label: string; path: string }[] = [
   { value: 'responses', label: 'Responses', path: '/v1/responses' },
 ]
 
-export type CallOptions = { protocol: Protocol; stream: boolean; debug: boolean; bizId: string }
+export type CallOptions = { protocol: Protocol; stream: boolean; debug: boolean; bizId: string; /** 随最后一条 user 消息发送的附件 */ media?: Attachment[] }
 
 export type CallResult = {
   status: 'success' | 'failed' | 'interrupted'
@@ -145,7 +223,7 @@ export async function runChat(
   // debug / biz_id 是网关扩展字段，不在 SDK 类型内，SDK 会原样序列化到请求体
   const body = {
     model: scene,
-    messages: [{ role: 'user', content }],
+    messages: [{ role: 'user', content: opt.media?.length ? [{ type: 'text', text: content }, ...opt.media.map((a) => mediaPart(a, 'chat_completions'))] : content }],
     stream: opt.stream,
     ...(opt.stream ? { stream_options: { include_usage: true } } : {}),
     ...(opt.debug ? { debug: true } : {}),
@@ -228,7 +306,7 @@ export async function runResponses(
   // debug / biz_id 是网关扩展字段，不在 SDK 类型内，SDK 会原样序列化到请求体
   const body = {
     model: scene,
-    input: content,
+    input: opt.media?.length ? [{ role: 'user', content: [{ type: 'input_text', text: content }, ...opt.media.map((a) => mediaPart(a, 'responses'))] }] : content,
     ...(opt.debug ? { debug: true } : {}),
     ...(opt.bizId.trim() ? { biz_id: opt.bizId.trim() } : {}),
   }
