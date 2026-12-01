@@ -198,7 +198,8 @@ func mediaRefs(in Input) []domain.ImageRef {
 
 // withMedia 把媒体片段挂到渲染后的最后一条 user 消息上（content 变为 [text, 媒体片段...]）；
 // 渲染结果里没有 user 消息时追加一条只含媒体的 user 消息。
-func withMedia(rendered []domain.PromptMessage, media []map[string]any) []any {
+// textType 为文本片段的类型：chat 协议为 text，Responses 协议为 input_text。
+func withMedia(rendered []domain.PromptMessage, media []map[string]any, textType string) []any {
 	out := make([]any, 0, len(rendered)+1)
 	last := -1
 	for i, m := range rendered {
@@ -212,7 +213,7 @@ func withMedia(rendered []domain.PromptMessage, media []map[string]any) []any {
 	}
 	for i, m := range rendered {
 		if i == last {
-			out = append(out, map[string]any{"role": "user", "content": append([]any{map[string]any{"type": "text", "text": m.Content}}, parts...)})
+			out = append(out, map[string]any{"role": "user", "content": append([]any{map[string]any{"type": textType, "text": m.Content}}, parts...)})
 			continue
 		}
 		out = append(out, m)

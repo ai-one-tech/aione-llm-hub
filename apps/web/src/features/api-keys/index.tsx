@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { Copy, MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { apiKeyApi, sceneApi } from '@/api/client'
@@ -118,6 +119,9 @@ export function ApiKeys() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align='end'>
                         <DropdownMenuItem onSelect={() => setRevealId(k.id)}>查看</DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                          <Link to='/call-logs' search={{ apiKeyId: String(k.id) }}>查看请求日志</Link>
+                        </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setTarget(k)}>编辑</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => toggle.mutate(k)}>{k.status === 'active' ? '停用' : '启用'}</DropdownMenuItem>
                         <DropdownMenuItem variant='destructive' onSelect={() => setRemoving(k)}>删除</DropdownMenuItem>

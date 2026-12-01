@@ -380,6 +380,9 @@ func (u *anthUsage) merge(n anthUsage) {
 }
 
 func (Anthropic) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.UpstreamResponse, error) {
+	if req.Protocol == port.ProtocolResponses {
+		return nil, &port.UnsupportedError{Field: "Responses 协议（Anthropic 供应商仅支持 chat/completions 与 messages 入口）"}
+	}
 	body, err := toAnthropicBody(req.Body)
 	if err != nil {
 		return nil, err
@@ -578,6 +581,9 @@ type anthropicStream struct {
 }
 
 func (Anthropic) InvokeStream(ctx context.Context, req *port.UpstreamRequest) (port.UpstreamStream, error) {
+	if req.Protocol == port.ProtocolResponses {
+		return nil, &port.UnsupportedError{Field: "Responses 协议（Anthropic 供应商仅支持 chat/completions 与 messages 入口）"}
+	}
 	body, err := toAnthropicBody(req.Body)
 	if err != nil {
 		return nil, err

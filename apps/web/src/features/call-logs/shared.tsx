@@ -45,7 +45,7 @@ export function prettyJson(text: string): string {
 
 /** 内容按 JSON 友好展示的 <pre>（非 JSON 原样）。 */
 export function PrettyPre({ text, className }: { text: string; className?: string }) {
-  return <pre className={className ?? 'text-xs break-words whitespace-pre-wrap'}>{prettyJson(text)}</pre>
+  return <pre className={className ?? 'max-h-[250px] overflow-auto text-xs break-words whitespace-pre-wrap'}>{prettyJson(text)}</pre>
 }
 
 export function CopyButton({ text }: { text: string }) {
@@ -71,7 +71,7 @@ export function Panel({ label, text, empty = '-' }: { label: string; text?: stri
         {text ? <CopyButton text={prettyJson(text)} /> : null}
       </div>
       {text
-        ? <PrettyPre className='max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs break-words whitespace-pre-wrap' text={text} />
+        ? <PrettyPre className='max-h-[250px] overflow-auto rounded-md bg-muted p-3 text-xs break-words whitespace-pre-wrap' text={text} />
         : <div className='rounded-md bg-muted/50 p-3 text-xs text-muted-foreground'>{empty}</div>}
     </div>
   )

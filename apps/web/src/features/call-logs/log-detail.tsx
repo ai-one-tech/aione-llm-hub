@@ -1,8 +1,13 @@
 import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Download, FlaskConical } from 'lucide-react'
+import { toast } from 'sonner'
+import { copyText } from '@/lib/clipboard'
+import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { callLogApi, sceneApi } from '@/api/client'
 import { fmtTime } from '@/lib/format'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -12,6 +17,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { CopyButton, MessageCard, Panel, PanelTabs } from './shared'
 import { AddLogToDataset } from '@/features/eval-datasets/add-from-log'
 import { SceneConfigSheet } from './scene-config'
+import { parseClientRequest, toCurl, toHttp } from './export-request'
 
 // 原始内容若是 JSON 则格式化；流式响应（SSE 文本）等非 JSON 原样展示
 function pretty(raw?: string) {
@@ -72,15 +78,38 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
   const hasVars = Object.keys(vars).length > 0
   const msgs = data?.renderedMessages ?? []
   const clientReq = splitClientRequest(data?.clientRequest)
+  const exportReq = parseClientRequest(data?.clientRequest, window.location.origin)
+  const doExport = async (fmt: 'curl' | 'http') => {
+    if (!exportReq) return
+    const ok = await copyText(fmt === 'curl' ? toCurl(exportReq) : toHttp(exportReq))
+    if (ok) toast.success(`已复制 ${fmt === 'curl' ? 'curl' : 'HTTP'} 请求（API Key 请替换占位符）`)
+    else toast.error('复制失败')
+  }
   const debugHint = '本次未开启 debug，未记录'
 
   return (
     <Sheet open={id != null} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className='w-full sm:max-w-[800px]'>
+      <SheetContent className='w-full sm:max-w-[1000px]'>
         <SheetHeader>
+          {data && (
+            <div className='absolute end-12 top-3 flex items-center gap-2'>
+              <AddLogToDataset logId={data.id} sceneId={data.sceneId} sceneCode={data.sceneCode} />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size='sm' variant='outline' disabled={!exportReq} title={exportReq ? undefined : '本次未开启 debug，未记录请求'}><Download />导出</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end'>
+                  <DropdownMenuItem onClick={() => doExport('curl')}>导出 curl</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => doExport('http')}>导出 HTTP</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button size='sm' variant='outline' asChild>
+                <Link to='/playground' search={{ fromLog: data.id }}><FlaskConical />去测试</Link>
+              </Button>
+            </div>
+          )}
           <SheetTitle className='flex items-center gap-2'>调用详情{data && <StatusBadge status={data.status} />}</SheetTitle>
           <SheetDescription className='flex items-center gap-2 font-mono'>{data?.traceId}{data?.traceId && <CopyButton text={data.traceId} />}</SheetDescription>
-          {data && <div><AddLogToDataset logId={data.id} sceneId={data.sceneId} sceneCode={data.sceneCode} /></div>}
         </SheetHeader>
         <ScrollArea className='h-[calc(100vh-7rem)] px-4 [&_[data-radix-scroll-area-viewport]>div]:!block'>
           {isLoading && <p className='text-muted-foreground'>加载中…</p>}

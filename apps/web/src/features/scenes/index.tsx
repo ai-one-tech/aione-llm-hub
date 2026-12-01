@@ -4,7 +4,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronDown, Copy, Download, FileSpreadsheet, FileJson, FlaskConical, MoreHorizontal, Pencil, Plus, RotateCcw, Search as SearchIcon, Trash2, Upload, X } from 'lucide-react'
+import { ChevronDown, Copy, Download, FileSpreadsheet, FileJson, FlaskConical, MoreHorizontal, ScrollText, Pencil, Plus, RotateCcw, Search as SearchIcon, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { modelApi, providerApi, sceneApi } from '@/api/client'
 import { SceneTypeBadge } from './scene-type-badge'
@@ -302,6 +302,9 @@ export function Scenes() {
                             <Link to='/playground' search={{ scene: s.sceneCode }}><FlaskConical />测试</Link>
                           </DropdownMenuItem>
                         )}
+                        <DropdownMenuItem asChild>
+                          <Link to='/call-logs' search={{ sceneCode: s.sceneCode }}><ScrollText />查看请求日志</Link>
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => setTarget(s)}><Pencil />编辑</DropdownMenuItem>
                         <DropdownMenuItem disabled={copy.isPending} onClick={() => copy.mutate(s.id)}><Copy />复制</DropdownMenuItem>
                         <DropdownMenuItem className='text-destructive' onClick={() => setRemoving(s)}><Trash2 />删除</DropdownMenuItem>
