@@ -177,10 +177,11 @@ type anthropicSink struct {
 	finishRsn string
 	usage     *chatUsage
 
-	nBlocks int                    // 已开启的内容块数量
-	open    int                    // 当前未关闭的内容块 index，-1 表示没有
-	textIdx int                    // 当前文本块 index，-1 表示没有
-	tools   map[int]*anthropicTool // chat tool_calls 的 index → tool_use 块
+	nBlocks  int                    // 已开启的内容块数量
+	open     int                    // 当前未关闭的内容块 index，-1 表示没有
+	textIdx  int                    // 当前文本块 index，-1 表示没有
+	thinkIdx int                    // 当前 thinking 块 index，-1 表示没有
+	tools    map[int]*anthropicTool // chat tool_calls 的 index → tool_use 块
 }
 
 // anthropicTool 流式中的一个 tool_use 内容块。
@@ -192,7 +193,7 @@ type anthropicTool struct {
 }
 
 func newAnthropicSink(inner *ginSink, model string) *anthropicSink {
-	return &anthropicSink{inner: inner, model: model, open: -1, textIdx: -1}
+	return &anthropicSink{inner: inner, model: model, open: -1, textIdx: -1, thinkIdx: -1}
 }
 
 func (s *anthropicSink) SetHeader(k, v string) { s.inner.SetHeader(k, v) }
@@ -208,10 +209,11 @@ func (s *anthropicSink) WriteJSON(status int, body []byte) error {
 	if status != 200 || json.Unmarshal(body, &p) != nil {
 		return s.inner.WriteJSON(status, body)
 	}
-	var text, reason string
+	var text, reasoning, reason string
 	var calls []chatToolCall
 	if len(p.Choices) > 0 {
 		text = p.Choices[0].Message.Content
+		reasoning = p.Choices[0].Message.ReasoningContent
 		calls = p.Choices[0].Message.ToolCalls
 		if p.Choices[0].FinishReason != nil {
 			reason = *p.Choices[0].FinishReason
@@ -222,7 +224,10 @@ func (s *anthropicSink) WriteJSON(status int, body []byte) error {
 		model = s.model
 	}
 	var content []any
-	if text != "" || len(calls) == 0 { // 无任何输出时保留一个空文本块
+	if reasoning != "" { // 上游不提供 signature，留空
+		content = append(content, map[string]any{"type": "thinking", "thinking": reasoning, "signature": ""})
+	}
+	if text != "" || (len(calls) == 0 && reasoning == "") { // 无任何输出时保留一个空文本块
 		content = append(content, map[string]any{"type": "text", "text": text})
 	}
 	for _, tc := range calls {
@@ -311,6 +316,20 @@ func (s *anthropicSink) textDelta(text string) error {
 	})
 }
 
+// thinkingDelta 推理增量：必要时开启 thinking 块（上游不提供 signature，留空）。
+func (s *anthropicSink) thinkingDelta(text string) error {
+	if s.thinkIdx < 0 || s.open != s.thinkIdx {
+		idx, err := s.startBlock(map[string]any{"type": "thinking", "thinking": "", "signature": ""})
+		if err != nil {
+			return err
+		}
+		s.thinkIdx = idx
+	}
+	return s.emit("content_block_delta", map[string]any{
+		"index": s.thinkIdx, "delta": map[string]any{"type": "thinking_delta", "thinking": text},
+	})
+}
+
 // toolDelta 处理 chat 的 tool_calls 增量：首次出现时开启 tool_use 块，参数片段转为 input_json_delta。
 func (s *anthropicSink) toolDelta(tc chatToolCall) error {
 	if s.tools == nil {
@@ -375,6 +394,11 @@ func (s *anthropicSink) WriteEvent(ev []byte) error {
 	}
 	if len(p.Choices) > 0 {
 		ch := p.Choices[0]
+		if ch.Delta.ReasoningContent != "" {
+			if err := s.thinkingDelta(ch.Delta.ReasoningContent); err != nil {
+				return err
+			}
+		}
 		if ch.Delta.Content != "" {
 			if err := s.textDelta(ch.Delta.Content); err != nil {
 				return err

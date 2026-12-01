@@ -82,7 +82,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
           <SheetDescription className='flex items-center gap-2 font-mono'>{data?.traceId}{data?.traceId && <CopyButton text={data.traceId} />}</SheetDescription>
           {data && <div><AddLogToDataset logId={data.id} sceneId={data.sceneId} sceneCode={data.sceneCode} /></div>}
         </SheetHeader>
-        <ScrollArea className='h-[calc(100vh-7rem)] px-4'>
+        <ScrollArea className='h-[calc(100vh-7rem)] px-4 [&_[data-radix-scroll-area-viewport]>div]:!block'>
           {isLoading && <p className='text-muted-foreground'>加载中…</p>}
           {data && (
             <div className='space-y-5 pb-8'>
