@@ -1,0 +1,1 @@
+ALTER TABLE scene_version ALTER COLUMN timeout_ms SET DEFAULT 60000;

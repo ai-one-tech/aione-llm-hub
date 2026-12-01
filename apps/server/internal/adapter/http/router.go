@@ -19,31 +19,33 @@ import (
 type Deps struct {
 	Env            string
 	SwaggerEnabled bool
-	Workspace      *admin.WorkspaceUsecase
-	Auth           *admin.AuthUsecase
-	User           *admin.UserUsecase
-	Register       *admin.RegisterUsecase
-	Team           *admin.TeamUsecase
-	Membership     *admin.MembershipUsecase
-	Provider       *admin.ProviderUsecase
-	Scene          *admin.SceneUsecase
-	ApiKey         *admin.ApiKeyUsecase
-	CallLog        *admin.CallLogUsecase
-	Usage          *admin.UsageUsecase
-	Realtime       *admin.RealtimeUsecase
-	Gateway        *gateway.Service
-	Settings       *admin.SettingsUsecase
-	Playground     *admin.PlaygroundUsecase
-	EvalDataset    *eval.DatasetUsecase
-	EvalTask       *eval.TaskUsecase
-	EvalReport     *eval.ReportUsecase
-	MaxBodyBytes   func() int64 // 运行期可调
-	GlobalDebug    func() bool  // 运行期可调；为 true 时网关入口对所有调用记录原始请求/响应日志（不改变响应内容）
-	WebDistDir     string       // 前端构建产物目录，为空则不托管
-	SessionSecret  string
-	SessionTTL     func() time.Duration   // 运行期可调
-	CookieSecure   bool                   // 会话 Cookie 是否带 Secure 属性
-	HTTPMetrics    *metrics.HTTPCollector // HTTP 层负载指标；为空则不统计
+	// CORSAllowedOrigins 允许跨域调用 /v1/* 的来源，为空则不启用，见 cors.go。
+	CORSAllowedOrigins []string
+	Workspace          *admin.WorkspaceUsecase
+	Auth               *admin.AuthUsecase
+	User               *admin.UserUsecase
+	Register           *admin.RegisterUsecase
+	Team               *admin.TeamUsecase
+	Membership         *admin.MembershipUsecase
+	Provider           *admin.ProviderUsecase
+	Scene              *admin.SceneUsecase
+	ApiKey             *admin.ApiKeyUsecase
+	CallLog            *admin.CallLogUsecase
+	Usage              *admin.UsageUsecase
+	Realtime           *admin.RealtimeUsecase
+	Gateway            *gateway.Service
+	Settings           *admin.SettingsUsecase
+	Playground         *admin.PlaygroundUsecase
+	EvalDataset        *eval.DatasetUsecase
+	EvalTask           *eval.TaskUsecase
+	EvalReport         *eval.ReportUsecase
+	MaxBodyBytes       func() int64 // 运行期可调
+	GlobalDebug        func() bool  // 运行期可调；为 true 时网关入口对所有调用记录原始请求/响应日志（不改变响应内容）
+	WebDistDir         string       // 前端构建产物目录，为空则不托管
+	SessionSecret      string
+	SessionTTL         func() time.Duration   // 运行期可调
+	CookieSecure       bool                   // 会话 Cookie 是否带 Secure 属性
+	HTTPMetrics        *metrics.HTTPCollector // HTTP 层负载指标；为空则不统计
 }
 
 // NewRouter 构建 gin 引擎。
@@ -52,7 +54,7 @@ func NewRouter(d Deps) *gin.Engine {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(gin.Recovery(), httpMetrics(d.HTTPMetrics), requestID(), accessLog())
+	r.Use(gin.Recovery(), httpMetrics(d.HTTPMetrics), requestID(), accessLog(), cors(d.CORSAllowedOrigins))
 
 	r.GET("/healthz", healthz)
 	r.GET("/docs/usage.md", usageDocMarkdown) // 公开：无需登录，供 AI Agent 读取

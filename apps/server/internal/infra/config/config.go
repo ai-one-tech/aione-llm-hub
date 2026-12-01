@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -44,6 +45,8 @@ type Config struct {
 	MaxRequestBodyBytes int64
 	MigrationsDir       string
 	WebDistDir          string
+	// CORSAllowedOrigins 允许浏览器跨域调用 /v1/* 网关接口的来源（精确匹配，已规范化）；为空则不启用 CORS。
+	CORSAllowedOrigins []string
 
 	// 评测上限（见 eval-task 规范）
 	EvalMaxItems       int
@@ -184,6 +187,9 @@ func Load() (*Config, error) {
 	}
 	c.MigrationsDir = getString(get, "MIGRATIONS_DIR", "migrations")
 	c.WebDistDir = get("WEB_DIST_DIR") // 可选：由本服务托管前端静态资源
+	if c.CORSAllowedOrigins, err = parseOrigins(get("CORS_ALLOWED_ORIGINS")); err != nil {
+		errs = append(errs, err)
+	}
 	if c.GlobalDebug, err = getBool(get, "GLOBAL_DEBUG", false); err != nil {
 		errs = append(errs, err)
 	}
@@ -237,6 +243,29 @@ func (c *Config) LogValue() slog.Value {
 		slog.Int("log_queue_size", c.LogQueueSize),
 		slog.Int64("max_request_body_bytes", c.MaxRequestBodyBytes),
 	)
+}
+
+// parseOrigins 解析逗号分隔的来源列表。每项必须是 scheme://host[:port]（http/https，无路径、无凭据），
+// 统一为小写并去掉末尾斜杠。出现 "*" 表示允许任意来源，此时结果恰为 ["*"]：
+// 网关用 API Key 鉴权且不下发 Allow-Credentials，放开来源不会暴露 Cookie 登录态。
+func parseOrigins(raw string) ([]string, error) {
+	var out []string
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if item == "*" {
+			return []string{"*"}, nil
+		}
+		u, err := url.Parse(item)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+			u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("CORS_ALLOWED_ORIGINS 含非法来源 %q，须形如 https://example.com[:端口]", item)
+		}
+		out = append(out, strings.ToLower(u.Scheme+"://"+u.Host))
+	}
+	return out, nil
 }
 
 func contains(list []string, v string) bool {

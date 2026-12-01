@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	defaultTimeout = 60 * time.Second
+	defaultTimeout = 10 * time.Minute
 	maxErrBody     = 64 << 10
 	maxRespBody    = 32 << 20
 )
