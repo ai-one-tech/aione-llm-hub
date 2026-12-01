@@ -2,12 +2,11 @@ package http
 
 import "encoding/json"
 
-// responsesOnlyFields 只在 Responses 协议存在、chat/completions 不认识的请求字段：
-// 已被转换或无对应语义，不透传给上游（其余字段一律原样透传）。
+// responsesOnlyFields 网关自身消费、或已转换为 chat/completions 对应字段的请求字段，不再原样透传；
+// 其余字段（含 previous_response_id、include 等无对应转换的）一律原样透传给上游。
 var responsesOnlyFields = []string{
 	"model", "input", "instructions", "stream", "debug", "biz_id",
-	"include", "previous_response_id", "truncation", "background", "conversation",
-	"max_tool_calls", "prompt", "text", "reasoning", "tools", "tool_choice", "max_output_tokens",
+	"text", "reasoning", "tools", "tool_choice", "max_output_tokens",
 }
 
 // responsesExtra 把 Responses 请求体中除输入外的字段转换为 chat/completions 的对应字段，其余字段原样透传。
@@ -61,7 +60,7 @@ func responsesExtra(raw map[string]any) map[string]any {
 }
 
 // chatTools 把 Responses 的 function 工具（扁平结构）转为 chat 的嵌套结构；
-// web_search 等内置工具在 chat 协议中没有对应物，忽略。
+// web_search、mcp 等内置工具在 chat 协议中没有对应物，原样保留交给上游处理。
 func chatTools(v any) []any {
 	list, _ := v.([]any)
 	out := make([]any, 0, len(list))
@@ -71,6 +70,7 @@ func chatTools(v any) []any {
 			continue
 		}
 		if typ, _ := t["type"].(string); typ != "function" {
+			out = append(out, t)
 			continue
 		}
 		if _, nested := t["function"]; nested {
@@ -88,14 +88,14 @@ func chatTools(v any) []any {
 	return out
 }
 
-// chatToolChoice 转换 tool_choice：字符串（auto/none/required）原样；指定函数转为嵌套结构；其余无对应物返回 nil。
+// chatToolChoice 转换 tool_choice：字符串（auto/none/required）原样；指定函数转为嵌套结构；其余类型原样保留。
 func chatToolChoice(v any) any {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return v
 	}
 	if typ, _ := m["type"].(string); typ != "function" {
-		return nil
+		return m
 	}
 	if _, nested := m["function"]; nested {
 		return m

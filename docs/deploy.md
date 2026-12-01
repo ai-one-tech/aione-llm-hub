@@ -68,6 +68,7 @@ docker build -t aione-llm-hub .
 | `MAX_REQUEST_BODY_BYTES` | 否 | 调用入口请求体上限，默认 67108864（64 MiB，需容纳 base64 图片）；反向代理的 `client_max_body_size` 须不小于该值 |
 | `SESSION_TTL_HOURS` | 否 | 管理端会话有效期，默认 12 |
 | `SWAGGER_ENABLED` | 否 | 是否开放 `/swagger/index.html`，`prod` / `local-prod` 默认关闭 |
+| `CORS_ALLOWED_ORIGINS` | 否 | 允许浏览器跨域直接调用 `/v1/*` 网关接口的来源，逗号分隔、精确匹配，如 `https://app.example.com,http://192.168.1.227:8082`；默认不启用。可填 `*` 允许任意来源（网关用 API Key 鉴权且不下发 `Allow-Credentials`，不暴露 Cookie 登录态）；管理端 `/api/*` 不受影响，始终不开放跨域 |
 | `WEB_DIST_DIR` | 否 | 前端静态资源目录，镜像内默认 `/app/web`；留空则不托管 |
 | `CONFIRM_PROD` | `local-prod` 必填 | 本机连接生产资源时需显式设为 `true` |
 

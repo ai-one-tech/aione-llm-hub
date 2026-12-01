@@ -120,7 +120,7 @@ function VersionForm({
   const [paramRows, setParamRows] = useState<ParamRow[]>(toRows((base?.params as Record<string, unknown> | undefined) ?? DEFAULT_PARAMS))
   const [modelId, setModelId] = useState<string>(base ? String(base.modelId) : '')
   const [fallbackId, setFallbackId] = useState<string>(base?.fallbackModelId ? String(base.fallbackModelId) : NONE)
-  const [timeoutMs, setTimeoutMs] = useState(String(base?.timeoutMs ?? 60000))
+  const [timeoutMs, setTimeoutMs] = useState(String(base?.timeoutMs ?? 600000))
   const [retryTimes, setRetryTimes] = useState(String(base?.retryTimes ?? 3))
   const [remark, setRemark] = useState(editing ? (base?.remark ?? '') : state.mode === 'view' ? (base?.remark ?? '') : '')
   const [error, setError] = useState('')
@@ -151,7 +151,7 @@ function VersionForm({
         }),
         modelId: Number(modelId),
         fallbackModelId: fallbackId === NONE ? null : Number(fallbackId),
-        timeoutMs: Number(timeoutMs) || 60000,
+        timeoutMs: Number(timeoutMs) || 600000,
         retryTimes: Number(retryTimes) || 0,
         remark,
         expectedLatestVersionId: latestVersionId,

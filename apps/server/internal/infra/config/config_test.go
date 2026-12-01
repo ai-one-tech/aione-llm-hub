@@ -200,3 +200,42 @@ func TestSetupCompletedHiddenFromSettingsList(t *testing.T) {
 		t.Fatal("LockedByEnv 判定不符")
 	}
 }
+
+func TestLoadCORSAllowedOrigins(t *testing.T) {
+	baseEnv(t)
+	c, err := Load()
+	if err != nil || len(c.CORSAllowedOrigins) != 0 {
+		t.Fatalf("默认应不启用: %v %v", c.CORSAllowedOrigins, err)
+	}
+
+	t.Setenv("CORS_ALLOWED_ORIGINS", " HTTPS://App.Example.com/ , http://192.168.1.227:8082 ,, ")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"https://app.example.com", "http://192.168.1.227:8082"}
+	if len(c.CORSAllowedOrigins) != 2 || c.CORSAllowedOrigins[0] != want[0] || c.CORSAllowedOrigins[1] != want[1] {
+		t.Fatalf("规范化结果不符: %v", c.CORSAllowedOrigins)
+	}
+}
+
+func TestLoadCORSAllowedOriginsRejectsUnsafe(t *testing.T) {
+	for _, bad := range []string{"a.com", "ftp://a.com", "https://a.com/path", "https://u:p@a.com", "https://a.com?x=1"} {
+		baseEnv(t)
+		t.Setenv("CORS_ALLOWED_ORIGINS", bad)
+		if _, err := Load(); err == nil {
+			t.Fatalf("期望拒绝 %q", bad)
+		}
+	}
+}
+
+func TestLoadCORSAllowedOriginsWildcard(t *testing.T) {
+	for _, v := range []string{"*", "https://a.com, *"} {
+		baseEnv(t)
+		t.Setenv("CORS_ALLOWED_ORIGINS", v)
+		c, err := Load()
+		if err != nil || len(c.CORSAllowedOrigins) != 1 || c.CORSAllowedOrigins[0] != "*" {
+			t.Fatalf("%q => %v %v", v, c.CORSAllowedOrigins, err)
+		}
+	}
+}
