@@ -134,6 +134,9 @@ type chatUsage struct {
 	PromptDetails    struct {
 		CachedTokens int `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`
+	CompletionDetails struct {
+		ReasoningTokens int `json:"reasoning_tokens"`
+	} `json:"completion_tokens_details"`
 }
 
 // chatPayload 上游统一输出的 chat completion / chunk 的并集。
@@ -154,12 +157,14 @@ type chatPayload struct {
 	Created int64  `json:"created"`
 	Choices []struct {
 		Message struct {
-			Content   string         `json:"content"`
-			ToolCalls []chatToolCall `json:"tool_calls"`
+			Content          string         `json:"content"`
+			ReasoningContent string         `json:"reasoning_content"`
+			ToolCalls        []chatToolCall `json:"tool_calls"`
 		} `json:"message"`
 		Delta struct {
-			Content   string         `json:"content"`
-			ToolCalls []chatToolCall `json:"tool_calls"`
+			Content          string         `json:"content"`
+			ReasoningContent string         `json:"reasoning_content"`
+			ToolCalls        []chatToolCall `json:"tool_calls"`
 		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
@@ -178,7 +183,7 @@ func responsesUsage(u *chatUsage) any {
 	}
 	return map[string]any{
 		"input_tokens": u.PromptTokens, "input_tokens_details": map[string]any{"cached_tokens": u.PromptDetails.CachedTokens},
-		"output_tokens": u.CompletionTokens, "output_tokens_details": map[string]any{"reasoning_tokens": 0},
+		"output_tokens": u.CompletionTokens, "output_tokens_details": map[string]any{"reasoning_tokens": u.CompletionDetails.ReasoningTokens},
 		"total_tokens": total,
 	}
 }
@@ -204,6 +209,15 @@ func messageItem(id, status, text string, withContent bool) map[string]any {
 		content = append(content, outputText(text))
 	}
 	return map[string]any{"id": id, "type": "message", "status": status, "role": "assistant", "content": content}
+}
+
+// reasoningItem 推理输出项；文本放在 summary 的 summary_text 里。
+func reasoningItem(id, text string, withSummary bool) map[string]any {
+	summary := []any{}
+	if withSummary {
+		summary = append(summary, map[string]any{"type": "summary_text", "text": text})
+	}
+	return map[string]any{"id": id, "type": "reasoning", "summary": summary}
 }
 
 func functionCallItem(id, callID, name, args, status string) map[string]any {
@@ -246,8 +260,16 @@ type responsesSink struct {
 	outputs   []streamOut         // 按 output_index 排列的输出项
 	tools     map[int]*streamTool // chat tool_calls 的 index → 工具调用项
 	text      strings.Builder
+	reasoning *streamReasoning // 推理输出项（首个 reasoning_content 增量时才开启）
 	finishRsn string
 	usage     *chatUsage
+}
+
+// streamReasoning 流式中的推理输出项。
+type streamReasoning struct {
+	outIdx int
+	itemID string
+	text   strings.Builder
 }
 
 // streamTool 流式中的一个 function_call 输出项。
@@ -259,8 +281,11 @@ type streamTool struct {
 	args   strings.Builder
 }
 
-// streamOut 一个输出项：tool 为空表示文本消息项。
-type streamOut struct{ tool *streamTool }
+// streamOut 一个输出项：tool 与 reasoning 都为空表示文本消息项。
+type streamOut struct {
+	tool      *streamTool
+	reasoning *streamReasoning
+}
 
 func newResponsesSink(inner *ginSink, model string) *responsesSink {
 	return &responsesSink{inner: inner, model: model}
@@ -279,10 +304,11 @@ func (s *responsesSink) WriteJSON(status int, body []byte) error {
 	if status != 200 || json.Unmarshal(body, &p) != nil {
 		return s.inner.WriteJSON(status, body)
 	}
-	var text, reason string
+	var text, reasoning, reason string
 	var calls []chatToolCall
 	if len(p.Choices) > 0 {
 		text = p.Choices[0].Message.Content
+		reasoning = p.Choices[0].Message.ReasoningContent
 		calls = p.Choices[0].Message.ToolCalls
 		if p.Choices[0].FinishReason != nil {
 			reason = *p.Choices[0].FinishReason
@@ -298,7 +324,10 @@ func (s *responsesSink) WriteJSON(status int, body []byte) error {
 	}
 	st, incomplete := finishStatus(reason)
 	var output []any
-	if text != "" || len(calls) == 0 { // 无任何输出时保留一条空消息
+	if reasoning != "" {
+		output = append(output, reasoningItem(newID("rs_"), reasoning, true))
+	}
+	if text != "" || (len(calls) == 0 && reasoning == "") { // 无任何输出时保留一条空消息
 		output = append(output, messageItem(newID("msg_"), st, text, true))
 	}
 	for _, tc := range calls {
@@ -387,6 +416,32 @@ func (s *responsesSink) openMessage() error {
 	})
 }
 
+// reasoningDelta 推理增量：首次出现时开启 reasoning 项与 summary part，文本转为 reasoning_summary_text.delta。
+func (s *responsesSink) reasoningDelta(text string) error {
+	r := s.reasoning
+	if r == nil {
+		r = &streamReasoning{outIdx: s.nOut, itemID: newID("rs_")}
+		s.reasoning = r
+		s.nOut++
+		s.outputs = append(s.outputs, streamOut{reasoning: r})
+		if err := s.emit("response.output_item.added", map[string]any{
+			"output_index": r.outIdx, "item": reasoningItem(r.itemID, "", false),
+		}); err != nil {
+			return err
+		}
+		if err := s.emit("response.reasoning_summary_part.added", map[string]any{
+			"item_id": r.itemID, "output_index": r.outIdx, "summary_index": 0,
+			"part": map[string]any{"type": "summary_text", "text": ""},
+		}); err != nil {
+			return err
+		}
+	}
+	r.text.WriteString(text)
+	return s.emit("response.reasoning_summary_text.delta", map[string]any{
+		"item_id": r.itemID, "output_index": r.outIdx, "summary_index": 0, "delta": text,
+	})
+}
+
 // toolDelta 处理 chat 的 tool_calls 增量：首次出现时开启 function_call 项，参数片段转为 arguments.delta。
 func (s *responsesSink) toolDelta(tc chatToolCall) error {
 	if s.tools == nil {
@@ -446,6 +501,11 @@ func (s *responsesSink) WriteEvent(ev []byte) error {
 	}
 	if len(p.Choices) > 0 {
 		ch := p.Choices[0]
+		if ch.Delta.ReasoningContent != "" {
+			if err := s.reasoningDelta(ch.Delta.ReasoningContent); err != nil {
+				return err
+			}
+		}
 		if ch.Delta.Content != "" {
 			if err := s.openMessage(); err != nil {
 				return err
@@ -492,7 +552,24 @@ func (s *responsesSink) complete() error {
 	items := make([]any, 0, len(s.outputs))
 	for _, o := range s.outputs {
 		var item map[string]any
-		if t := o.tool; t != nil {
+		if r := o.reasoning; r != nil {
+			text := r.text.String()
+			if err := s.emit("response.reasoning_summary_text.done", map[string]any{
+				"item_id": r.itemID, "output_index": r.outIdx, "summary_index": 0, "text": text,
+			}); err != nil {
+				return err
+			}
+			if err := s.emit("response.reasoning_summary_part.done", map[string]any{
+				"item_id": r.itemID, "output_index": r.outIdx, "summary_index": 0,
+				"part": map[string]any{"type": "summary_text", "text": text},
+			}); err != nil {
+				return err
+			}
+			item = reasoningItem(r.itemID, text, true)
+			if err := s.emit("response.output_item.done", map[string]any{"output_index": r.outIdx, "item": item}); err != nil {
+				return err
+			}
+		} else if t := o.tool; t != nil {
 			args := t.args.String()
 			if err := s.emit("response.function_call_arguments.done", map[string]any{
 				"item_id": t.itemID, "output_index": t.outIdx, "name": t.name, "arguments": args,
