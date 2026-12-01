@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Field } from '@/components/form-field'
 import { ModelSelect } from '@/components/model-select'
+import { ParamNameSelect } from './param-name-select'
 
 const NONE = '__none__'
 /** 新建版本时内置的全部常用调用参数（Anthropic 通道仅识别 temperature / top_p / max_tokens / stop，其余自动忽略）。 */
@@ -35,6 +36,11 @@ export const PARAM_DESC: Record<string, string> = {
   stop: '停止序列，JSON 数组，如 ["END"]',
   seed: '随机种子，固定后尽量得到可复现结果',
   top_k: '仅从概率最高的 K 个 token 中采样（部分模型支持）',
+  reasoning_effort: '推理强度（OpenAI o/gpt-5 系列）：minimal / low / medium / high，新模型另有 none / xhigh',
+  enable_thinking: '是否开启思考（Qwen 等，布尔）：true / false',
+  thinking_budget: '思考最大 token 数（Qwen，需 enable_thinking=true）',
+  thinking: '思考配置，JSON 对象。Anthropic：{"type":"enabled","budget_tokens":2048}；GLM / Kimi / DeepSeek V3.1：{"type":"disabled"}',
+  verbosity: '输出详略（OpenAI gpt-5 系列）：low / medium / high',
 }
 
 type ParamRow = { name: string; value: string }
@@ -259,13 +265,12 @@ function VersionForm({
               </div>
               <Button size='sm' variant='outline' onClick={() => setParamRows((r) => [...r, { name: '', value: '' }])}><Plus />添加参数</Button>
             </div>
-            <datalist id='param-names'>{Object.keys(PARAM_DESC).map((k) => <option key={k} value={k} />)}</datalist>
             <div className='grid grid-cols-[1fr_1fr_auto] items-center gap-2 text-xs text-muted-foreground'>
               <span>名称</span><span>值</span><span className='w-9' />
             </div>
             {paramRows.map((r, i) => (
               <div key={i} className='grid grid-cols-[1fr_1fr_auto] items-center gap-x-2 gap-y-1'>
-                <Input list='param-names' className='font-mono text-sm' placeholder='参数名' value={r.name} onChange={(e) => setParam(i, { name: e.target.value })} />
+                <ParamNameSelect value={r.name} onChange={(name) => setParam(i, { name })} options={PARAM_DESC} />
                 <Input className='font-mono text-sm' placeholder='值' value={r.value} onChange={(e) => setParam(i, { value: e.target.value })} />
                 <Button size='icon' variant='ghost' aria-label='删除参数' onClick={() => setParamRows((rs) => rs.filter((_, idx) => idx !== i))}><Trash2 className='size-4' /></Button>
                 <span className='col-span-2 text-xs text-muted-foreground'>{PARAM_DESC[r.name.trim()] ?? '自定义参数'}</span>

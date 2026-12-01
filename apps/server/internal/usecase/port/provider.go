@@ -16,8 +16,12 @@ type Usage struct {
 	TotalTokens      int
 }
 
-// UpstreamRequest 统一使用 OpenAI 格式的请求体。
+// ProtocolResponses 上游使用 OpenAI Responses 协议（/responses）；空值为 chat/completions。
+const ProtocolResponses = "responses"
+
+// UpstreamRequest 请求体格式由 Protocol 决定：空为 OpenAI chat 格式，ProtocolResponses 为 Responses 格式。
 type UpstreamRequest struct {
+	Protocol    string
 	BaseURL     string
 	Credential  string
 	Body        map[string]any
@@ -43,6 +47,9 @@ type StreamMeta interface{ Meta() ResponseMeta }
 
 // RequestURLer Provider 可选实现：返回调用上游时实际请求的完整 URL。
 type RequestURLer interface{ RequestURL(baseURL string) string }
+
+// ResponsesURLer Provider 可选实现：返回调用上游 Responses 协议时实际请求的完整 URL。
+type ResponsesURLer interface{ ResponsesURL(baseURL string) string }
 
 // UpstreamStream 流式响应。Recv 返回一个完整的 SSE 事件（含结尾空行），结束时返回 io.EOF。
 type UpstreamStream interface {

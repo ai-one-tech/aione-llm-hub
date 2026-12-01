@@ -42,7 +42,10 @@ type Input struct {
 	TailMessages []map[string]any
 	// Extra 调用方请求体中除 model/messages/stream 外的其余字段（tools、tool_choice 等），透传给上游；
 	// 与 Scene 调用参数同名时以 Scene 参数为准（模型配置由平台统一管理）。
-	Extra         map[string]any
+	Extra map[string]any
+	// Protocol 上游协议：空为 chat/completions，port.ProtocolResponses 为 Responses。
+	// Responses 时 RawMessages / TailMessages 是 input 条目（message、function_call、reasoning 等）而非 chat 消息。
+	Protocol      string
 	Stream        bool
 	BizID         string
 	EntryType     string
@@ -189,6 +192,10 @@ func EstimateTokens(s string) int {
 // upstreamMessages 发往上游的 messages：优先用调用方原始消息（保留全部字段）；
 // 渲染模板时在模板消息后追加原始的工具调用续接消息。
 func upstreamMessages(in Input, rendered []domain.PromptMessage) any {
+	textType := "text"
+	if in.Protocol == port.ProtocolResponses {
+		textType = "input_text"
+	}
 	if len(in.RawMessages) > 0 {
 		return stripMediaExt(in.RawMessages)
 	}
@@ -197,7 +204,7 @@ func upstreamMessages(in Input, rendered []domain.PromptMessage) any {
 	}
 	var out []any
 	if len(in.MediaParts) > 0 {
-		out = withMedia(rendered, in.MediaParts)
+		out = withMedia(rendered, in.MediaParts, textType)
 	} else {
 		out = make([]any, 0, len(rendered)+len(in.TailMessages))
 		for _, m := range rendered {
@@ -240,6 +247,80 @@ func BuildUpstreamRequest(params map[string]any, upstreamModel string, messages 
 		so["include_usage"] = true
 		b["stream"] = true
 		b["stream_options"] = so
+	}
+	return b
+}
+
+// responsesParams 把 Scene 调用参数（chat 字段名）翻译为 Responses 协议的对应字段，其余参数原样保留。
+func responsesParams(params map[string]any) map[string]any {
+	out := make(map[string]any, len(params))
+	for k, v := range params {
+		switch k {
+		case "max_tokens", "max_completion_tokens":
+			out["max_output_tokens"] = v
+		case "reasoning_effort":
+			out["reasoning"] = mergeMap(out["reasoning"], map[string]any{"effort": v})
+		case "verbosity":
+			out["text"] = mergeMap(out["text"], map[string]any{"verbosity": v})
+		case "response_format":
+			out["text"] = mergeMap(out["text"], map[string]any{"format": responsesFormat(v)})
+		default:
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// responsesFormat chat 的 response_format 转为 text.format：json_schema 的内层字段上移一层。
+func responsesFormat(v any) any {
+	rf, ok := v.(map[string]any)
+	if !ok || rf["type"] != "json_schema" {
+		return v
+	}
+	out := map[string]any{"type": "json_schema"}
+	if js, ok := rf["json_schema"].(map[string]any); ok {
+		for k, val := range js {
+			out[k] = val
+		}
+	}
+	return out
+}
+
+func mergeMap(base any, add map[string]any) map[string]any {
+	out := map[string]any{}
+	if m, ok := base.(map[string]any); ok {
+		for k, v := range m {
+			out[k] = v
+		}
+	}
+	for k, v := range add {
+		out[k] = v
+	}
+	return out
+}
+
+// BuildResponsesRequest 构造 Responses 协议的上游请求体：先放入调用方透传字段 extra，再用 Scene 调用参数
+// （翻译为 Responses 字段名后）覆盖，最后由网关写入 model / input / stream。reasoning、text 这类对象字段逐键合并。
+func BuildResponsesRequest(params map[string]any, upstreamModel string, input any, extra map[string]any, stream bool) map[string]any {
+	b := map[string]any{}
+	for _, src := range []map[string]any{extra, responsesParams(params)} {
+		for k, v := range src {
+			switch k {
+			case "model", "input", "stream", "stream_options":
+				continue // 由网关控制
+			case "reasoning", "text":
+				if add, ok := v.(map[string]any); ok {
+					b[k] = mergeMap(b[k], add)
+					continue
+				}
+			}
+			b[k] = v
+		}
+	}
+	b["model"] = upstreamModel
+	b["input"] = input
+	if stream {
+		b["stream"] = true
 	}
 	return b
 }
@@ -313,8 +394,12 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 			return apperr.Internal(perr)
 		}
 		req := &port.UpstreamRequest{
-			BaseURL: tgt.Provider.BaseURL, Credential: tgt.Provider.Credential,
-			Body: BuildUpstreamRequest(rt.Version.Params, tgt.Model.ModelID, upMsgs, in.Extra, in.Stream), IdleTimeout: timeout,
+			Protocol: in.Protocol, BaseURL: tgt.Provider.BaseURL, Credential: tgt.Provider.Credential, IdleTimeout: timeout,
+		}
+		if in.Protocol == port.ProtocolResponses {
+			req.Body = BuildResponsesRequest(rt.Version.Params, tgt.Model.ModelID, upMsgs, in.Extra, in.Stream)
+		} else {
+			req.Body = BuildUpstreamRequest(rt.Version.Params, tgt.Model.ModelID, upMsgs, in.Extra, in.Stream)
 		}
 		for a := 0; a < attempts; a++ {
 			if ctx.Err() != nil {
@@ -358,7 +443,9 @@ func (s *Service) attempt(ctx context.Context, prov port.Provider, req *port.Ups
 		rb, _ := json.Marshal(req.Body)
 		ev.RawRequest, ev.RawResponse = RedactDataURLs(string(rb)), "" // 媒体 base64 不入日志
 		ev.RawResponseStatus, ev.RawResponseHeaders = 0, nil
-		if u, ok := prov.(port.RequestURLer); ok {
+		if u, ok := prov.(port.ResponsesURLer); ok && req.Protocol == port.ProtocolResponses {
+			ev.RawRequestPath = u.ResponsesURL(req.BaseURL)
+		} else if u, ok := prov.(port.RequestURLer); ok {
 			ev.RawRequestPath = u.RequestURL(req.BaseURL)
 		}
 		ev.RawRequestHeaders = maskedHeaders(prov.Headers(req.Credential))

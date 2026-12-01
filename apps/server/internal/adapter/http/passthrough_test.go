@@ -152,286 +152,49 @@ func TestPassthroughFields(t *testing.T) {
 
 // ---- responses ----
 
-func TestResponsesExtra(t *testing.T) {
-	var raw map[string]any
-	_ = json.Unmarshal([]byte(`{
-		"model":"m","input":"x","instructions":"i","stream":true,"store":false,
-		"previous_response_id":"r","include":["a"],"truncation":"auto",
-		"max_output_tokens":256,"temperature":0.3,"parallel_tool_calls":false,"user":"u1",
-		"tools":[
-			{"type":"function","name":"weather","description":"d","parameters":{"type":"object"},"strict":true},
-			{"type":"web_search"}],
-		"tool_choice":{"type":"function","name":"weather"},
-		"text":{"format":{"type":"json_schema","name":"n","schema":{"type":"object"},"strict":true},"verbosity":"low"},
-		"reasoning":{"effort":"high"}}`), &raw)
-	out := responsesExtra(raw)
-
-	for _, k := range []string{"model", "input", "instructions", "stream", "max_output_tokens", "text", "reasoning"} {
-		if _, ok := out[k]; ok {
-			t.Errorf("已转换的字段 %s 不应再透传", k)
-		}
+func TestResponsesInputItems(t *testing.T) {
+	items, err := inputItems("hi")
+	if err != nil || len(items) != 1 || items[0]["role"] != "user" || items[0]["content"] != "hi" {
+		t.Fatalf("字符串 input: %v %v", items, err)
 	}
-	if out["previous_response_id"] != "r" || out["truncation"] != "auto" || out["include"] == nil {
-		t.Errorf("无转换的 Responses 字段应原样透传: %v", out)
+	if items, err := inputItems(nil); items != nil || err != nil {
+		t.Fatal("nil input 应返回空")
 	}
-	if out["temperature"] != 0.3 || out["parallel_tool_calls"] != false || out["user"] != "u1" || out["store"] != false {
-		t.Errorf("通用字段应原样透传: %v", out)
-	}
-	if out["max_tokens"] != float64(256) {
-		t.Errorf("max_output_tokens → max_tokens: %v", out["max_tokens"])
-	}
-	tools := out["tools"].([]any)
-	if len(tools) != 2 || tools[1].(map[string]any)["type"] != "web_search" {
-		t.Fatalf("内置工具应原样保留: %v", tools)
-	}
-	fn := tools[0].(map[string]any)["function"].(map[string]any)
-	if tools[0].(map[string]any)["type"] != "function" || fn["name"] != "weather" || fn["description"] != "d" || fn["strict"] != true || fn["parameters"] == nil {
-		t.Errorf("tools 应转为嵌套结构: %v", tools[0])
-	}
-	tc := out["tool_choice"].(map[string]any)
-	if tc["function"].(map[string]any)["name"] != "weather" {
-		t.Errorf("tool_choice=%v", tc)
-	}
-	rf := out["response_format"].(map[string]any)
-	js := rf["json_schema"].(map[string]any)
-	if rf["type"] != "json_schema" || js["name"] != "n" || js["strict"] != true || js["schema"] == nil {
-		t.Errorf("response_format=%v", rf)
-	}
-	if out["verbosity"] != "low" || out["reasoning_effort"] != "high" {
-		t.Errorf("verbosity / reasoning_effort: %v", out)
-	}
-}
-
-func TestResponsesExtraToolChoiceWithoutTools(t *testing.T) {
-	out := responsesExtra(map[string]any{"tool_choice": "auto", "tools": []any{map[string]any{"type": "web_search"}}})
-	if tools, _ := out["tools"].([]any); len(tools) != 1 || out["tool_choice"] != "auto" {
-		t.Errorf("内置工具应原样保留: %v", out)
-	}
-	if _, ok := responsesExtra(map[string]any{"tool_choice": "auto"})["tool_choice"]; ok {
-		t.Error("没有 tools 时不应输出 tool_choice")
-	}
-	if responsesExtra(nil) != nil {
-		t.Error("nil 入参应返回 nil")
-	}
-}
-
-func TestInputMessagesToolCycle(t *testing.T) {
-	var input any
-	_ = json.Unmarshal([]byte(`[
-		{"role":"user","content":[{"type":"input_text","text":"查天气"},{"type":"input_image","image_url":"https://x.test/a.png"}]},
-		{"type":"reasoning","summary":[]},
-		{"role":"assistant","content":[{"type":"output_text","text":"我来查"}]},
-		{"type":"function_call","call_id":"call_1","name":"weather","arguments":"{\"city\":\"北京\"}"},
-		{"type":"function_call","call_id":"call_2","name":"time","arguments":"{}"},
-		{"type":"function_call_output","call_id":"call_1","output":"晴"},
-		{"type":"function_call_output","call_id":"call_2","output":{"t":"12:00"}}]`), &input)
-	msgs, err := inputMessages(input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(msgs) != 4 {
-		t.Fatalf("reasoning 应跳过，function_call 应并入 assistant: %d %+v", len(msgs), msgs)
-	}
-	parts := msgs[0].Raw["content"].([]any)
-	img := parts[1].(map[string]any)
-	if parts[0].(map[string]any)["type"] != "text" || img["type"] != "image_url" || img["image_url"].(map[string]any)["url"] != "https://x.test/a.png" {
-		t.Errorf("内容片段转换错误: %v", parts)
-	}
-	a := msgs[1].Raw
-	if a["role"] != "assistant" || a["content"] != "我来查" {
-		t.Errorf("assistant content 应为字符串: %v", a)
-	}
-	calls := a["tool_calls"].([]any)
-	if len(calls) != 2 {
-		t.Fatalf("紧跟 assistant 的 function_call 应合并: %v", calls)
-	}
-	c0 := calls[0].(map[string]any)
-	if c0["id"] != "call_1" || c0["type"] != "function" || c0["function"].(map[string]any)["arguments"] != `{"city":"北京"}` {
-		t.Errorf("tool_call=%v", c0)
-	}
-	if msgs[2].Role != "tool" || msgs[2].Raw["tool_call_id"] != "call_1" || msgs[2].Raw["content"] != "晴" {
-		t.Errorf("tool 消息=%+v", msgs[2])
-	}
-	if msgs[3].Raw["content"] != `{"t":"12:00"}` {
-		t.Errorf("非字符串 output 应序列化: %v", msgs[3].Raw["content"])
-	}
-}
-
-func TestInputMessagesStandaloneToolCall(t *testing.T) {
-	msgs, err := inputMessages([]any{map[string]any{"type": "function_call", "call_id": "c", "name": "f", "arguments": "{}"}})
-	if err != nil || len(msgs) != 1 || msgs[0].Role != "assistant" || msgs[0].Raw["content"] != nil {
-		t.Fatalf("单独的 function_call 应生成 content 为 null 的 assistant: %v %+v", err, msgs)
-	}
-	if _, err := inputMessages(123); err == nil {
+	if _, err := inputItems(3.0); err == nil {
 		t.Fatal("非法 input 应报错")
 	}
-	if m, err := inputMessages(nil); err != nil || m != nil {
-		t.Fatalf("nil input 应允许: %v %v", m, err)
+}
+
+func TestResponsesItemsAfterLastUser(t *testing.T) {
+	items := []map[string]any{
+		{"type": "message", "role": "user", "content": "a"},
+		{"type": "message", "role": "assistant", "content": "b"},
+		{"type": "message", "role": "user", "content": "c"},
+		{"type": "reasoning", "id": "rs"},
+		{"type": "function_call", "name": "f", "namespace": "ns", "call_id": "1"},
+		{"type": "function_call_output", "call_id": "1", "output": "ok"},
+	}
+	tail := itemsAfterLastUser(items)
+	if len(tail) != 3 || tail[1]["namespace"] != "ns" {
+		t.Fatalf("tail=%v", tail)
+	}
+	if itemsAfterLastUser([]map[string]any{{"type": "function_call"}}) != nil {
+		t.Fatal("没有 user 消息时应返回空")
 	}
 }
 
-func TestResponsesSinkNonStreamToolCalls(t *testing.T) {
-	inner, w := newTestSink(t)
-	s := newResponsesSink(inner, "scene")
-	body := `{"id":"x","model":"up","created":1,"trace_id":"tr_1","choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
-		{"id":"call_1","type":"function","function":{"name":"weather","arguments":"{\"city\":\"北京\"}"}}]},"finish_reason":"tool_calls"}],
-		"usage":{"prompt_tokens":5,"completion_tokens":3}}`
-	if err := s.WriteJSON(200, []byte(body)); err != nil {
-		t.Fatal(err)
+func TestResponsesItemMessagesResolveInput(t *testing.T) {
+	items := []map[string]any{
+		{"type": "message", "role": "developer", "content": []any{map[string]any{"type": "input_text", "text": "sys"}}},
+		{"type": "message", "role": "user", "content": []any{map[string]any{"type": "input_text", "text": `{"name":"x"}`}}},
 	}
-	var resp struct {
-		Status string           `json:"status"`
-		Output []map[string]any `json:"output"`
-		Trace  string           `json:"trace_id"`
+	vars, raw := resolveInput(itemMessages(items))
+	if vars["name"] != "x" || raw != nil {
+		t.Fatalf("JSON 文本应作为变量: %v %v", vars, raw)
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatal(err)
-	}
-	if len(resp.Output) != 1 || resp.Output[0]["type"] != "function_call" {
-		t.Fatalf("只有工具调用时不应有空消息项: %v", resp.Output)
-	}
-	it := resp.Output[0]
-	if it["call_id"] != "call_1" || it["name"] != "weather" || it["arguments"] != `{"city":"北京"}` || it["status"] != "completed" {
-		t.Fatalf("function_call=%v", it)
-	}
-	if resp.Status != "completed" || resp.Trace != "tr_1" {
-		t.Fatalf("resp=%+v", resp)
-	}
-}
-
-func TestResponsesSinkNonStreamTextAndEmpty(t *testing.T) {
-	inner, w := newTestSink(t)
-	s := newResponsesSink(inner, "scene")
-	_ = s.WriteJSON(200, []byte(`{"choices":[{"message":{"content":"你好","tool_calls":[{"id":"c","function":{"name":"f","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`))
-	var resp struct {
-		Output []map[string]any `json:"output"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &resp)
-	if len(resp.Output) != 2 || resp.Output[0]["type"] != "message" || resp.Output[1]["type"] != "function_call" {
-		t.Fatalf("文本在前、工具调用在后: %v", resp.Output)
-	}
-
-	inner2, w2 := newTestSink(t)
-	_ = newResponsesSink(inner2, "scene").WriteJSON(200, []byte(`{"choices":[{"message":{"content":""},"finish_reason":"stop"}]}`))
-	var empty struct {
-		Output []map[string]any `json:"output"`
-	}
-	_ = json.Unmarshal(w2.Body.Bytes(), &empty)
-	if len(empty.Output) != 1 || empty.Output[0]["type"] != "message" {
-		t.Fatalf("无任何输出时保留空消息: %v", empty.Output)
-	}
-}
-
-func chatChunk(delta string, finish string) []byte {
-	f := "null"
-	if finish != "" {
-		f = `"` + finish + `"`
-	}
-	return []byte(`data: {"id":"x","model":"up","created":1,"choices":[{"delta":` + delta + `,"finish_reason":` + f + `}]}` + "\n\n")
-}
-
-func TestResponsesSinkStreamToolCalls(t *testing.T) {
-	inner, w := newTestSink(t)
-	s := newResponsesSink(inner, "scene")
-	_ = s.BeginStream()
-	for _, ev := range [][]byte{
-		chatChunk(`{"role":"assistant","content":"稍等"}`, ""),
-		chatChunk(`{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"weather","arguments":""}}]}`, ""),
-		chatChunk(`{"tool_calls":[{"index":0,"function":{"arguments":"{\"city\":"}}]}`, ""),
-		chatChunk(`{"tool_calls":[{"index":0,"function":{"arguments":"\"北京\"}"}}]}`, ""),
-		chatChunk(`{"tool_calls":[{"index":1,"id":"call_2","type":"function","function":{"name":"time","arguments":"{}"}}]}`, ""),
-		chatChunk(`{}`, "tool_calls"),
-		[]byte("data: [DONE]\n\n"),
-	} {
-		if err := s.WriteEvent(ev); err != nil {
-			t.Fatal(err)
-		}
-	}
-	evs := sseEvents(t, w.Body.String())
-
-	var names []string
-	var argDeltas []string
-	var done map[string]any
-	for _, e := range evs {
-		names = append(names, e.Name)
-		if e.Name == "response.function_call_arguments.delta" && e.Data["output_index"] == float64(1) {
-			argDeltas = append(argDeltas, e.Data["delta"].(string))
-		}
-		if e.Name == "response.completed" {
-			done = e.Data
-		}
-	}
-	got := strings.Join(names, ",")
-	for _, want := range []string{"response.created", "response.output_text.delta", "response.output_item.added", "response.function_call_arguments.delta", "response.function_call_arguments.done", "response.completed"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("缺少事件 %s: %s", want, got)
-		}
-	}
-	if strings.Join(argDeltas, "") != `{"city":"北京"}` {
-		t.Errorf("参数增量拼接错误: %v", argDeltas)
-	}
-	if done == nil {
-		t.Fatal("缺少 response.completed")
-	}
-	output := done["response"].(map[string]any)["output"].([]any)
-	if len(output) != 3 {
-		t.Fatalf("应为 1 条消息 + 2 个工具调用: %v", output)
-	}
-	if output[0].(map[string]any)["type"] != "message" {
-		t.Errorf("output[0]=%v", output[0])
-	}
-	f1 := output[1].(map[string]any)
-	f2 := output[2].(map[string]any)
-	if f1["type"] != "function_call" || f1["call_id"] != "call_1" || f1["name"] != "weather" || f1["arguments"] != `{"city":"北京"}` {
-		t.Errorf("output[1]=%v", f1)
-	}
-	if f2["call_id"] != "call_2" || f2["name"] != "time" || f2["arguments"] != "{}" {
-		t.Errorf("output[2]=%v", f2)
-	}
-	// output_index：消息 0，工具 1、2
-	idx := map[string]float64{}
-	for _, e := range evs {
-		if e.Name == "response.output_item.added" {
-			it := e.Data["item"].(map[string]any)
-			idx[it["type"].(string)+"/"+it["id"].(string)[:2]] = e.Data["output_index"].(float64)
-		}
-	}
-	if idx["message/ms"] != 0 {
-		t.Errorf("output_index=%v", idx)
-	}
-}
-
-func TestResponsesSinkStreamToolOnlyHasNoEmptyMessage(t *testing.T) {
-	inner, w := newTestSink(t)
-	s := newResponsesSink(inner, "scene")
-	_ = s.BeginStream()
-	_ = s.WriteEvent(chatChunk(`{"tool_calls":[{"index":0,"id":"c","type":"function","function":{"name":"f","arguments":"{}"}}]}`, ""))
-	_ = s.WriteEvent(chatChunk(`{}`, "tool_calls"))
-	_ = s.WriteEvent([]byte("data: [DONE]\n\n"))
-	for _, e := range sseEvents(t, w.Body.String()) {
-		if e.Name == "response.content_part.added" || e.Name == "response.output_text.done" {
-			t.Fatalf("纯工具调用不应出现文本消息事件: %s", e.Name)
-		}
-		if e.Name == "response.output_item.added" && e.Data["output_index"] != float64(0) {
-			t.Fatalf("工具调用应占用 output_index 0: %v", e.Data)
-		}
-	}
-}
-
-func TestResponsesSinkStreamEmptyKeepsMessage(t *testing.T) {
-	inner, w := newTestSink(t)
-	s := newResponsesSink(inner, "scene")
-	_ = s.BeginStream()
-	_ = s.WriteEvent(chatChunk(`{"role":"assistant"}`, "stop"))
-	_ = s.WriteEvent([]byte("data: [DONE]\n\n"))
-	var sawDone bool
-	for _, e := range sseEvents(t, w.Body.String()) {
-		if e.Name == "response.output_text.done" {
-			sawDone = true
-		}
-	}
-	if !sawDone {
-		t.Fatal("无任何输出时应保留一条空消息")
+	items[1]["content"] = "hello"
+	if vars, raw := resolveInput(itemMessages(items)); vars != nil || len(raw) != 2 {
+		t.Fatalf("非 JSON 文本应原样转发: %v %v", vars, raw)
 	}
 }
 
@@ -661,4 +424,12 @@ func TestAnthropicSinkStreamEmptyKeepsTextBlock(t *testing.T) {
 	if starts != 1 || stops != 1 {
 		t.Fatalf("无任何输出时应保留一个空文本块: start=%d stop=%d", starts, stops)
 	}
+}
+
+func chatChunk(delta string, finish string) []byte {
+	f := "null"
+	if finish != "" {
+		f = `"` + finish + `"`
+	}
+	return []byte(`data: {"id":"x","model":"up","created":1,"choices":[{"delta":` + delta + `,"finish_reason":` + f + `}]}` + "\n\n")
 }

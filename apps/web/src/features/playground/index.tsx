@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, Eye, History, MoreHorizontal, Pencil, Plus, Send, Square, Trash2 } from 'lucide-react'
+import { ChevronRight, Eye, History, MoreHorizontal, Pencil, Plus, Send, Square, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
-import { apiKeyApi, modelApi, playgroundApi, providerApi, sceneApi } from '@/api/client'
+import { apiKeyApi, callLogApi, modelApi, playgroundApi, providerApi, sceneApi } from '@/api/client'
 import type { PlaygroundInputMode, PlaygroundOptions, PlaygroundMessage, PlaygroundMessageInput, PlaygroundSession } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 import { fmtTime } from '@/lib/format'
@@ -29,6 +29,7 @@ import { SceneConfigSheet } from '@/features/call-logs/scene-config'
 import { SceneTypeBadge } from '@/features/scenes/scene-type-badge'
 import { VersionDialog, type VersionDialogState } from '@/features/scenes/version-dialog'
 import { MessageCard, Panel, PrettyPre } from '@/features/call-logs/shared'
+import { type ImportedInput, parseRequestText, toImportedInput } from './import-request'
 import { loadPrefs, putDraft, savePrefs, type SceneDraft } from './prefs'
 import { AttachmentChips, AttachmentPicker } from './attachments'
 import { type Attachment, type AttachmentRef, type CallOptions, type InputValues, PROTOCOLS, type Protocol, buildUserContent, checkSourceUrl, errorText, listScenes, makeClient, previewStore, previewsFromDebug, runCall, runEmbedding, toRef } from './chat'
@@ -64,9 +65,9 @@ function savedInput(v: PlaygroundOptions['input']): Partial<Pick<InputValues, 'f
 let localId = 0 // 保存失败时本地展示用的临时消息 ID（负数，避免与库内 ID 冲突）
 
 /** 切换工作空间时整体重建，使上次的选择按各自工作空间恢复 */
-export function Playground({ scene }: { scene?: string }) {
+export function Playground({ scene, fromLog }: { scene?: string; fromLog?: number }) {
   const ws = useWorkspaceId()
-  return <PlaygroundInner key={ws ?? 0} initialScene={scene} />
+  return <PlaygroundInner key={ws ?? 0} initialScene={scene} fromLog={fromLog} />
 }
 
 /** 变量表单/JSON 取各字段的值，纯文本取原文；压缩空白并截断。 */
@@ -82,7 +83,7 @@ function valuesPreview(content: string, mode: PlaygroundInputMode): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, 30)
 }
 
-function PlaygroundInner({ initialScene }: { initialScene?: string }) {
+function PlaygroundInner({ initialScene, fromLog }: { initialScene?: string; fromLog?: number }) {
   const ws = useWorkspaceId()
   const [prefs] = useState(() => loadPrefs(ws))
   const qc = useQueryClient()
@@ -113,9 +114,9 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
   const [removing, setRemoving] = useState<PlaygroundSession | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   // 进入页面时只自动定位一次到最近会话；之后（含手动新建会话）不再自动切换
-  const autoOpenedRef = useRef(false)
+  const autoOpenedRef = useRef(fromLog != null)
   // 自动定位完成前不渲染「新会话」占位行，避免闪一下
-  const [booting, setBooting] = useState(true)
+  const [booting, setBooting] = useState(fromLog == null)
 
   const keys = useQuery({ queryKey: ['api-keys', ws], queryFn: apiKeyApi.list, enabled: ws != null })
   // 会话列表按页滚动加载；offset 分页下新会话插入会让相邻页重叠，按 id 去重
@@ -233,6 +234,29 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
 
   const newSession = () => { autoOpenedRef.current = true; setBooting(false); setActiveId(null); setMessages([]); setLive(null); setAttachments([]) }
 
+  // 导入 curl / http：按请求体新建会话并填充（虚拟密钥保持当前选择，凭证不从文本取）
+  const [importOpen, setImportOpen] = useState(false)
+  const applyImport = (i: ImportedInput) => {
+    const m = /^(.*)@v(\d+)$/.exec(i.model)
+    let obj: Record<string, unknown> | null = null
+    try {
+      const v: unknown = JSON.parse(i.content)
+      if (v && typeof v === 'object' && !Array.isArray(v)) obj = v as Record<string, unknown>
+    } catch {
+      // 不是 JSON：按纯文本
+    }
+    newSession()
+    setOnlyKey(false)
+    setScene(m ? m[1] : i.model)
+    setVersionNo(m ? m[2] : '')
+    setInput(obj
+      ? { mode: 'form', form: Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])), json: JSON.stringify(obj, null, 2), text: '' }
+      : { mode: 'text', form: {}, json: '{}', text: i.content })
+    setOpt((o) => ({ ...o, protocol: i.protocol, stream: i.stream, debug: i.debug, bizId: i.bizId }))
+    setImportOpen(false)
+    toast.success('已导入，请确认虚拟密钥后发送')
+  }
+
   const openSession = async (s: PlaygroundSession) => {
     try {
       const d = await playgroundApi.get(s.id)
@@ -266,6 +290,33 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
     void openSession(latest).finally(() => setBooting(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessions.data, sessions.isError, keys.data])
+
+  // 从调用日志「去测试」进入：等 Key 列表就绪后，按日志的请求填充为一个新会话（只应用一次）
+  const logSrc = useQuery({ queryKey: ['call-log', fromLog], queryFn: () => callLogApi.get(fromLog!), enabled: fromLog != null })
+  const logAppliedRef = useRef(false)
+  useEffect(() => {
+    const log = logSrc.data
+    if (fromLog == null || logAppliedRef.current) return
+    if (logSrc.isError) { logAppliedRef.current = true; toast.error('调用日志不存在，无法带入'); return }
+    if (!log || !keys.data) return
+    logAppliedRef.current = true
+    /* eslint-disable react-hooks/set-state-in-effect -- 一次性把日志请求带入表单 */
+    const vars = log.inputVars ?? {}
+    const hasVars = Object.keys(vars).length > 0
+    const lastUser = [...(log.renderedMessages ?? [])].reverse().find((m) => m.role === 'user')?.content ?? ''
+    const alive = keys.data.some((k) => k.id === log.apiKeyId)
+    setActiveId(null); setMessages([]); setLive(null); setAttachments([]); setBooting(false)
+    setOnlyKey(false)
+    setScene(log.sceneCode)
+    setVersionNo(String(log.versionNo))
+    setKeyId(alive ? String(log.apiKeyId) : '')
+    setKeyLost(!alive)
+    setInput(hasVars
+      ? { mode: 'form', form: Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])), json: JSON.stringify(vars, null, 2), text: '' }
+      : { mode: 'text', form: {}, json: '{}', text: typeof lastUser === 'string' ? lastUser : '' })
+    setOpt((o) => ({ ...o, protocol: log.apiPath?.includes('/responses') ? 'responses' : 'chat_completions', stream: log.stream, bizId: log.bizId ?? '' }))
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [fromLog, logSrc.data, logSrc.isError, keys.data])
 
   const rename = useMutation({
     mutationFn: (v: { id: number; title: string }) => playgroundApi.rename(v.id, v.title),
@@ -363,7 +414,10 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
       <WorkspaceGate>
         <div className='grid min-h-0 flex-1 gap-4 overflow-y-auto lg:grid-cols-[360px_1fr] lg:grid-rows-[minmax(0,1fr)] lg:overflow-visible'>
           <aside className='flex min-h-0 flex-col gap-2'>
-            <Button className='w-full shrink-0' variant='outline' onClick={newSession}><Plus />新建会话</Button>
+            <div className='flex shrink-0 gap-2'>
+              <Button className='min-w-0 flex-1' variant='outline' onClick={newSession}><Plus />新建会话</Button>
+              <Button variant='outline' onClick={() => setImportOpen(true)}><Upload />导入</Button>
+            </div>
             <div className='min-h-0 flex-1 space-y-2 overflow-auto'>
               {/* 尚未发送的新会话：发送第一条消息时才会在服务器创建，先以占位行显示当前所处位置 */}
               {activeId == null && !booting && (
@@ -588,6 +642,7 @@ function PlaygroundInner({ initialScene }: { initialScene?: string }) {
             />
           </>
         )}
+        <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} onApply={applyImport} />
         <RenameDialog key={renaming?.id ?? 0} target={renaming} onClose={() => setRenaming(null)} onSubmit={(title) => renaming && rename.mutate({ id: renaming.id, title })} pending={rename.isPending} />
         <ConfirmDialog
           open={!!removing}
@@ -696,6 +751,32 @@ function RenameDialog({ target, onClose, onSubmit, pending }: { target: Playgrou
         <DialogFooter>
           <Button variant='outline' onClick={onClose}>取消</Button>
           <Button disabled={!title.trim() || pending} onClick={() => onSubmit(title.trim())}>保存</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** 粘贴 curl 或 .http 文本，解析出场景、协议与输入后回填调试台。 */
+function ImportDialog({ open, onClose, onApply }: { open: boolean; onClose: () => void; onApply: (i: ImportedInput) => void }) {
+  const [text, setText] = useState('')
+  const submit = () => {
+    const req = parseRequestText(text)
+    if (!req) { toast.error('无法识别：请粘贴 curl 命令或 .http 格式的请求'); return }
+    const input = toImportedInput(req)
+    if (!input) { toast.error('请求体不是合法 JSON，或缺少 model 字段'); return }
+    onApply(input)
+    setText('')
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className='sm:max-w-2xl'>
+        <DialogHeader><DialogTitle>导入请求</DialogTitle></DialogHeader>
+        <p className='text-sm text-muted-foreground'>粘贴从调用详情导出的 curl 或 HTTP 文本。将按 model 选中场景与版本，最后一条 user 消息若是 JSON 对象则作为变量填入表单，否则作为纯文本；Authorization 不会被导入。</p>
+        <Textarea className='h-64 font-mono text-xs' value={text} onChange={(e) => setText(e.target.value)} placeholder={'curl -X POST \'http://host/v1/chat/completions\' \\\n  -H \'Content-Type: application/json\' \\\n  -d \'{...}\'\n\n或\n\nPOST http://host/v1/chat/completions\nContent-Type: application/json\n\n{...}'} />
+        <DialogFooter>
+          <Button variant='outline' onClick={onClose}>取消</Button>
+          <Button disabled={!text.trim()} onClick={submit}>导入</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

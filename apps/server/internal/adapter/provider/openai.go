@@ -54,7 +54,19 @@ func openAIHeaders(cred string) map[string]string {
 
 func openAIURL(base string) string { return trimBase(base) + "/chat/completions" }
 
+func responsesURL(base string) string { return trimBase(base) + "/responses" }
+
+// upstreamURL 按请求协议选择上游路径。
+func upstreamURL(req *port.UpstreamRequest) string {
+	if req.Protocol == port.ProtocolResponses {
+		return responsesURL(req.BaseURL)
+	}
+	return openAIURL(req.BaseURL)
+}
+
 func (OpenAICompat) RequestURL(base string) string { return openAIURL(base) }
+
+func (OpenAICompat) ResponsesURL(base string) string { return responsesURL(base) }
 
 func (OpenAICompat) Headers(cred string) map[string]string {
 	h := openAIHeaders(cred)
@@ -63,11 +75,18 @@ func (OpenAICompat) Headers(cred string) map[string]string {
 }
 
 func (OpenAICompat) Invoke(ctx context.Context, req *port.UpstreamRequest) (*port.UpstreamResponse, error) {
-	b, meta, err := postJSON(ctx, openAIURL(req.BaseURL), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
+	b, meta, err := postJSON(ctx, upstreamURL(req), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
 	if err != nil {
 		return nil, err
 	}
 	out := &port.UpstreamResponse{Body: b, Meta: meta}
+	if req.Protocol == port.ProtocolResponses {
+		var r respObject
+		if json.Unmarshal(b, &r) == nil {
+			out.Usage, out.Content = r.Usage.toPort(), r.text()
+		}
+		return out, nil
+	}
 	var c oaiChunk
 	if json.Unmarshal(b, &c) == nil {
 		out.Usage = c.Usage.toPort()
@@ -99,17 +118,18 @@ func (o OpenAICompat) Embed(ctx context.Context, req *port.UpstreamRequest) (*po
 var _ port.Embedder = OpenAICompat{}
 
 type openAIStream struct {
-	core    *streamCore
-	usage   *port.Usage
-	content strings.Builder
+	responses bool // Responses 协议事件
+	core      *streamCore
+	usage     *port.Usage
+	content   strings.Builder
 }
 
 func (OpenAICompat) InvokeStream(ctx context.Context, req *port.UpstreamRequest) (port.UpstreamStream, error) {
-	core, err := openStream(ctx, openAIURL(req.BaseURL), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
+	core, err := openStream(ctx, upstreamURL(req), openAIHeaders(req.Credential), req.Body, req.IdleTimeout)
 	if err != nil {
 		return nil, err
 	}
-	return &openAIStream{core: core}, nil
+	return &openAIStream{core: core, responses: req.Protocol == port.ProtocolResponses}, nil
 }
 
 func (s *openAIStream) Recv() ([]byte, error) {
@@ -125,6 +145,10 @@ func (s *openAIStream) Recv() ([]byte, error) {
 func (s *openAIStream) observe(ev []byte) {
 	_, data := parseEvent(ev)
 	if len(data) == 0 || string(data) == "[DONE]" {
+		return
+	}
+	if s.responses {
+		s.observeResponses(data)
 		return
 	}
 	var c oaiChunk
