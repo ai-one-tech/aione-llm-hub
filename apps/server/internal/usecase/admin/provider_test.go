@@ -18,7 +18,7 @@ func (f *fakeModels) Get(context.Context, int64) (*domain.Model, error)    { ret
 func (f *fakeModels) Create(context.Context, *domain.Model) (*domain.Model, error) {
 	return nil, nil
 }
-func (f *fakeModels) Update(context.Context, int64, string, int32, []string) (*domain.Model, error) {
+func (f *fakeModels) Update(context.Context, int64, string, int32, []string, map[string]any) (*domain.Model, error) {
 	return nil, nil
 }
 func (f *fakeModels) SetStatus(context.Context, int64, string) error        { return nil }

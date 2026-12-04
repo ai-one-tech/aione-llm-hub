@@ -46,6 +46,7 @@ type Model struct {
 	TaskType      string
 	ContextLength int32
 	Capabilities  []string
+	DefaultParams map[string]any // 模型级默认调用参数，场景版本同名参数优先
 	Status        string
 	CreatedBy     string
 	CreatedAt     time.Time

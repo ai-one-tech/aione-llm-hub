@@ -8,7 +8,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/status-badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { PARAM_DESC } from '@/features/scenes/version-dialog'
+import { PARAM_DESC } from '@/features/scenes/params-editor'
 import { MessageCard } from './shared'
 import { useWorkspaceId } from '@/hooks/use-workspace'
 

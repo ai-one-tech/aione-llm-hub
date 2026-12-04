@@ -3492,6 +3492,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/sql/exec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 执行单条 SQL（仅超级管理员；事务内执行，成功提交、失败回滚） */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description SQL */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.SQLExecRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.SQLExecResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/usage/rank": {
         parameters: {
             query?: never;
@@ -5231,7 +5290,7 @@ export interface paths {
         put?: never;
         /**
          * OpenAI Responses 兼容入口
-         * @description 与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode（取生效版本）或 sceneCode@v<版本号>（指定版本）；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，input（含 function_call / function_call_output）与 instructions 转为 chat 消息后传给上游；tools、tool_choice、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；响应为 Responses 格式（非流式为 response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格
+         * @description 与 /v1/chat/completions 共用鉴权、Scene、渲染、重试/降级、日志，但上游使用 Responses 协议（供应商的 /responses），请求与响应均不做协议转换：model 填 sceneCode（取生效版本）或 sceneCode@v<版本号>（指定版本）；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板（instructions 被忽略，最后一条 user 消息之后的条目追加在模板消息之后）；为非 JSON 文本时不渲染模板，input 与 instructions 原样传给上游；tools、tool_choice、temperature 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准（max_tokens、reasoning_effort 等 chat 字段名会翻译为 Responses 字段）；仅支持 OpenAI 兼容类型的供应商；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格
          */
         post: {
             parameters: {
@@ -5372,6 +5431,9 @@ export interface components {
         "admin.TransferModel": {
             capabilities?: string[];
             contextLength?: number;
+            defaultParams?: {
+                [key: string]: unknown;
+            };
             modelId?: string;
             name?: string;
             status?: string;
@@ -5389,6 +5451,20 @@ export interface components {
             b?: unknown;
             different?: boolean;
             field?: string;
+        };
+        "domain.ImageRef": {
+            /** @description base64 内容的字符长度 */
+            bytes?: number;
+            /** @description 上游文件 ID（file / input_file） */
+            file_id?: string;
+            /** @description data URL 的 mime，或 input_audio 的 audio/<format> */
+            mime?: string;
+            /** @description 文件名（file / input_file） */
+            name?: string;
+            /** @description 媒体原始 http(s) 地址（调用方经 x_source_url 提供，或 url 本身即 http 地址） */
+            source?: string;
+            /** @description 内容片段类型：image_url / input_audio / file 等 */
+            type?: string;
         };
         "domain.JudgeSpec": {
             model_id?: number;
@@ -5517,6 +5593,7 @@ export interface components {
             errorMsg?: string;
             fallbackUsed?: boolean;
             id?: number;
+            images?: components["schemas"]["domain.ImageRef"][];
             inputVars?: {
                 [key: string]: unknown;
             };
@@ -5886,6 +5963,9 @@ export interface components {
             contextLength?: number;
             createdAt?: string;
             createdBy?: string;
+            defaultParams?: {
+                [key: string]: unknown;
+            };
             id?: number;
             modelId?: string;
             name?: string;
@@ -5911,6 +5991,10 @@ export interface components {
         "http.ModelRequest": {
             capabilities?: string[];
             contextLength?: number;
+            /** @description DefaultParams 模型级默认调用参数；修改时省略表示保持不变，传 {} 表示清空 */
+            defaultParams?: {
+                [key: string]: unknown;
+            };
             modelId?: string;
             name: string;
             providerId?: number;
@@ -6201,12 +6285,23 @@ export interface components {
             biz_id?: string;
             /** @description true 时响应附带发给上游的请求参数（不含凭证） */
             debug?: boolean;
-            /** @description 文本，或 message 条目数组（content 为文本 / input_text 片段数组 / JSON 对象）；可为空 */
+            /** @description 文本，或 input 条目数组（message、function_call、function_call_output、reasoning 等）；可为空 */
             input?: unknown;
-            /** @description Instructions 仅在原样透传（user 消息为非 JSON 文本）时作为首条 system 消息，渲染模板时被忽略。 */
+            /** @description Instructions 非模板模式（user 消息为非 JSON 文本）时原样透传给上游；渲染模板时被忽略。 */
             instructions?: string;
             model?: string;
             stream?: boolean;
+        };
+        "http.SQLExecRequest": {
+            sql: string;
+        };
+        "http.SQLExecResponse": {
+            affected?: number;
+            columns?: string[];
+            commandTag?: string;
+            elapsedMs?: number;
+            rows?: string[][];
+            truncated?: boolean;
         };
         "http.SceneActivationDTO": {
             createdAt?: string;

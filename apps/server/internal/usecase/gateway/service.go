@@ -397,9 +397,9 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 			Protocol: in.Protocol, BaseURL: tgt.Provider.BaseURL, Credential: tgt.Provider.Credential, IdleTimeout: timeout,
 		}
 		if in.Protocol == port.ProtocolResponses {
-			req.Body = BuildResponsesRequest(rt.Version.Params, tgt.Model.ModelID, upMsgs, in.Extra, in.Stream)
+			req.Body = BuildResponsesRequest(domain.MergeParams(tgt.Model.DefaultParams, rt.Version.Params), tgt.Model.ModelID, upMsgs, in.Extra, in.Stream)
 		} else {
-			req.Body = BuildUpstreamRequest(rt.Version.Params, tgt.Model.ModelID, upMsgs, in.Extra, in.Stream)
+			req.Body = BuildUpstreamRequest(domain.MergeParams(tgt.Model.DefaultParams, rt.Version.Params), tgt.Model.ModelID, upMsgs, in.Extra, in.Stream)
 		}
 		for a := 0; a < attempts; a++ {
 			if ctx.Err() != nil {

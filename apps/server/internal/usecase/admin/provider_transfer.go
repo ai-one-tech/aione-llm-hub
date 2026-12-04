@@ -14,11 +14,12 @@ const TransferVersion = 1
 
 // TransferModel 导出/导入中的模型配置。
 type TransferModel struct {
-	Name          string   `json:"name"`
-	ModelID       string   `json:"modelId"`
-	ContextLength int32    `json:"contextLength"`
-	Capabilities  []string `json:"capabilities"`
-	Status        string   `json:"status"`
+	Name          string         `json:"name"`
+	ModelID       string         `json:"modelId"`
+	ContextLength int32          `json:"contextLength"`
+	Capabilities  []string       `json:"capabilities"`
+	DefaultParams map[string]any `json:"defaultParams,omitempty"`
+	Status        string         `json:"status"`
 }
 
 // TransferProvider 导出/导入中的供应商配置（含明文凭证，请妥善保管）。
@@ -70,7 +71,7 @@ func (u *ProviderUsecase) ExportProviders(ctx context.Context, ids []int64) (*Tr
 			caps = []string{}
 		}
 		byProvider[m.ProviderID] = append(byProvider[m.ProviderID], TransferModel{
-			Name: m.Name, ModelID: m.ModelID, ContextLength: m.ContextLength, Capabilities: caps, Status: m.Status,
+			Name: m.Name, ModelID: m.ModelID, ContextLength: m.ContextLength, Capabilities: caps, DefaultParams: m.DefaultParams, Status: m.Status,
 		})
 	}
 	out := &TransferData{Version: TransferVersion, Providers: []TransferProvider{}}
@@ -169,11 +170,15 @@ func (u *ProviderUsecase) importModels(ctx context.Context, providerID int64, mo
 		cur, ok := byModelID[modelID]
 		var m *domain.Model
 		if ok {
-			m, err = u.models.Update(ctx, cur.ID, name, tm.ContextLength, caps)
+			dp := tm.DefaultParams
+			if dp == nil { // 旧版导出文件无该字段：保持现有配置
+				dp = cur.DefaultParams
+			}
+			m, err = u.models.Update(ctx, cur.ID, name, tm.ContextLength, caps, dp)
 		} else {
 			m, err = u.models.Create(ctx, &domain.Model{
 				ProviderID: providerID, Name: name, ModelID: modelID, TaskType: domain.TaskTypeChat,
-				ContextLength: tm.ContextLength, Capabilities: caps, CreatedBy: reqctx.Operator(ctx),
+				ContextLength: tm.ContextLength, Capabilities: caps, DefaultParams: tm.DefaultParams, CreatedBy: reqctx.Operator(ctx),
 			})
 		}
 		if err != nil {

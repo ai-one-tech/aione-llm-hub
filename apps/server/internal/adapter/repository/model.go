@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,8 +24,16 @@ func toModel(r sqlc.Model) *domain.Model {
 	if caps == nil {
 		caps = []string{}
 	}
+	dp := map[string]any{}
+	if len(r.DefaultParams) > 0 {
+		_ = json.Unmarshal(r.DefaultParams, &dp)
+		if dp == nil {
+			dp = map[string]any{}
+		}
+	}
 	return &domain.Model{
-		ID: r.ID, ProviderID: r.ProviderID, Name: r.Name, ModelID: r.ModelID, TaskType: r.TaskType,
+		DefaultParams: dp,
+		ID:            r.ID, ProviderID: r.ProviderID, Name: r.Name, ModelID: r.ModelID, TaskType: r.TaskType,
 		ContextLength: r.ContextLength, Capabilities: caps, Status: r.Status, CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
@@ -73,9 +82,13 @@ func (r *modelRepository) Create(ctx context.Context, m *domain.Model) (*domain.
 	}
 	var out *domain.Model
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		dp, err := marshalParams(m.DefaultParams)
+		if err != nil {
+			return err
+		}
 		row, err := q.CreateModel(ctx, sqlc.CreateModelParams{
 			WorkspaceID: ws, ProviderID: m.ProviderID, Name: m.Name, ModelID: m.ModelID,
-			ContextLength: m.ContextLength, Capabilities: m.Capabilities, CreatedBy: m.CreatedBy,
+			ContextLength: m.ContextLength, Capabilities: m.Capabilities, DefaultParams: dp, CreatedBy: m.CreatedBy,
 		})
 		if err == nil {
 			out = toModel(row)
@@ -85,14 +98,18 @@ func (r *modelRepository) Create(ctx context.Context, m *domain.Model) (*domain.
 	return out, mapErr(err)
 }
 
-func (r *modelRepository) Update(ctx context.Context, id int64, name string, contextLength int32, capabilities []string) (*domain.Model, error) {
+func (r *modelRepository) Update(ctx context.Context, id int64, name string, contextLength int32, capabilities []string, defaultParams map[string]any) (*domain.Model, error) {
 	ws, err := wsOf(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var out *domain.Model
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
-		row, err := q.UpdateModel(ctx, sqlc.UpdateModelParams{WorkspaceID: ws, ID: id, Name: name, ContextLength: contextLength, Capabilities: capabilities})
+		dp, err := marshalParams(defaultParams)
+		if err != nil {
+			return err
+		}
+		row, err := q.UpdateModel(ctx, sqlc.UpdateModelParams{WorkspaceID: ws, ID: id, Name: name, ContextLength: contextLength, Capabilities: capabilities, DefaultParams: dp})
 		if err == nil {
 			out = toModel(row)
 		}
@@ -165,4 +182,11 @@ func (r *modelRepository) ActiveSceneUsage(ctx context.Context, ids []int64) ([]
 		return err
 	})
 	return out, mapErr(err)
+}
+
+func marshalParams(p map[string]any) ([]byte, error) {
+	if p == nil {
+		p = map[string]any{}
+	}
+	return json.Marshal(p)
 }

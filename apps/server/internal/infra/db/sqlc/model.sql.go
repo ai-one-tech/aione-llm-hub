@@ -12,9 +12,9 @@ import (
 )
 
 const createModel = `-- name: CreateModel :one
-INSERT INTO model (workspace_id, provider_id, name, model_id, context_length, capabilities, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id
+INSERT INTO model (workspace_id, provider_id, name, model_id, context_length, capabilities, default_params, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params
 `
 
 type CreateModelParams struct {
@@ -24,6 +24,7 @@ type CreateModelParams struct {
 	ModelID       string
 	ContextLength int32
 	Capabilities  []string
+	DefaultParams []byte
 	CreatedBy     string
 }
 
@@ -35,6 +36,7 @@ func (q *Queries) CreateModel(ctx context.Context, arg CreateModelParams) (Model
 		arg.ModelID,
 		arg.ContextLength,
 		arg.Capabilities,
+		arg.DefaultParams,
 		arg.CreatedBy,
 	)
 	var i Model
@@ -52,6 +54,7 @@ func (q *Queries) CreateModel(ctx context.Context, arg CreateModelParams) (Model
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.WorkspaceID,
+		&i.DefaultParams,
 	)
 	return i, err
 }
@@ -74,7 +77,7 @@ func (q *Queries) DeleteModel(ctx context.Context, arg DeleteModelParams) (int64
 }
 
 const getModel = `-- name: GetModel :one
-SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM model WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params FROM model WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
 type GetModelParams struct {
@@ -99,6 +102,7 @@ func (q *Queries) GetModel(ctx context.Context, arg GetModelParams) (Model, erro
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.WorkspaceID,
+		&i.DefaultParams,
 	)
 	return i, err
 }
@@ -158,7 +162,7 @@ func (q *Queries) ListActiveSceneUsageByModels(ctx context.Context, arg ListActi
 }
 
 const listModels = `-- name: ListModels :many
-SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM model
+SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params FROM model
 WHERE workspace_id = $1 AND deleted_at IS NULL
   AND ($2::bigint IS NULL OR provider_id = $2)
 ORDER BY id
@@ -192,6 +196,7 @@ func (q *Queries) ListModels(ctx context.Context, arg ListModelsParams) ([]Model
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.WorkspaceID,
+			&i.DefaultParams,
 		); err != nil {
 			return nil, err
 		}
@@ -241,9 +246,9 @@ func (q *Queries) SetModelsStatus(ctx context.Context, arg SetModelsStatusParams
 }
 
 const updateModel = `-- name: UpdateModel :one
-UPDATE model SET name = $3, context_length = $4, capabilities = $5, updated_at = now()
+UPDATE model SET name = $3, context_length = $4, capabilities = $5, default_params = $6, updated_at = now()
 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id
+RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params
 `
 
 type UpdateModelParams struct {
@@ -252,6 +257,7 @@ type UpdateModelParams struct {
 	Name          string
 	ContextLength int32
 	Capabilities  []string
+	DefaultParams []byte
 }
 
 func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model, error) {
@@ -261,6 +267,7 @@ func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model
 		arg.Name,
 		arg.ContextLength,
 		arg.Capabilities,
+		arg.DefaultParams,
 	)
 	var i Model
 	err := row.Scan(
@@ -277,6 +284,7 @@ func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.WorkspaceID,
+		&i.DefaultParams,
 	)
 	return i, err
 }

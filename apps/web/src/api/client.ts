@@ -170,9 +170,9 @@ export type ModelSceneUsage = { modelId: number; sceneId: number; versionId: num
 
 export const modelApi = {
   list: (providerId?: number) => get<Model[]>(`${A}/models`, { providerId }),
-  create: (b: { providerId: number; name: string; modelId: string; contextLength?: number; capabilities?: string[] }) =>
+  create: (b: { providerId: number; name: string; modelId: string; contextLength?: number; capabilities?: string[]; defaultParams?: Record<string, unknown> }) =>
     post<Model>(`${A}/models`, b),
-  update: (id: number, b: { name: string; contextLength?: number; capabilities?: string[] }) =>
+  update: (id: number, b: { name: string; contextLength?: number; capabilities?: string[]; defaultParams?: Record<string, unknown> }) =>
     put<Model>(`${A}/models/${id}`, b),
   setStatus: (id: number, status: string) => put<void>(`${A}/models/${id}/status`, { status }),
   setStatusBatch: (ids: number[], status: string) => put<void>(`${A}/models/status`, { ids, status }),

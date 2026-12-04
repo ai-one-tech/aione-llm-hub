@@ -8,12 +8,12 @@ ORDER BY id;
 SELECT * FROM model WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL;
 
 -- name: CreateModel :one
-INSERT INTO model (workspace_id, provider_id, name, model_id, context_length, capabilities, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO model (workspace_id, provider_id, name, model_id, context_length, capabilities, default_params, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: UpdateModel :one
-UPDATE model SET name = $3, context_length = $4, capabilities = $5, updated_at = now()
+UPDATE model SET name = $3, context_length = $4, capabilities = $5, default_params = $6, updated_at = now()
 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 RETURNING *;
 
