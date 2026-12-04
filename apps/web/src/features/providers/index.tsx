@@ -184,7 +184,7 @@ export function Providers() {
           >
             <button
               type='button'
-              onClick={() => { setSelectedId(p.id); setKeyword('') }}
+              onClick={() => { setSelectedId(p.id); setKeyword(''); refresh() }}
               className='min-w-0 flex-1 px-2.5 py-1.5 text-start'
             >
               <div className={cn('truncate text-sm font-medium', p.status !== 'active' && 'text-muted-foreground')}>{p.name}</div>
@@ -440,7 +440,7 @@ export function Providers() {
       {transfer === 'export' && <ExportDialog providers={providers.data ?? []} onClose={() => setTransfer(null)} />}
       {transfer === 'import' && <ImportDialog onClose={() => setTransfer(null)} onImported={() => refresh()} />}
       <ProviderDialog target={providerTarget} onClose={() => setProviderTarget(null)} onSaved={(p, changed) => { setSelectedId(p.id); refresh(changed) }} />
-      <ModelDialog target={modelTarget} providerId={selected?.id} onClose={() => setModelTarget(null)} onSaved={() => refresh()} />
+      <ModelDialog key={modelTarget === 'new' ? 'new' : modelTarget?.id ?? 'closed'} target={modelTarget} providerId={selected?.id} onClose={() => setModelTarget(null)} onSaved={() => refresh()} />
       {disableTarget && (
         <DisableDialog
           models={disableTarget.models}
