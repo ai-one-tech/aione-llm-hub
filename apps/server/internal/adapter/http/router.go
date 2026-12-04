@@ -35,6 +35,7 @@ type Deps struct {
 	Realtime           *admin.RealtimeUsecase
 	Gateway            *gateway.Service
 	Settings           *admin.SettingsUsecase
+	SQLConsole         *admin.SQLConsoleUsecase
 	Playground         *admin.PlaygroundUsecase
 	EvalDataset        *eval.DatasetUsecase
 	EvalTask           *eval.TaskUsecase
@@ -172,6 +173,8 @@ func NewRouter(d Deps) *gin.Engine {
 	sth := &settingsHandler{uc: d.Settings}
 	api.GET("/settings", super, sth.list)
 	api.PUT("/settings", super, sth.update)
+
+	api.POST("/sql/exec", super, (&sqlConsoleHandler{uc: d.SQLConsole}).exec)
 
 	sh := &sceneHandler{uc: d.Scene}
 	wsAPI.GET("/scenes", sh.list)

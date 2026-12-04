@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
@@ -6,9 +7,10 @@ import { toast } from 'sonner'
 import { modelApi } from '@/api/client'
 import type { Model } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/form-field'
+import { ParamsEditor, rowsToParams, toRows, type ParamRow } from '@/features/scenes/params-editor'
 
 const schema = z.object({
   name: z.string().trim().min(1, '请输入名称'),
@@ -39,23 +41,29 @@ export function ModelDialog({
       capabilities: editing?.capabilities.join(', ') ?? '',
     },
   })
+  const [paramRows, setParamRows] = useState<ParamRow[]>(toRows(editing?.defaultParams ?? {}))
+  const [error, setError] = useState('')
   const save = useMutation({
     mutationFn: (v: Values) => {
+      setError('')
       const body = {
         name: v.name,
         contextLength: v.contextLength ? Number(v.contextLength) : 0,
         capabilities: v.capabilities.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        defaultParams: rowsToParams(paramRows),
       }
       return editing
         ? modelApi.update(editing.id, body)
         : modelApi.create({ ...body, providerId: providerId!, modelId: v.modelId })
     },
     onSuccess: () => { toast.success('已保存'); onSaved(); onClose() },
+    onError: (e) => { if (e instanceof Error && !('response' in e)) setError(e.message) },
   })
   return (
     <Dialog open={!!target} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className='sm:max-w-md'>
+      <DialogContent className='sm:max-w-xl'>
         <DialogHeader><DialogTitle>{editing ? '编辑模型' : '注册模型'}</DialogTitle></DialogHeader>
+        <DialogBody>
         <form id='model-form' onSubmit={handleSubmit((v) => save.mutate(v))} className='space-y-4'>
           <Field label='展示名' required error={errors.name?.message}>
             <Input placeholder='如 DeepSeek Chat' {...register('name')} />
@@ -69,7 +77,15 @@ export function ModelDialog({
           <Field label='能力标签' hint='逗号分隔，如 chat, json, vision'>
             <Input {...register('capabilities')} />
           </Field>
+          <ParamsEditor
+            title='默认请求参数'
+            rows={paramRows}
+            onChange={setParamRows}
+            description='对所有引用该模型的场景生效；场景版本里的同名参数优先，值留空的行不会保存'
+          />
+          {error && <p className='text-sm text-destructive'>{error}</p>}
         </form>
+        </DialogBody>
         <DialogFooter>
           <Button variant='outline' onClick={onClose}>取消</Button>
           <Button type='submit' form='model-form' disabled={save.isPending || (!editing && !providerId)}>保存</Button>

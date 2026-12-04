@@ -84,6 +84,21 @@ type SceneActivation struct {
 	CreatedAt     time.Time
 }
 
+// MergeParams 合并模型默认参数与场景版本参数：按顶层 key，场景版本优先。
+func MergeParams(modelDefaults, sceneParams map[string]any) map[string]any {
+	if len(modelDefaults) == 0 {
+		return sceneParams
+	}
+	out := make(map[string]any, len(modelDefaults)+len(sceneParams))
+	for k, v := range modelDefaults {
+		out[k] = v
+	}
+	for k, v := range sceneParams {
+		out[k] = v
+	}
+	return out
+}
+
 // ResolvedModel 模型及其所属供应商（网关调用所需）。
 type ResolvedModel struct {
 	Model    Model

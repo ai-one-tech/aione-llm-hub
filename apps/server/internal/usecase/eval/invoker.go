@@ -83,7 +83,7 @@ func (m *ModelInvoker) Chat(ctx context.Context, req ChatRequest) (*ChatResult, 
 		}
 		up := &port.UpstreamRequest{
 			BaseURL: tgt.Provider.BaseURL, Credential: tgt.Provider.Credential,
-			Body:        gateway.BuildUpstreamBody(req.Params, tgt.Model.ModelID, req.Messages, false),
+			Body:        gateway.BuildUpstreamBody(domain.MergeParams(tgt.Model.DefaultParams, req.Params), tgt.Model.ModelID, req.Messages, false),
 			IdleTimeout: req.Timeout,
 		}
 		for a := 0; a <= req.Retries; a++ {

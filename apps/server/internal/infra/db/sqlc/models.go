@@ -183,6 +183,7 @@ type Model struct {
 	UpdatedAt     time.Time
 	DeletedAt     pgtype.Timestamptz
 	WorkspaceID   int64
+	DefaultParams []byte
 }
 
 type PlaygroundMessage struct {

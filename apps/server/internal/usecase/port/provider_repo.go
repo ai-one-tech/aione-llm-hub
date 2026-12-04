@@ -25,7 +25,7 @@ type ModelRepository interface {
 	List(ctx context.Context, providerID *int64) ([]domain.Model, error)
 	Get(ctx context.Context, id int64) (*domain.Model, error)
 	Create(ctx context.Context, m *domain.Model) (*domain.Model, error)
-	Update(ctx context.Context, id int64, name string, contextLength int32, capabilities []string) (*domain.Model, error)
+	Update(ctx context.Context, id int64, name string, contextLength int32, capabilities []string, defaultParams map[string]any) (*domain.Model, error)
 	SetStatus(ctx context.Context, id int64, status string) error
 	Delete(ctx context.Context, id int64) error
 	// IsReferenced 模型是否被 Scene 版本引用（引用则只能停用）。

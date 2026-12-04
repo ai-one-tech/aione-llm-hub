@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { Field } from '@/components/form-field'
 import { ModelSelect } from '@/components/model-select'
-import { ParamNameSelect } from './param-name-select'
+import { ParamsEditor, rowsToParams, toRows, type ParamRow } from './params-editor'
 
 const NONE = '__none__'
 /** 新建版本时内置的全部常用调用参数（Anthropic 通道仅识别 temperature / top_p / max_tokens / stop，其余自动忽略）。 */
@@ -25,33 +25,6 @@ const DEFAULT_PARAMS = {
   stop: [],
 }
 const VAR_RE = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*\}\}/g
-
-/** 参数名 → 固定描述（前端映射，不入库）。 */
-export const PARAM_DESC: Record<string, string> = {
-  temperature: '采样温度，0~2；越高越发散，越低越稳定',
-  top_p: '核采样概率，0~1；与 temperature 二选一调整即可',
-  max_tokens: '单次回复最大生成 token 数',
-  frequency_penalty: '频率惩罚，-2~2；正值降低重复用词（Anthropic 忽略）',
-  presence_penalty: '存在惩罚，-2~2；正值鼓励引入新话题（Anthropic 忽略）',
-  stop: '停止序列，JSON 数组，如 ["END"]',
-  seed: '随机种子，固定后尽量得到可复现结果',
-  top_k: '仅从概率最高的 K 个 token 中采样（部分模型支持）',
-  reasoning_effort: '推理强度（OpenAI o/gpt-5 系列）：minimal / low / medium / high，新模型另有 none / xhigh',
-  enable_thinking: '是否开启思考（Qwen 等，布尔）：true / false',
-  thinking_budget: '思考最大 token 数（Qwen，需 enable_thinking=true）',
-  thinking: '思考配置，JSON 对象。Anthropic：{"type":"enabled","budget_tokens":2048}；GLM / Kimi / DeepSeek V3.1：{"type":"disabled"}',
-  verbosity: '输出详略（OpenAI gpt-5 系列）：low / medium / high',
-}
-
-type ParamRow = { name: string; value: string }
-
-const toRows = (params: Record<string, unknown>): ParamRow[] =>
-  Object.entries(params).map(([name, v]) => ({ name, value: typeof v === 'string' ? v : JSON.stringify(v) }))
-
-/** 值按 JSON 解析（数字/布尔/数组），失败则当作字符串。 */
-function parseValue(raw: string): unknown {
-  try { return JSON.parse(raw) } catch { return raw }
-}
 
 type VarRow = { name: string; required: boolean; default: string; description: string }
 
@@ -137,13 +110,7 @@ function VersionForm({
 
   const save = useMutation({
     mutationFn: () => {
-      const params: Record<string, unknown> = {}
-      for (const r of paramRows) {
-        const name = r.name.trim()
-        if (!name || r.value.trim() === '') continue
-        if (name in params) throw new Error(`调用参数「${name}」重复`)
-        params[name] = parseValue(r.value.trim())
-      }
+      const params = rowsToParams(paramRows)
       if (!modelId) throw new Error('请选择主模型')
       const body = {
         ...(embedding ? {} : {
@@ -170,8 +137,6 @@ function VersionForm({
 
   const setMsg = (i: number, patch: Partial<PromptMessage>) =>
     setMessages((ms) => ms.map((m, idx) => (idx === i ? { ...m, ...patch } : m)))
-  const setParam = (i: number, patch: Partial<ParamRow>) =>
-    setParamRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)))
   const setVar = (i: number, patch: Partial<VarRow>) =>
     setVars((vs) => vs.map((v, idx) => (idx === i ? { ...v, ...patch } : v)))
 
@@ -257,26 +222,13 @@ function VersionForm({
             </Field>
           </section>
 
-          {!embedding && <section className='space-y-2'>
-            <div className='flex items-center justify-between'>
-              <div>
-                <h4 className='text-sm font-medium'>调用参数</h4>
-                <p className='text-xs text-muted-foreground'>调用方传入的同名参数会被忽略；值留空的行不会保存</p>
-              </div>
-              <Button size='sm' variant='outline' onClick={() => setParamRows((r) => [...r, { name: '', value: '' }])}><Plus />添加参数</Button>
-            </div>
-            <div className='grid grid-cols-[1fr_1fr_auto] items-center gap-2 text-xs text-muted-foreground'>
-              <span>名称</span><span>值</span><span className='w-9' />
-            </div>
-            {paramRows.map((r, i) => (
-              <div key={i} className='grid grid-cols-[1fr_1fr_auto] items-center gap-x-2 gap-y-1'>
-                <ParamNameSelect value={r.name} onChange={(name) => setParam(i, { name })} options={PARAM_DESC} />
-                <Input className='font-mono text-sm' placeholder='值' value={r.value} onChange={(e) => setParam(i, { value: e.target.value })} />
-                <Button size='icon' variant='ghost' aria-label='删除参数' onClick={() => setParamRows((rs) => rs.filter((_, idx) => idx !== i))}><Trash2 className='size-4' /></Button>
-                <span className='col-span-2 text-xs text-muted-foreground'>{PARAM_DESC[r.name.trim()] ?? '自定义参数'}</span>
-              </div>
-            ))}
-          </section>}
+          {!embedding && (
+            <ParamsEditor
+              rows={paramRows}
+              onChange={setParamRows}
+              description='调用方传入的同名参数会被忽略；值留空的行不会保存；未配置的参数回落到模型的默认参数'
+            />
+          )}
           <Field label='版本备注'>
             <Input placeholder='如：升级到新模型 / 调整措辞' value={remark} onChange={(e) => setRemark(e.target.value)} />
           </Field>

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react'
+import { Copy, Loader2, MoreHorizontal, Maximize2, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyText } from '@/lib/clipboard'
 import { modelApi, providerApi, type ModelSceneUsage } from '@/api/client'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { Model, Provider } from '@/api/types'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -33,6 +34,7 @@ import { useWorkspaceId } from '@/hooks/use-workspace'
 import { modelsKey, providersKey } from './keys'
 import { DisableDialog } from './disable-dialog'
 import { ModelDialog } from './model-dialog'
+import { Scenes } from '@/features/scenes'
 import { ProviderDialog } from './provider-dialog'
 import { ExportDialog, ImportDialog } from './transfer-dialogs'
 
@@ -55,13 +57,14 @@ export function Providers() {
   const ws = useWorkspaceId()
   const providers = useQuery({ queryKey: providersKey(ws), queryFn: providerApi.list, enabled: ws != null })
   const models = useQuery({ queryKey: modelsKey(ws), queryFn: () => modelApi.list(), enabled: ws != null })
+  const [sceneModel, setSceneModel] = useState<Model | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [providerTarget, setProviderTarget] = useState<Provider | 'new' | null>(null)
   const [modelTarget, setModelTarget] = useState<Model | 'new' | null>(null)
   const [removing, setRemoving] = useState<Removing>(null)
   const [transfer, setTransfer] = useState<'export' | 'import' | null>(null)
   const [keyword, setKeyword] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'disabled'>('all')
+  const [usedOnly, setUsedOnly] = useState(false)
   const [testResults, setTestResults] = useState<Record<number, { ok: boolean; latencyMs?: number }>>({})
 
   const selected =
@@ -71,14 +74,24 @@ export function Providers() {
     (a, b) => Number(b.status === 'active') - Number(a.status === 'active'),
   )
 
-  // 搜索（名称 / 上游标识 / 能力）+ 状态筛选
+  // 关联场景数：仅查询当前供应商下已启用的模型（后端按生效版本统计，含降级引用）
+  const activeIds = selectedModels.filter((m) => m.status === 'active').map((m) => m.id)
+  const sceneUsage = useQuery({
+    queryKey: ['model-scene-usage', ws, activeIds],
+    queryFn: () => modelApi.sceneUsage(activeIds),
+    enabled: ws != null && activeIds.length > 0,
+  })
+  const sceneCount = (m: Model) =>
+    m.status !== 'active' || !sceneUsage.data ? undefined : sceneUsage.data.filter((u) => u.modelId === m.id).length
+
+  // 搜索（名称 / 上游标识 / 能力）
   const kw = keyword.trim().toLowerCase()
   const filteredModels = selectedModels.filter(
     (m) =>
-      (statusFilter === 'all' || m.status === statusFilter) &&
+      (!usedOnly || (sceneCount(m) ?? 0) > 0) &&
       (!kw || `${m.name} ${m.modelId} ${m.capabilities.join(' ')}`.toLowerCase().includes(kw)),
   )
-  const filtering = kw !== '' || statusFilter !== 'all'
+  const filtering = kw !== '' || usedOnly
 
   const activeProviders = providers.data?.filter((p) => p.status === 'active') ?? []
   const disabledProviders = providers.data?.filter((p) => p.status !== 'active') ?? []
@@ -129,9 +142,10 @@ export function Providers() {
     if (status === 'active') setModelsStatus.mutate({ models, status })
     else checkUsage.mutate(models)
   }
-  const statusBusy = setModelsStatus.isPending || checkUsage.isPending
+  // 没有数据时保持开启，不随空列表联动
+  const allActive = filteredModels.every((m) => m.status === 'active')
+  const statusBusy =setModelsStatus.isPending || checkUsage.isPending
   // 表头开关作用于当前筛选后的模型：全部启用则为开，点击即全部停用，否则全部启用
-  const allActive = filteredModels.length > 0 && filteredModels.every((m) => m.status === 'active')
   const syncModels = useMutation({
     mutationFn: (p: Provider) => providerApi.syncModels(p.id),
     onSuccess: (r) => {
@@ -170,7 +184,7 @@ export function Providers() {
           >
             <button
               type='button'
-              onClick={() => { setSelectedId(p.id); setKeyword(''); setStatusFilter('all') }}
+              onClick={() => { setSelectedId(p.id); setKeyword('') }}
               className='min-w-0 flex-1 px-2.5 py-1.5 text-start'
             >
               <div className={cn('truncate text-sm font-medium', p.status !== 'active' && 'text-muted-foreground')}>{p.name}</div>
@@ -208,7 +222,7 @@ export function Providers() {
       description='供应商与模型按工作空间隔离，仅当前工作空间可用；被场景版本引用的模型只能停用，不能删除。'
       actions={<Button onClick={() => setProviderTarget('new')}><Plus />新建供应商</Button>}
     >
-      <div className='grid min-h-0 flex-1 items-start gap-4 overflow-y-auto lg:grid-cols-[360px_1fr] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:overflow-visible'>
+      <div className='grid min-h-0 flex-1 items-start gap-4 overflow-y-auto lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:overflow-visible'>
         <Card className='h-fit gap-2 self-start py-3 lg:h-full lg:min-h-0 lg:self-stretch'>
           <CardHeader className='flex items-center justify-between px-3'>
             <CardTitle className='text-sm'>供应商</CardTitle>
@@ -240,7 +254,7 @@ export function Providers() {
           </CardContent>
         </Card>
 
-        <Card className='lg:min-h-0'>
+        <Card className='min-w-0 lg:min-h-0'>
           <CardHeader className='flex items-start justify-between gap-2'>
             <div>
               <CardTitle className='text-base'>
@@ -287,48 +301,47 @@ export function Providers() {
                     onChange={(e) => setKeyword(e.target.value)}
                   />
                 </div>
-                <div className='flex items-center gap-1'>
-                  {([['all', '全部'], ['active', '启用'], ['disabled', '停用']] as const).map(([v, label]) => (
-                    <Button key={v} size='sm' variant={statusFilter === v ? 'secondary' : 'ghost'} onClick={() => setStatusFilter(v)}>
-                      {label}
-                    </Button>
-                  ))}
-                </div>
                 <span className='text-xs text-muted-foreground'>
                   {filtering ? `${filteredModels.length} / ${selectedModels.length}` : `共 ${selectedModels.length}`} 个
                 </span>
               </div>
             )}
             <TableScroll className='min-h-0 rounded-none border-0 [&_thead]:bg-card'>
-            <Table>
+            <Table className='min-w-[760px] table-fixed'>
               <TableHeader>
                 <TableRow>
                   <TableHead>模型（名称 / 上游标识）</TableHead>
-                  <TableHead>上下文</TableHead>
-                  <TableHead>能力</TableHead>
-                  <TableHead>
+                  <TableHead className='w-24'>上下文</TableHead>
+                  <TableHead className='w-32'>能力</TableHead>
+                  <TableHead className='w-32'>
+                    <div className='flex items-center gap-2'>
+                      关联场景
+                      <Switch checked={usedOnly} onCheckedChange={setUsedOnly} aria-label='仅查看被使用的模型' title='仅查看被使用的模型' />
+                    </div>
+                  </TableHead>
+                  <TableHead className='w-28'>
                     <div className='flex items-center justify-end gap-2'>
                       状态
                       <Switch
                         checked={allActive}
-                        disabled={filteredModels.length === 0 || statusBusy}
-                        onCheckedChange={(on) => changeStatus(filteredModels, on ? 'active' : 'disabled')}
+                        disabled={statusBusy}
+                        onCheckedChange={(on) => filteredModels.length > 0 && changeStatus(filteredModels, on ? 'active' : 'disabled')}
                         aria-label={allActive ? '批量停用模型' : '批量启用模型'}
                       />
                     </div>
                   </TableHead>
-                  <TableHead className='w-60 text-end'>操作</TableHead>
+                  <TableHead className='w-52 text-end'>操作</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {!selected && (
-                  <TableRow><TableCell colSpan={5} className='h-20 text-center text-muted-foreground'>请先新建并选择供应商</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className='h-20 text-center text-muted-foreground'>请先新建并选择供应商</TableCell></TableRow>
                 )}
                 {selected && selectedModels.length === 0 && (
-                  <TableRow><TableCell colSpan={5} className='h-20 text-center text-muted-foreground'>该供应商下暂无模型</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className='h-20 text-center text-muted-foreground'>该供应商下暂无模型</TableCell></TableRow>
                 )}
                 {selectedModels.length > 0 && filteredModels.length === 0 && (
-                  <TableRow><TableCell colSpan={5} className='h-20 text-center text-muted-foreground'>没有匹配的模型</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className='h-20 text-center text-muted-foreground'>没有匹配的模型</TableCell></TableRow>
                 )}
                 {filteredModels.map((m) => (
                   <TableRow key={m.id}>
@@ -352,6 +365,16 @@ export function Providers() {
                       {m.capabilities.map((c) => <Badge key={c} variant='secondary'>{c}</Badge>)}
                     </TableCell>
                     <TableCell>
+                      {(() => {
+                        const n = sceneCount(m)
+                        return n == null ? '-' : n === 0 ? <span className='text-muted-foreground/50'>0</span> : (
+                          <Button variant='link' className='h-auto gap-1 p-0' aria-label={`查看 ${n} 个关联场景`} onClick={() => setSceneModel(m)}>
+                            {n}<Maximize2 className='size-3.5' />
+                          </Button>
+                        )
+                      })()}
+                    </TableCell>
+                    <TableCell>
                       <div className='flex justify-end'>
                       <Switch
                         checked={m.status === 'active'}
@@ -361,11 +384,11 @@ export function Providers() {
                       />
                       </div>
                     </TableCell>
-                    <TableCell className='w-60'>
+                    <TableCell className='w-52'>
                      <div className='flex items-center justify-end gap-1'>
                       <span
                         className={cn(
-                          'w-28 truncate text-end text-xs',
+                          'w-24 truncate text-end text-xs',
                           testResults[m.id]?.ok ? 'text-green-600' : 'text-destructive'
                         )}
                       >
@@ -377,7 +400,7 @@ export function Providers() {
                       <Button
                         variant='ghost'
                         size='sm'
-                        className='w-20 shrink-0'
+                        className='w-16 shrink-0'
                         disabled={testModel.isPending && testModel.variables?.id === m.id}
                         onClick={() => testModel.mutate(m)}
                       >
@@ -408,6 +431,12 @@ export function Providers() {
         </Card>
       </div>
 
+      <Dialog open={!!sceneModel} onOpenChange={(o) => !o && setSceneModel(null)}>
+        <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-5xl'>
+          <DialogHeader><DialogTitle>关联场景：{sceneModel?.name}</DialogTitle></DialogHeader>
+          {sceneModel && <Scenes embeddedModelId={sceneModel.id} />}
+        </DialogContent>
+      </Dialog>
       {transfer === 'export' && <ExportDialog providers={providers.data ?? []} onClose={() => setTransfer(null)} />}
       {transfer === 'import' && <ImportDialog onClose={() => setTransfer(null)} onImported={() => refresh()} />}
       <ProviderDialog target={providerTarget} onClose={() => setProviderTarget(null)} onSaved={(p, changed) => { setSelectedId(p.id); refresh(changed) }} />

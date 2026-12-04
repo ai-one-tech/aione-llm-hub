@@ -41,17 +41,18 @@ type StatusRequest struct {
 
 // ModelDTO 模型响应。
 type ModelDTO struct {
-	ID            int64     `json:"id"`
-	ProviderID    int64     `json:"providerId"`
-	Name          string    `json:"name"`
-	ModelID       string    `json:"modelId"`
-	TaskType      string    `json:"taskType"`
-	ContextLength int32     `json:"contextLength"`
-	Capabilities  []string  `json:"capabilities"`
-	Status        string    `json:"status"`
-	CreatedBy     string    `json:"createdBy"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	ID            int64          `json:"id"`
+	ProviderID    int64          `json:"providerId"`
+	Name          string         `json:"name"`
+	ModelID       string         `json:"modelId"`
+	TaskType      string         `json:"taskType"`
+	ContextLength int32          `json:"contextLength"`
+	Capabilities  []string       `json:"capabilities"`
+	DefaultParams map[string]any `json:"defaultParams"`
+	Status        string         `json:"status"`
+	CreatedBy     string         `json:"createdBy"`
+	CreatedAt     time.Time      `json:"createdAt"`
+	UpdatedAt     time.Time      `json:"updatedAt"`
 }
 
 // ModelRequest 创建/修改模型；修改时 providerId 与 modelId 不可改。
@@ -61,6 +62,8 @@ type ModelRequest struct {
 	ModelID       string   `json:"modelId"`
 	ContextLength int32    `json:"contextLength"`
 	Capabilities  []string `json:"capabilities"`
+	// DefaultParams 模型级默认调用参数；修改时省略表示保持不变，传 {} 表示清空
+	DefaultParams map[string]any `json:"defaultParams"`
 }
 
 func toProviderDTO(p *domain.Provider) ProviderDTO {
@@ -78,7 +81,7 @@ func toProviderDTO(p *domain.Provider) ProviderDTO {
 func toModelDTO(m *domain.Model) ModelDTO {
 	return ModelDTO{
 		ID: m.ID, ProviderID: m.ProviderID, Name: m.Name, ModelID: m.ModelID, TaskType: m.TaskType,
-		ContextLength: m.ContextLength, Capabilities: m.Capabilities, Status: m.Status,
+		ContextLength: m.ContextLength, Capabilities: m.Capabilities, DefaultParams: m.DefaultParams, Status: m.Status,
 		CreatedBy: m.CreatedBy, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}
 }
@@ -302,7 +305,7 @@ func (h *providerHandler) createModel(c *gin.Context) {
 		fail(c, apperr.BadRequest("providerId、name、modelId 必填"))
 		return
 	}
-	m, err := h.uc.CreateModel(c.Request.Context(), req.ProviderID, req.Name, req.ModelID, req.ContextLength, req.Capabilities)
+	m, err := h.uc.CreateModel(c.Request.Context(), req.ProviderID, req.Name, req.ModelID, req.ContextLength, req.Capabilities, req.DefaultParams)
 	if err != nil {
 		fail(c, err)
 		return
@@ -388,7 +391,7 @@ func (h *providerHandler) updateModel(c *gin.Context) {
 		fail(c, apperr.BadRequest("name 必填"))
 		return
 	}
-	m, err := h.uc.UpdateModel(c.Request.Context(), id, req.Name, req.ContextLength, req.Capabilities)
+	m, err := h.uc.UpdateModel(c.Request.Context(), id, req.Name, req.ContextLength, req.Capabilities, req.DefaultParams)
 	if err != nil {
 		fail(c, err)
 		return

@@ -153,7 +153,7 @@ func (u *ProviderUsecase) GetModel(ctx context.Context, id int64) (*domain.Model
 	return m, mapRepoErr(err, "模型不存在", "")
 }
 
-func (u *ProviderUsecase) CreateModel(ctx context.Context, providerID int64, name, modelID string, contextLength int32, capabilities []string) (*domain.Model, error) {
+func (u *ProviderUsecase) CreateModel(ctx context.Context, providerID int64, name, modelID string, contextLength int32, capabilities []string, defaultParams map[string]any) (*domain.Model, error) {
 	name, modelID = strings.TrimSpace(name), strings.TrimSpace(modelID)
 	if name == "" || modelID == "" {
 		return nil, apperr.BadRequest("name 与 modelId 不能为空")
@@ -173,7 +173,7 @@ func (u *ProviderUsecase) CreateModel(ctx context.Context, providerID int64, nam
 	}
 	m, err := u.models.Create(ctx, &domain.Model{
 		ProviderID: providerID, Name: name, ModelID: modelID, TaskType: domain.TaskTypeChat,
-		ContextLength: contextLength, Capabilities: capabilities, CreatedBy: reqctx.Operator(ctx),
+		ContextLength: contextLength, Capabilities: capabilities, DefaultParams: defaultParams, CreatedBy: reqctx.Operator(ctx),
 	})
 	return m, mapRepoErr(err, "", "该供应商下已存在相同 modelId")
 }
@@ -279,7 +279,8 @@ func (u *ProviderUsecase) SyncRemoteModels(ctx context.Context, providerID int64
 	return res, nil
 }
 
-func (u *ProviderUsecase) UpdateModel(ctx context.Context, id int64, name string, contextLength int32, capabilities []string) (*domain.Model, error) {
+// UpdateModel 修改模型；defaultParams 为 nil 表示不修改（保持原值），传空对象表示清空。
+func (u *ProviderUsecase) UpdateModel(ctx context.Context, id int64, name string, contextLength int32, capabilities []string, defaultParams map[string]any) (*domain.Model, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || contextLength < 0 {
 		return nil, apperr.BadRequest("name 不能为空且 contextLength 不能为负")
@@ -287,7 +288,14 @@ func (u *ProviderUsecase) UpdateModel(ctx context.Context, id int64, name string
 	if capabilities == nil {
 		capabilities = []string{}
 	}
-	m, err := u.models.Update(ctx, id, name, contextLength, capabilities)
+	if defaultParams == nil {
+		cur, err := u.models.Get(ctx, id)
+		if err != nil {
+			return nil, mapRepoErr(err, "模型不存在", "")
+		}
+		defaultParams = cur.DefaultParams
+	}
+	m, err := u.models.Update(ctx, id, name, contextLength, capabilities, defaultParams)
 	if err == nil {
 		u.onChange()
 	}

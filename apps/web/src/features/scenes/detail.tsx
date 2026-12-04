@@ -202,6 +202,7 @@ export function SceneDetail({ sceneId }: { sceneId: number }) {
         <SceneConfigSheet
           open={!!viewing}
           onClose={() => setViewing(null)}
+          onEdit={(v) => { setViewing(null); setDialog({ mode: 'edit', base: v }) }}
           sceneId={sceneId}
           versionId={viewing?.id ?? 0}
           sceneCode={scene.data?.sceneCode ?? ''}

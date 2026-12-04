@@ -3343,6 +3343,51 @@
                 }
             }
         },
+        "/api/admin/sql/exec": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-sql-console"
+                ],
+                "summary": "执行单条 SQL（仅超级管理员；事务内执行，成功提交、失败回滚）",
+                "parameters": [
+                    {
+                        "description": "SQL",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.SQLExecRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.SQLExecResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/usage/rank": {
             "get": {
                 "produces": [
@@ -4757,7 +4802,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "与 /v1/chat/completions 共用同一条调用链路（鉴权、Scene、渲染、重试/降级、日志）：model 填 sceneCode（取生效版本）或 sceneCode@v\u003c版本号\u003e（指定版本）；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板；为非 JSON 文本时不渲染模板，input（含 function_call / function_call_output）与 instructions 转为 chat 消息后传给上游；tools、tool_choice、temperature 等其余请求字段转换后透传，与场景调用参数同名的字段以场景配置为准；响应为 Responses 格式（非流式为 response 对象，stream=true 时为 response.* SSE 事件）；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格",
+                "description": "与 /v1/chat/completions 共用鉴权、Scene、渲染、重试/降级、日志，但上游使用 Responses 协议（供应商的 /responses），请求与响应均不做协议转换：model 填 sceneCode（取生效版本）或 sceneCode@v\u003c版本号\u003e（指定版本）；变量均可选（缺失用默认值、可不传）：input 中最后一条 user 消息为 JSON 对象时作为变量渲染模板（instructions 被忽略，最后一条 user 消息之后的条目追加在模板消息之后）；为非 JSON 文本时不渲染模板，input 与 instructions 原样传给上游；tools、tool_choice、temperature 等其余请求字段原样透传，与场景调用参数同名的字段以场景配置为准（max_tokens、reasoning_effort 等 chat 字段名会翻译为 Responses 字段）；仅支持 OpenAI 兼容类型的供应商；debug=true 时响应附带发给上游的请求参数（非流式为顶层 debug 字段，流式为首个 debug 事件）；错误为 OpenAI 风格",
                 "consumes": [
                     "application/json"
                 ],
@@ -5056,6 +5101,10 @@
                 "contextLength": {
                     "type": "integer"
                 },
+                "defaultParams": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
                 "modelId": {
                     "type": "string"
                 },
@@ -5102,6 +5151,35 @@
                     "type": "boolean"
                 },
                 "field": {
+                    "type": "string"
+                }
+            }
+        },
+        "domain.ImageRef": {
+            "type": "object",
+            "properties": {
+                "bytes": {
+                    "description": "base64 内容的字符长度",
+                    "type": "integer"
+                },
+                "file_id": {
+                    "description": "上游文件 ID（file / input_file）",
+                    "type": "string"
+                },
+                "mime": {
+                    "description": "data URL 的 mime，或 input_audio 的 audio/\u003cformat\u003e",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "文件名（file / input_file）",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "媒体原始 http(s) 地址（调用方经 x_source_url 提供，或 url 本身即 http 地址）",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "内容片段类型：image_url / input_audio / file 等",
                     "type": "string"
                 }
             }
@@ -5472,6 +5550,12 @@
                 },
                 "id": {
                     "type": "integer"
+                },
+                "images": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.ImageRef"
+                    }
                 },
                 "inputVars": {
                     "type": "object",
@@ -6594,6 +6678,10 @@
                 "createdBy": {
                     "type": "string"
                 },
+                "defaultParams": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
                 "id": {
                     "type": "integer"
                 },
@@ -6675,6 +6763,11 @@
                 },
                 "contextLength": {
                     "type": "integer"
+                },
+                "defaultParams": {
+                    "description": "DefaultParams 模型级默认调用参数；修改时省略表示保持不变，传 {} 表示清空",
+                    "type": "object",
+                    "additionalProperties": {}
                 },
                 "modelId": {
                     "type": "string"
@@ -7548,16 +7641,59 @@
                     "type": "boolean"
                 },
                 "input": {
-                    "description": "文本，或 message 条目数组（content 为文本 / input_text 片段数组 / JSON 对象）；可为空"
+                    "description": "文本，或 input 条目数组（message、function_call、function_call_output、reasoning 等）；可为空"
                 },
                 "instructions": {
-                    "description": "Instructions 仅在原样透传（user 消息为非 JSON 文本）时作为首条 system 消息，渲染模板时被忽略。",
+                    "description": "Instructions 非模板模式（user 消息为非 JSON 文本）时原样透传给上游；渲染模板时被忽略。",
                     "type": "string"
                 },
                 "model": {
                     "type": "string"
                 },
                 "stream": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "http.SQLExecRequest": {
+            "type": "object",
+            "required": [
+                "sql"
+            ],
+            "properties": {
+                "sql": {
+                    "type": "string"
+                }
+            }
+        },
+        "http.SQLExecResponse": {
+            "type": "object",
+            "properties": {
+                "affected": {
+                    "type": "integer"
+                },
+                "columns": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "commandTag": {
+                    "type": "string"
+                },
+                "elapsedMs": {
+                    "type": "integer"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "truncated": {
                     "type": "boolean"
                 }
             }

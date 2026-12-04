@@ -169,7 +169,7 @@ func (q *Queries) GetLatestSceneVersionID(ctx context.Context, sceneID int64) (i
 }
 
 const getModelAny = `-- name: GetModelAny :one
-SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id FROM model WHERE id = $1
+SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params FROM model WHERE id = $1
 `
 
 func (q *Queries) GetModelAny(ctx context.Context, id int64) (Model, error) {
@@ -189,6 +189,7 @@ func (q *Queries) GetModelAny(ctx context.Context, id int64) (Model, error) {
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.WorkspaceID,
+		&i.DefaultParams,
 	)
 	return i, err
 }

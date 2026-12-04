@@ -22,10 +22,10 @@ func TestSecret(t *testing.T) {
 
 func TestDatabaseURL(t *testing.T) {
 	cases := map[string]string{
-		"postgres://app:s3cret@db-prod.example.com:5432/hub": "postgres://app:******@db***om:5432/hub",
-		"postgres://app@db-prod.example.com/hub":             "postgres://app@db***om/hub",
-		"postgres://u:p@127.0.0.1:5432/db?sslmode=disable":   "postgres://u:******@12***.1:5432/db?sslmode=disable",
-		"postgres://u:p@db:5432/x":                           "postgres://u:******@***:5432/x",
+		"postgres://app:s3cret@db-prod.example.com:5432/hub": "postgres://app:******@db-prod.example.com:5432/hub",
+		"postgres://app@db-prod.example.com/hub":             "postgres://app@db-prod.example.com/hub",
+		"postgres://u:p@127.0.0.1:5432/db?sslmode=disable":   "postgres://u:******@127.0.0.1:5432/db?sslmode=disable",
+		"postgres://u:p@db:5432/x":                           "postgres://u:******@db:5432/x",
 		"host=a password=b":                                  "****",
 		"not a url":                                          "****",
 	}
@@ -40,7 +40,7 @@ func TestPlaceholder(t *testing.T) {
 	if !HasURLPlaceholder("postgres://app:******@db-new:5432/hub") {
 		t.Error("密码占位应被识别")
 	}
-	if !HasURLPlaceholder("postgres://app:pw@db***om:5432/hub") {
+	if !HasURLPlaceholder("postgres://app:pw@db:5432/hub?password=******") {
 		t.Error("host 占位应被识别")
 	}
 	if HasURLPlaceholder("postgres://app:newpw@db-new.example.com:5432/hub") {

@@ -628,7 +628,7 @@ function PlaygroundInner({ initialScene, fromLog }: { initialScene?: string; fro
 
         {picked && curVersion && (
           <>
-            <SceneConfigSheet open={viewingVersion} onClose={() => setViewingVersion(false)} sceneId={picked.id} versionId={curVersion.id} sceneCode={picked.sceneCode} modelName={modelLabel} />
+            <SceneConfigSheet open={viewingVersion} onClose={() => setViewingVersion(false)} sceneId={picked.id} versionId={curVersion.id} sceneCode={picked.sceneCode} modelName={modelLabel} onEdit={(v) => { setViewingVersion(false); setVersionDialog({ mode: 'edit', base: v }) }} />
             <VersionDialog
               sceneId={picked.id}
               taskType={picked.taskType}
