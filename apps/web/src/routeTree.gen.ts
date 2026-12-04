@@ -34,6 +34,7 @@ import { Route as AuthenticatedRealtimeIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedScenesIndexRouteImport } from './routes/_authenticated/scenes/index'
 import { Route as AuthenticatedScenesSceneIdRouteImport } from './routes/_authenticated/scenes/$sceneId'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
+import { Route as AuthenticatedSqlConsoleIndexRouteImport } from './routes/_authenticated/sql-console/index'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedWorkspacesIndexRouteImport } from './routes/_authenticated/workspaces/index'
 
@@ -175,6 +176,12 @@ const AuthenticatedSettingsIndexRoute =
     path: '/settings/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSqlConsoleIndexRoute =
+  AuthenticatedSqlConsoleIndexRouteImport.update({
+    id: '/sql-console/',
+    path: '/sql-console/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedUsersIndexRoute = AuthenticatedUsersIndexRouteImport.update({
   id: '/users/',
   path: '/users/',
@@ -212,6 +219,7 @@ export interface FileRoutesByFullPath {
   '/realtime/': typeof AuthenticatedRealtimeIndexRoute
   '/scenes/': typeof AuthenticatedScenesIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
+  '/sql-console/': typeof AuthenticatedSqlConsoleIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
 }
@@ -240,6 +248,7 @@ export interface FileRoutesByTo {
   '/realtime': typeof AuthenticatedRealtimeIndexRoute
   '/scenes': typeof AuthenticatedScenesIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
+  '/sql-console': typeof AuthenticatedSqlConsoleIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
   '/workspaces': typeof AuthenticatedWorkspacesIndexRoute
 }
@@ -270,6 +279,7 @@ export interface FileRoutesById {
   '/_authenticated/realtime/': typeof AuthenticatedRealtimeIndexRoute
   '/_authenticated/scenes/': typeof AuthenticatedScenesIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
+  '/_authenticated/sql-console/': typeof AuthenticatedSqlConsoleIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_authenticated/workspaces/': typeof AuthenticatedWorkspacesIndexRoute
 }
@@ -300,6 +310,7 @@ export interface FileRouteTypes {
     | '/realtime/'
     | '/scenes/'
     | '/settings/'
+    | '/sql-console/'
     | '/users/'
     | '/workspaces/'
   fileRoutesByTo: FileRoutesByTo
@@ -328,6 +339,7 @@ export interface FileRouteTypes {
     | '/realtime'
     | '/scenes'
     | '/settings'
+    | '/sql-console'
     | '/users'
     | '/workspaces'
   id:
@@ -357,6 +369,7 @@ export interface FileRouteTypes {
     | '/_authenticated/realtime/'
     | '/_authenticated/scenes/'
     | '/_authenticated/settings/'
+    | '/_authenticated/sql-console/'
     | '/_authenticated/users/'
     | '/_authenticated/workspaces/'
   fileRoutesById: FileRoutesById
@@ -551,6 +564,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/sql-console/': {
+      id: '/_authenticated/sql-console/'
+      path: '/sql-console'
+      fullPath: '/sql-console/'
+      preLoaderRoute: typeof AuthenticatedSqlConsoleIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/users/': {
       id: '/_authenticated/users/'
       path: '/users'
@@ -584,6 +604,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedRealtimeIndexRoute: typeof AuthenticatedRealtimeIndexRoute
   AuthenticatedScenesIndexRoute: typeof AuthenticatedScenesIndexRoute
   AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
+  AuthenticatedSqlConsoleIndexRoute: typeof AuthenticatedSqlConsoleIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedWorkspacesIndexRoute: typeof AuthenticatedWorkspacesIndexRoute
 }
@@ -605,6 +626,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedRealtimeIndexRoute: AuthenticatedRealtimeIndexRoute,
   AuthenticatedScenesIndexRoute: AuthenticatedScenesIndexRoute,
   AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
+  AuthenticatedSqlConsoleIndexRoute: AuthenticatedSqlConsoleIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedWorkspacesIndexRoute: AuthenticatedWorkspacesIndexRoute,
 }

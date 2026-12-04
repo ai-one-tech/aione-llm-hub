@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -25,17 +25,19 @@ import { Textarea } from '@/components/ui/textarea'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Field } from '@/components/form-field'
 import { PageShell } from '@/components/page-shell'
+import { SearchSelect } from '@/components/search-select'
 import { TableScroll } from '@/components/table-scroll'
 import { WorkspaceGate } from '@/components/workspace-gate'
 import { ExcelImportDialog } from './excel-import-dialog'
 import { exportScenes, exportScenesExcel } from './export'
 import { ImportDialog } from './transfer-dialogs'
+import { sceneUsesModel } from './model-usage'
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
 const ALL = 'all'
 
-type Filters = { keyword: string; taskType: string; active: string; createdBy: string }
-const EMPTY_FILTERS: Filters = { keyword: '', taskType: ALL, active: ALL, createdBy: '' }
+type Filters = { keyword: string; taskType: string; active: string; createdBy: string; providerId: string; modelId: string }
+const EMPTY_FILTERS: Filters = { keyword: '', taskType: ALL, active: ALL, createdBy: '', providerId: ALL, modelId: ALL }
 
 // 列表的查询条件与分页：进入详情/调试台等子页面再返回时保留（会话内有效，按工作空间区分）
 type ListState = { draft: Filters; filters: Filters; page: number; pageSize: number }
@@ -57,12 +59,18 @@ function loadListState(ws: number | null): ListState {
 }
 
 // 关键字同时匹配编码、名称、描述；其余条件为精确 / 包含匹配。
-function matchScene(s: Scene, f: Filters) {
+// 供应商 / 模型筛选只看当前生效版本（主模型或降级模型）。
+function matchScene(s: Scene, f: Filters, providerOf: (modelId: number) => number | undefined) {
   const kw = f.keyword.trim().toLowerCase()
   if (kw && ![s.sceneCode, s.name, s.description].some((v) => v?.toLowerCase().includes(kw))) return false
   if (f.taskType !== ALL && s.taskType !== f.taskType) return false
   if (f.active === 'active' && !s.activeVersionId) return false
   if (f.active === 'inactive' && s.activeVersionId) return false
+  if (f.modelId !== ALL && !sceneUsesModel(s, Number(f.modelId))) return false
+  if (f.providerId !== ALL) {
+    const ids = [s.activeModelId, s.activeFallbackModelId].filter((x): x is number => x != null)
+    if (!ids.some((id) => providerOf(id) === Number(f.providerId))) return false
+  }
   const cb = f.createdBy.trim().toLowerCase()
   return !cb || s.createdBy?.toLowerCase().includes(cb)
 }
@@ -127,7 +135,9 @@ function SceneDialog({ target, onClose, onSaved }: { target: Scene | 'new' | nul
   )
 }
 
-export function Scenes() {
+// embeddedModelId：在弹窗中复用，预置模型筛选，不含页面外壳与会话态记忆。
+export function Scenes({ embeddedModelId }: { embeddedModelId?: number } = {}) {
+  const embedded = embeddedModelId != null
   const qc = useQueryClient()
   const ws = useWorkspaceId()
   const key = ['scenes', ws]
@@ -155,7 +165,12 @@ export function Scenes() {
       return exportScenesExcel(ids, () => setSelected([]))
     },
   })
-  const [init] = useState(() => loadListState(ws))
+  const [init] = useState<ListState>(() => {
+    if (!embedded) return loadListState(ws)
+    const m = models.data?.find((x) => x.id === embeddedModelId)
+    const f = { ...EMPTY_FILTERS, modelId: String(embeddedModelId), providerId: m ? String(m.providerId) : ALL }
+    return { draft: f, filters: f, page: 1, pageSize: PAGE_SIZE_OPTIONS[0] }
+  })
   const [draft, setDraft] = useState<Filters>(init.draft)
   const [filters, setFilters] = useState<Filters>(init.filters)
   const setD = (p: Partial<Filters>) => setDraft((d) => ({ ...d, ...p }))
@@ -163,9 +178,10 @@ export function Scenes() {
   const [page, setPage] = useState(init.page)
   const [pageSize, setPageSize] = useState(init.pageSize)
   useEffect(() => {
+    if (embedded) return
     try { sessionStorage.setItem(listStateKey(ws), JSON.stringify({ draft, filters, page, pageSize })) } catch { /* 忽略：仅失去记忆功能 */ }
-  }, [ws, draft, filters, page, pageSize])
-  const list = data?.filter((s) => matchScene(s, filters))
+  }, [ws, embedded, draft, filters, page, pageSize])
+  const list = data?.filter((s) => matchScene(s, filters, (id) => models.data?.find((x) => x.id === id)?.providerId))
   const total = list?.length ?? 0
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const curPage = Math.min(page, totalPages)
@@ -181,7 +197,7 @@ export function Scenes() {
     onSuccess: () => { toast.success('已删除'); setRemoving(null); qc.invalidateQueries({ queryKey: key }) },
   })
 
-  return (
+  const wrap = (children: ReactNode) => embedded ? <>{children}</> : (
     <PageShell fixed
       title='场景'
       description='业务只认 sceneCode；提示词（推理）、模型与参数以不可变版本管理，可随时激活任一历史版本，每次切换都会留下记录。'
@@ -200,6 +216,11 @@ export function Scenes() {
         </div>
       }
     >
+      {children}
+    </PageShell>
+  )
+
+  return wrap(
       <WorkspaceGate>
         <div className='mb-4 grid gap-3 rounded-md border p-4 sm:grid-cols-2 lg:grid-cols-4'>
           <Field label='关键字'>
@@ -228,6 +249,26 @@ export function Scenes() {
                 <SelectItem value='inactive'>未生效</SelectItem>
               </SelectContent>
             </Select>
+          </Field>
+          <Field label='供应商'>
+            <SearchSelect
+              value={draft.providerId === ALL ? '' : draft.providerId}
+              onChange={(v) => setD({ providerId: v || ALL, modelId: ALL })}
+              allLabel='全部'
+              placeholder='搜索供应商…'
+              options={(providers.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
+            />
+          </Field>
+          <Field label='模型'>
+            <SearchSelect
+              value={draft.modelId === ALL ? '' : draft.modelId}
+              onChange={(v) => setD({ modelId: v || ALL })}
+              allLabel='全部'
+              placeholder='搜索模型…'
+              options={(models.data ?? [])
+                .filter((m) => draft.providerId === ALL || String(m.providerId) === draft.providerId)
+                .map((m) => ({ value: String(m.id), label: m.name }))}
+            />
           </Field>
           <Field label='创建人'>
             <Input value={draft.createdBy} onChange={(e) => setD({ createdBy: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && applyFilters(draft)} />
@@ -363,6 +404,5 @@ export function Scenes() {
           handleConfirm={() => removing && remove.mutate(removing.id)}
         />
       </WorkspaceGate>
-    </PageShell>
   )
 }

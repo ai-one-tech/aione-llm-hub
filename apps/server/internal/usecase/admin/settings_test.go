@@ -82,7 +82,7 @@ func find(r SettingsResult, key string) SettingView {
 
 func TestListMasksSensitive(t *testing.T) {
 	r := NewSettingsUsecase(newFake()).List()
-	if v := find(r, "DATABASE_URL").Value; v != "postgres://app:******@db***om:5432/hub" {
+	if v := find(r, "DATABASE_URL").Value; v != "postgres://app:******@db-prod.example.com:5432/hub" {
 		t.Fatalf("DATABASE_URL 脱敏错误: %s", v)
 	}
 	if v := find(r, "SESSION_SECRET").Value; v != "ab****op" {
@@ -172,7 +172,7 @@ func TestUpdateSensitive(t *testing.T) {
 	if err != nil || pinged != newURL || f.saved["DATABASE_URL"] != newURL {
 		t.Fatalf("完整新值应保存: %v", err)
 	}
-	if v := find(r, "DATABASE_URL"); v.Value != "postgres://app:******@db***om:5432/hub" || !v.PendingRestart {
+	if v := find(r, "DATABASE_URL"); v.Value != "postgres://app:******@db-new.example.com:5432/hub" || !v.PendingRestart {
 		t.Fatalf("保存后应脱敏回显并待重启: %+v", v)
 	}
 	// 不可连通 => 400，原值不变

@@ -3,7 +3,7 @@ import { ChevronRight, Download, FlaskConical } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyText } from '@/lib/clipboard'
 import { Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { callLogApi, sceneApi } from '@/api/client'
 import { fmtTime } from '@/lib/format'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { CopyButton, MessageCard, Panel, PanelTabs } from './shared'
 import { AddLogToDataset } from '@/features/eval-datasets/add-from-log'
 import { SceneConfigSheet } from './scene-config'
+import { VersionDialog, type VersionDialogState } from '@/features/scenes/version-dialog'
 import { parseClientRequest, toCurl, toHttp } from './export-request'
 
 // 原始内容若是 JSON 则格式化；流式响应（SSE 文本）等非 JSON 原样展示
@@ -74,6 +75,14 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
   const scenes = useQuery({ queryKey: ['scenes', ws], queryFn: sceneApi.list, enabled: ws != null })
   const sceneType = scenes.data?.find((x) => x.sceneCode === data?.sceneCode)?.taskType
   const [sceneOpen, setSceneOpen] = useState(false)
+  const [versionDialog, setVersionDialog] = useState<VersionDialogState | null>(null)
+  const qc = useQueryClient()
+  // 与 SceneConfigSheet 共用同一 queryKey；仅在编辑弹窗打开时取，用于乐观锁校验
+  const versions = useQuery({
+    queryKey: ['scene-versions-of-log', data?.sceneId],
+    queryFn: () => sceneApi.versions(data!.sceneId),
+    enabled: !!versionDialog && data != null,
+  })
   const vars = data?.inputVars ?? {}
   const hasVars = Object.keys(vars).length > 0
   const msgs = data?.renderedMessages ?? []
@@ -189,7 +198,20 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
             </div>
           )}
         </ScrollArea>
-        {data && <SceneConfigSheet open={sceneOpen} onClose={() => setSceneOpen(false)} sceneId={data.sceneId} versionId={data.sceneVersionId} sceneCode={data.sceneCode} modelName={modelName} />}
+        {data && <SceneConfigSheet open={sceneOpen} onClose={() => setSceneOpen(false)} sceneId={data.sceneId} versionId={data.sceneVersionId} sceneCode={data.sceneCode} modelName={modelName} onEdit={(v) => { setSceneOpen(false); setVersionDialog({ mode: 'edit', base: v }) }} />}
+        {data && (
+          <VersionDialog
+            sceneId={data.sceneId}
+            taskType={sceneType ?? 'chat'}
+            latestVersionId={versions.data ? (versions.data[0]?.id ?? 0) : undefined}
+            state={versionDialog}
+            onClose={() => setVersionDialog(null)}
+            onSaved={() => {
+              qc.invalidateQueries({ queryKey: ['scene-versions-of-log', data.sceneId] })
+              qc.invalidateQueries({ queryKey: ['scenes', ws] })
+            }}
+          />
+        )}
       </SheetContent>
     </Sheet>
   )

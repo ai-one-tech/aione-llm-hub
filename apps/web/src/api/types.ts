@@ -372,3 +372,13 @@ export type InvitationPreview = {
   expiresAt: string
   userExists: boolean
 }
+
+// SQL 控制台（后端 swagger 未纳入生成类型前手写）
+export type SqlExecResult = {
+  columns: string[]
+  rows: (string | null)[][]
+  truncated: boolean
+  commandTag: string
+  affected: number
+  elapsedMs: number
+}

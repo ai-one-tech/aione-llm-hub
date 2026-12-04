@@ -1,4 +1,7 @@
+import { Pencil } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import type { SceneVersion } from '@/api/types'
+import { Button } from '@/components/ui/button'
 import { modelApi, providerApi, sceneApi } from '@/api/client'
 import { fmtTime } from '@/lib/format'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -19,8 +22,10 @@ const Item = ({ k, children }: { k: string; children: React.ReactNode }) => (
 const Title = ({ children }: { children: React.ReactNode }) => <h4 className='text-sm font-medium'>{children}</h4>
 
 // 展示该次调用实际使用的场景版本配置（按日志记录的 sceneVersionId 取，而非当前生效版本）
-export function SceneConfigSheet({ open, onClose, sceneId, versionId, sceneCode, modelName }: {
+export function SceneConfigSheet({ open, onClose, sceneId, versionId, sceneCode, modelName, onEdit }: {
   open: boolean; onClose: () => void; sceneId: number; versionId: number; sceneCode: string; modelName: (id: number) => string
+  /** 传入则在右上角显示「编辑」按钮；调用方负责关闭本弹窗并打开编辑弹窗 */
+  onEdit?: (v: SceneVersion) => void
 }) {
   const { data: versions, isLoading } = useQuery({
     queryKey: ['scene-versions-of-log', sceneId],
@@ -51,8 +56,13 @@ export function SceneConfigSheet({ open, onClose, sceneId, versionId, sceneCode,
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className='w-full sm:max-w-[800px]'>
         <SheetHeader>
-          <SheetTitle className='flex items-center gap-2'>场景配置{v && <StatusBadge status={v.status} />}</SheetTitle>
-          <SheetDescription><span className='font-mono'>{sceneCode}</span> {v && `v${v.versionNo}`}</SheetDescription>
+          <SheetTitle className='flex items-center gap-2 pe-10'>
+            场景配置{v && <StatusBadge status={v.status} />}
+            {v && onEdit && (
+              <Button variant='outline' size='sm' className='ms-auto' onClick={() => onEdit(v)}><Pencil />编辑</Button>
+            )}
+          </SheetTitle>
+          <SheetDescription><span className='font-mono'>{sceneCode}</span>@{v && `v${v.versionNo}`}</SheetDescription>
         </SheetHeader>
         <ScrollArea className='h-[calc(100vh-7rem)] px-4'>
           {isLoading && <p className='text-muted-foreground'>加载中…</p>}

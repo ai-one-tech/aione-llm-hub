@@ -37,6 +37,7 @@ import type {
   SceneVersion,
   SceneVersionInput,
   SettingsResponse,
+  SqlExecResult,
   SetupDatabaseInput,
   SetupInitializeInput,
   SetupStatus,
@@ -92,6 +93,10 @@ export const versionApi = {
 export const settingsApi = {
   list: () => get<SettingsResponse>(`${A}/settings`),
   update: (values: Record<string, string>) => put<SettingsResponse>(`${A}/settings`, { values }),
+}
+
+export const sqlApi = {
+  exec: (sql: string) => post<SqlExecResult>(`${A}/sql/exec`, { sql }),
 }
 
 export const userApi = {

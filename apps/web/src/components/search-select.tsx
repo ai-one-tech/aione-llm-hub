@@ -65,7 +65,13 @@ export function SearchSelect({ value, onChange, options, allLabel, placeholder =
         )}
         align='start'
       >
-        <Command>
+        {/* 连续子串匹配（不区分大小写），空格分隔的多个词需全部命中（AND），替代 cmdk 默认的模糊匹配 */}
+        <Command
+          filter={(v, search) => {
+            const text = v.toLowerCase()
+            return search.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.includes(w)) ? 1 : 0
+          }}
+        >
           <CommandInput placeholder={placeholder} />
           {showTabs && (
             <div

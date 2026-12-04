@@ -2,6 +2,7 @@ import {
   Activity,
   Building2,
   Cpu,
+  Database,
   FlaskConical,
   ListChecks,
   KeyRound,
@@ -16,7 +17,7 @@ import {
 import { type SidebarData } from '../types'
 
 // 仅超级管理员可见/可进入的页面
-export const superOnlyUrls = ['/users', '/settings']
+export const superOnlyUrls = ['/users', '/settings', '/sql-console']
 
 export const sidebarData: SidebarData = {
   navGroups: [
@@ -53,6 +54,7 @@ export const sidebarData: SidebarData = {
         { title: '供应商与模型', url: '/providers', icon: Cpu },
         { title: '工作空间', url: '/workspaces', icon: Building2 },
         { title: '用户', url: '/users', icon: Users },
+        { title: '数据库管理', url: '/sql-console', icon: Database },
         { title: '系统设置', url: '/settings', icon: Settings },
       ],
     },
