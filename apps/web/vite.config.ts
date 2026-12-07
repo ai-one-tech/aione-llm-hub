@@ -54,6 +54,12 @@ export default defineConfig({
         secure: false,
       },
       // OpenAI 兼容 / 自有调用入口，便于本地联调
+      // MCP 管理端点
+      '^/mcp$': {
+        target: 'http://127.0.0.1:40001',
+        changeOrigin: true,
+        secure: false,
+      },
       '^/v1(/|$)': {
         target: 'http://127.0.0.1:40001',
         changeOrigin: true,

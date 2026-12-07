@@ -35,6 +35,12 @@ export type ApiKey = Omit<Req<S['http.ApiKeyDTO']>, 'expireAt' | 'lastUsedAt'> &
   lastUsedAt: string | null
 }
 export type ApiKeyDetail = ApiKey & { key: string }
+export type McpToken = Omit<Req<S['http.McpTokenDTO']>, 'expireAt' | 'lastUsedAt'> & {
+  expireAt: string | null
+  lastUsedAt: string | null
+}
+/** 创建响应：token 仅此一次返回 */
+export type McpTokenCreated = McpToken & { token: string }
 /** 场景类型：chat 推理 / embedding 嵌入；创建后不可修改 */
 export type SceneTaskType = 'chat' | 'embedding'
 export const SCENE_TASK_LABEL: Record<SceneTaskType, string> = { chat: '推理', embedding: '嵌入' }

@@ -8,6 +8,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Network,
+  Plug,
   ScrollText,
   MessageSquareText,
   Settings,
@@ -30,6 +31,7 @@ export const sidebarData: SidebarData = {
       items: [
         { title: '场景', url: '/scenes', icon: Sparkles },
         { title: '虚拟密钥', url: '/api-keys', icon: KeyRound },
+        { title: 'MCP 令牌', url: '/mcp-tokens', icon: Plug },
         { title: '调试台', url: '/playground', icon: MessageSquareText },
       ],
     },

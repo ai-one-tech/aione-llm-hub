@@ -1234,6 +1234,70 @@ definitions:
     - password
     - username
     type: object
+  http.McpTokenCreatedDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      expireAt:
+        type: string
+      id:
+        type: integer
+      lastUsedAt:
+        type: string
+      name:
+        type: string
+      status:
+        type: string
+      token:
+        type: string
+      tokenPrefix:
+        type: string
+      userId:
+        type: integer
+      viewable:
+        description: 是否保存了密文（升级前创建的令牌为 false）；是否有权限查看另由接口判定
+        type: boolean
+    type: object
+  http.McpTokenDTO:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      expireAt:
+        type: string
+      id:
+        type: integer
+      lastUsedAt:
+        type: string
+      name:
+        type: string
+      status:
+        type: string
+      tokenPrefix:
+        type: string
+      userId:
+        type: integer
+      viewable:
+        description: 是否保存了密文（升级前创建的令牌为 false）；是否有权限查看另由接口判定
+        type: boolean
+    type: object
+  http.McpTokenRequest:
+    properties:
+      expireAt:
+        type: string
+      name:
+        type: string
+    required:
+    - name
+    type: object
+  http.McpTokenValueDTO:
+    properties:
+      token:
+        type: string
+    type: object
   http.MeResponse:
     properties:
       email:
@@ -3642,6 +3706,120 @@ paths:
       summary: 接受邀请（当前登录账号）
       tags:
       - admin-invitation
+  /api/admin/mcp-tokens:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/http.McpTokenDTO'
+            type: array
+      summary: MCP 令牌列表（脱敏）
+      tags:
+      - admin-mcp-token
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 令牌
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.McpTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/http.McpTokenCreatedDTO'
+      summary: 创建 MCP 令牌（完整令牌仅此一次返回）
+      tags:
+      - admin-mcp-token
+  /api/admin/mcp-tokens/{id}:
+    delete:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 令牌 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: 删除 MCP 令牌
+      tags:
+      - admin-mcp-token
+  /api/admin/mcp-tokens/{id}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 令牌 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: 状态
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.StatusRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: 启用/停用 MCP 令牌
+      tags:
+      - admin-mcp-token
+  /api/admin/mcp-tokens/{id}/token:
+    get:
+      parameters:
+      - description: 当前工作空间
+        in: header
+        name: X-Workspace-Id
+        required: true
+        type: integer
+      - description: 令牌 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.McpTokenValueDTO'
+      summary: 再次查看 MCP 令牌完整值（仅令牌所属用户或超级管理员）
+      tags:
+      - admin-mcp-token
   /api/admin/models:
     get:
       parameters:
@@ -5601,6 +5779,26 @@ paths:
       summary: 存活检查
       tags:
       - system
+  /mcp:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Bearer mcp_xxx（MCP 管理令牌）
+        in: header
+        name: Authorization
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+        "202":
+          description: Accepted
+      summary: MCP 端点（JSON-RPC 2.0）
+      tags:
+      - mcp
   /v1/chat/completions:
     post:
       consumes:

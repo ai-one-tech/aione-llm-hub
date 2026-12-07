@@ -8,6 +8,7 @@ import (
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 
+	"aione-llm-hub/server/internal/adapter/mcp"
 	"aione-llm-hub/server/internal/infra/metrics"
 	"aione-llm-hub/server/internal/pkg/session"
 	"aione-llm-hub/server/internal/usecase/admin"
@@ -36,6 +37,8 @@ type Deps struct {
 	Gateway            *gateway.Service
 	Settings           *admin.SettingsUsecase
 	SQLConsole         *admin.SQLConsoleUsecase
+	McpToken           *admin.McpTokenUsecase
+	McpServer          *mcp.Server // MCP 工具集；为空则不开放 /mcp
 	Playground         *admin.PlaygroundUsecase
 	EvalDataset        *eval.DatasetUsecase
 	EvalTask           *eval.TaskUsecase
@@ -74,6 +77,14 @@ func NewRouter(d Deps) *gin.Engine {
 	r.POST("/v1/messages", gh.messages)
 	r.GET("/v1/models", gh.models)
 	r.GET("/v1/models/:model", gh.model)
+
+	// MCP 管理端点：Bearer 令牌鉴权（mcp_），不使用管理端会话
+	if d.McpServer != nil {
+		mh := &mcpHandler{srv: d.McpServer, auth: d.McpToken, maxBodyBytes: d.MaxBodyBytes}
+		r.POST("/mcp", mh.post)
+		r.GET("/mcp", mh.notAllowed)
+		r.DELETE("/mcp", mh.notAllowed)
+	}
 
 	ah := &authHandler{
 		uc: d.Auth, signer: session.NewSigner(d.SessionSecret), ttl: d.SessionTTL,
@@ -154,6 +165,14 @@ func NewRouter(d Deps) *gin.Engine {
 	wsAPI.PUT("/api-keys/:id", kh.update)
 	wsAPI.PUT("/api-keys/:id/status", kh.setStatus)
 	wsAPI.DELETE("/api-keys/:id", kh.remove)
+
+	mth := &mcpTokenHandler{uc: d.McpToken, team: d.Team}
+	mcpManage := mth.requireWorkspaceManage()
+	wsAPI.GET("/mcp-tokens", mcpManage, mth.list)
+	wsAPI.POST("/mcp-tokens", mcpManage, mth.create)
+	wsAPI.GET("/mcp-tokens/:id/token", mcpManage, mth.reveal)
+	wsAPI.PUT("/mcp-tokens/:id/status", mcpManage, mth.setStatus)
+	wsAPI.DELETE("/mcp-tokens/:id", mcpManage, mth.remove)
 
 	lh := &callLogHandler{uc: d.CallLog}
 	wsAPI.GET("/call-logs", lh.search)

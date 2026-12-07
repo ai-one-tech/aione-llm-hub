@@ -9,6 +9,7 @@ import (
 
 	"aione-llm-hub/server/internal/adapter/cache"
 	apihttp "aione-llm-hub/server/internal/adapter/http"
+	"aione-llm-hub/server/internal/adapter/mcp"
 	"aione-llm-hub/server/internal/adapter/provider"
 	"aione-llm-hub/server/internal/adapter/repository"
 	"aione-llm-hub/server/internal/domain"
@@ -156,7 +157,14 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 	registerUC := admin.NewRegisterUsecase(adminUserRepo, repository.NewEmailCodeRepository(pool), mail,
 		workspaceRepo, repository.NewMembershipRepository(pool), repository.NewInvitationRepository(pool), session.NewSigner(sessionSecret))
 
+	mcpTokenUC := admin.NewMcpTokenUsecase(repository.NewMcpTokenRepository(pool), adminUserRepo, workspaceRepo, membershipUC)
+	mcpTokenUC.SetSealKey(sessionSecret)
 	teamUC := admin.NewTeamUsecase(repository.NewInvitationRepository(pool), adminUserRepo, workspaceRepo, mail)
+
+	mcpServer := mcp.NewServer(mcp.BuildTools(mcp.Deps{
+		Scene: sceneUC, Provider: providerUC, ApiKey: apiKeyUC, CallLog: callLogUC,
+		Workspace: workspaceUC, Membership: membershipUC, Team: teamUC,
+	}))
 
 	handler := apihttp.NewRouter(apihttp.Deps{
 		Env:                cfg.Env,
@@ -171,6 +179,8 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		Provider:           providerUC,
 		Scene:              sceneUC,
 		ApiKey:             apiKeyUC,
+		McpToken:           mcpTokenUC,
+		McpServer:          mcpServer,
 		Playground:         playgroundUC,
 		CallLog:            callLogUC,
 		Usage:              usageUC,

@@ -3,6 +3,8 @@ import type {
   AdminUser,
   ApiKey,
   ApiKeyDetail,
+  McpToken,
+  McpTokenCreated,
   CallLogDetail,
   CallLogPage,
   CallLogQuery,
@@ -253,6 +255,14 @@ export const apiKeyApi = {
     put<ApiKey>(`${A}/api-keys/${id}`, b),
   setStatus: (id: number, status: string) => put<void>(`${A}/api-keys/${id}/status`, { status }),
   remove: (id: number) => del(`${A}/api-keys/${id}`),
+}
+
+export const mcpTokenApi = {
+  list: () => get<McpToken[]>(`${A}/mcp-tokens`),
+  create: (b: { name: string; expireAt?: string | null }) => post<McpTokenCreated>(`${A}/mcp-tokens`, b),
+  reveal: (id: number) => get<{ token: string }>(`${A}/mcp-tokens/${id}/token`),
+  setStatus: (id: number, status: string) => put<void>(`${A}/mcp-tokens/${id}/status`, { status }),
+  remove: (id: number) => del(`${A}/mcp-tokens/${id}`),
 }
 
 export const callLogApi = {

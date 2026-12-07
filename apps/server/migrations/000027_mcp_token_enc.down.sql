@@ -1,0 +1,1 @@
+ALTER TABLE mcp_token DROP COLUMN IF EXISTS token_enc;

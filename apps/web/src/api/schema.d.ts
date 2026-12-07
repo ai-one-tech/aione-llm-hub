@@ -1652,6 +1652,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/mcp-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** MCP 令牌列表（脱敏） */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.McpTokenDTO"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** 创建 MCP 令牌（完整令牌仅此一次返回） */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 令牌 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.McpTokenRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.McpTokenCreatedDTO"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/mcp-tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 删除 MCP 令牌 */
+        delete: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 令牌 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/mcp-tokens/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 启用/停用 MCP 令牌 */
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 令牌 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: components["requestBodies"]["http.StatusRequest"];
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/mcp-tokens/{id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 再次查看 MCP 令牌完整值（仅令牌所属用户或超级管理员） */
+        get: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description 当前工作空间 */
+                    "X-Workspace-Id": number;
+                };
+                path: {
+                    /** @description 令牌 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.McpTokenValueDTO"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/models": {
         parameters: {
             query?: never;
@@ -5033,6 +5222,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** MCP 端点（JSON-RPC 2.0） */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Bearer mcp_xxx（MCP 管理令牌） */
+                    Authorization: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat/completions": {
         parameters: {
             query?: never;
@@ -6024,6 +6257,40 @@ export interface components {
             password: string;
             /** @description 用户名或邮箱 */
             username: string;
+        };
+        "http.McpTokenCreatedDTO": {
+            createdAt?: string;
+            createdBy?: string;
+            expireAt?: string;
+            id?: number;
+            lastUsedAt?: string;
+            name?: string;
+            status?: string;
+            token?: string;
+            tokenPrefix?: string;
+            userId?: number;
+            /** @description 是否保存了密文（升级前创建的令牌为 false）；是否有权限查看另由接口判定 */
+            viewable?: boolean;
+        };
+        "http.McpTokenDTO": {
+            createdAt?: string;
+            createdBy?: string;
+            expireAt?: string;
+            id?: number;
+            lastUsedAt?: string;
+            name?: string;
+            status?: string;
+            tokenPrefix?: string;
+            userId?: number;
+            /** @description 是否保存了密文（升级前创建的令牌为 false）；是否有权限查看另由接口判定 */
+            viewable?: boolean;
+        };
+        "http.McpTokenRequest": {
+            expireAt?: string;
+            name: string;
+        };
+        "http.McpTokenValueDTO": {
+            token?: string;
         };
         "http.MeResponse": {
             email?: string;

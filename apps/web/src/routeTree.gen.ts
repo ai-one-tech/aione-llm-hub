@@ -29,6 +29,7 @@ import { Route as AuthenticatedEvalDatasetsDatasetIdRouteImport } from './routes
 import { Route as AuthenticatedEvalTasksIndexRouteImport } from './routes/_authenticated/eval-tasks/index'
 import { Route as AuthenticatedEvalTasksTaskIdRouteImport } from './routes/_authenticated/eval-tasks/$taskId'
 import { Route as AuthenticatedEvalTasksNewRouteImport } from './routes/_authenticated/eval-tasks/new'
+import { Route as AuthenticatedMcpTokensIndexRouteImport } from './routes/_authenticated/mcp-tokens/index'
 import { Route as AuthenticatedPlaygroundIndexRouteImport } from './routes/_authenticated/playground/index'
 import { Route as AuthenticatedProvidersIndexRouteImport } from './routes/_authenticated/providers/index'
 import { Route as AuthenticatedRealtimeIndexRouteImport } from './routes/_authenticated/realtime/index'
@@ -147,6 +148,12 @@ const AuthenticatedEvalTasksNewRoute =
     path: '/eval-tasks/new',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedMcpTokensIndexRoute =
+  AuthenticatedMcpTokensIndexRouteImport.update({
+    id: '/mcp-tokens/',
+    path: '/mcp-tokens/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPlaygroundIndexRoute =
   AuthenticatedPlaygroundIndexRouteImport.update({
     id: '/playground/',
@@ -222,6 +229,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/eval-datasets/': typeof AuthenticatedEvalDatasetsIndexRoute
   '/eval-tasks/': typeof AuthenticatedEvalTasksIndexRoute
+  '/mcp-tokens/': typeof AuthenticatedMcpTokensIndexRoute
   '/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/providers/': typeof AuthenticatedProvidersIndexRoute
   '/realtime/': typeof AuthenticatedRealtimeIndexRoute
@@ -252,6 +260,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/eval-datasets': typeof AuthenticatedEvalDatasetsIndexRoute
   '/eval-tasks': typeof AuthenticatedEvalTasksIndexRoute
+  '/mcp-tokens': typeof AuthenticatedMcpTokensIndexRoute
   '/playground': typeof AuthenticatedPlaygroundIndexRoute
   '/providers': typeof AuthenticatedProvidersIndexRoute
   '/realtime': typeof AuthenticatedRealtimeIndexRoute
@@ -284,6 +293,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/eval-datasets/': typeof AuthenticatedEvalDatasetsIndexRoute
   '/_authenticated/eval-tasks/': typeof AuthenticatedEvalTasksIndexRoute
+  '/_authenticated/mcp-tokens/': typeof AuthenticatedMcpTokensIndexRoute
   '/_authenticated/playground/': typeof AuthenticatedPlaygroundIndexRoute
   '/_authenticated/providers/': typeof AuthenticatedProvidersIndexRoute
   '/_authenticated/realtime/': typeof AuthenticatedRealtimeIndexRoute
@@ -316,6 +326,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/eval-datasets/'
     | '/eval-tasks/'
+    | '/mcp-tokens/'
     | '/playground/'
     | '/providers/'
     | '/realtime/'
@@ -346,6 +357,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/eval-datasets'
     | '/eval-tasks'
+    | '/mcp-tokens'
     | '/playground'
     | '/providers'
     | '/realtime'
@@ -377,6 +389,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard/'
     | '/_authenticated/eval-datasets/'
     | '/_authenticated/eval-tasks/'
+    | '/_authenticated/mcp-tokens/'
     | '/_authenticated/playground/'
     | '/_authenticated/providers/'
     | '/_authenticated/realtime/'
@@ -542,6 +555,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEvalTasksNewRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/mcp-tokens/': {
+      id: '/_authenticated/mcp-tokens/'
+      path: '/mcp-tokens'
+      fullPath: '/mcp-tokens/'
+      preLoaderRoute: typeof AuthenticatedMcpTokensIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/playground/': {
       id: '/_authenticated/playground/'
       path: '/playground'
@@ -620,6 +640,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedEvalDatasetsIndexRoute: typeof AuthenticatedEvalDatasetsIndexRoute
   AuthenticatedEvalTasksIndexRoute: typeof AuthenticatedEvalTasksIndexRoute
+  AuthenticatedMcpTokensIndexRoute: typeof AuthenticatedMcpTokensIndexRoute
   AuthenticatedPlaygroundIndexRoute: typeof AuthenticatedPlaygroundIndexRoute
   AuthenticatedProvidersIndexRoute: typeof AuthenticatedProvidersIndexRoute
   AuthenticatedRealtimeIndexRoute: typeof AuthenticatedRealtimeIndexRoute
@@ -643,6 +664,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
   AuthenticatedEvalDatasetsIndexRoute: AuthenticatedEvalDatasetsIndexRoute,
   AuthenticatedEvalTasksIndexRoute: AuthenticatedEvalTasksIndexRoute,
+  AuthenticatedMcpTokensIndexRoute: AuthenticatedMcpTokensIndexRoute,
   AuthenticatedPlaygroundIndexRoute: AuthenticatedPlaygroundIndexRoute,
   AuthenticatedProvidersIndexRoute: AuthenticatedProvidersIndexRoute,
   AuthenticatedRealtimeIndexRoute: AuthenticatedRealtimeIndexRoute,

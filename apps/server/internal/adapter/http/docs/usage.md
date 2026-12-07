@@ -207,3 +207,15 @@ print(len(resp.data), len(resp.data[0].embedding))
 2. （推理场景）根据场景的变量定义，构造一个 JSON 对象（键 = 变量名）。
 3. （推理场景）把该 JSON 对象序列化为字符串，作为最后一条 `user` 消息的 content。
 4. 按所用协议的 base_url 与鉴权头发起请求；出错时查看响应头 `X-Trace-Id` 便于排查。
+
+## 6. 通过 MCP 管理 LLM Hub
+
+除调用模型外，AI Agent 也可以通过 MCP 端点 `{{BASE_URL}}/mcp` 管理场景、供应商与模型、虚拟密钥、调用日志与工作空间。需要使用**MCP 管理令牌**（`mcp_` 开头，在管理端「MCP 令牌」页创建），不能使用 `gw_` 虚拟密钥：
+
+```
+POST {{BASE_URL}}/mcp
+Authorization: Bearer <MCP_TOKEN>
+Content-Type: application/json
+
+{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+```

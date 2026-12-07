@@ -176,6 +176,22 @@ type EvalTask struct {
 	FinishedAt  pgtype.Timestamptz
 }
 
+type McpToken struct {
+	ID          int64
+	WorkspaceID int64
+	UserID      int64
+	Name        string
+	TokenHash   string
+	TokenPrefix string
+	Status      string
+	ExpireAt    pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
+	CreatedBy   string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	TokenEnc    pgtype.Text
+}
+
 type Model struct {
 	ID              int64
 	ProviderID      int64
