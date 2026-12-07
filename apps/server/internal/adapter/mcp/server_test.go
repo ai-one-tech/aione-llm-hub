@@ -164,3 +164,49 @@ func TestViewLowerCamelKeys(t *testing.T) {
 		t.Fatalf("got %s\nwant %s", b, want)
 	}
 }
+
+// 严格的 MCP 客户端（如 Claude Code）会按 JSON Schema 校验 tools/list：
+// inputSchema 必须是 type=object，properties 必须是对象（不能是 null），required 若存在必须是字符串数组。
+func TestAllToolSchemasStrictlyValid(t *testing.T) {
+	tools := BuildTools(Deps{})
+	if len(tools) < 40 {
+		t.Fatalf("工具数异常: %d", len(tools))
+	}
+	srv := NewServer(tools)
+	m := rpc(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	list := m["result"].(map[string]any)["tools"].([]any)
+	for _, it := range list {
+		tl := it.(map[string]any)
+		name := tl["name"].(string)
+		if d, _ := tl["description"].(string); strings.TrimSpace(d) == "" {
+			t.Errorf("%s: 缺少 description", name)
+		}
+		sc, ok := tl["inputSchema"].(map[string]any)
+		if !ok || sc["type"] != "object" {
+			t.Errorf("%s: inputSchema 必须是 type=object: %v", name, tl["inputSchema"])
+			continue
+		}
+		props, ok := sc["properties"].(map[string]any)
+		if !ok {
+			t.Errorf("%s: properties 必须是对象，实际 %T(%v)", name, sc["properties"], sc["properties"])
+			continue
+		}
+		if req, has := sc["required"]; has {
+			arr, ok := req.([]any)
+			if !ok || len(arr) == 0 {
+				t.Errorf("%s: required 必须是非空数组: %v", name, req)
+				continue
+			}
+			for _, r := range arr {
+				if _, defined := props[r.(string)]; !defined {
+					t.Errorf("%s: required 项 %v 未在 properties 中定义", name, r)
+				}
+			}
+		}
+		for pn, pv := range props {
+			if _, ok := pv.(map[string]any); !ok {
+				t.Errorf("%s.%s: 属性定义必须是对象: %v", name, pn, pv)
+			}
+		}
+	}
+}

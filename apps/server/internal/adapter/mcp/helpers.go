@@ -74,6 +74,9 @@ func lowerFirst(s string) string {
 type schema = map[string]any
 
 func obj(props map[string]any, required ...string) schema {
+	if props == nil { // nil map 会序列化为 null，严格的 MCP 客户端会拒绝整个工具列表
+		props = map[string]any{}
+	}
 	s := schema{"type": "object", "properties": props, "additionalProperties": false}
 	if len(required) > 0 {
 		s["required"] = required
