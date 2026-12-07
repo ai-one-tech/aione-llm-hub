@@ -42,17 +42,23 @@ func (s *Signer) Issue(username string, ttl time.Duration) string {
 
 // Verify 校验签名与过期时间，返回用户名。
 func (s *Signer) Verify(token string) (string, error) {
+	u, _, err := s.VerifyExp(token)
+	return u, err
+}
+
+// VerifyExp 同 Verify，并返回会话过期时间。
+func (s *Signer) VerifyExp(token string) (string, time.Time, error) {
 	body, sig, ok := strings.Cut(token, ".")
 	if !ok || !hmac.Equal([]byte(sig), []byte(s.mac(body))) {
-		return "", ErrInvalid
+		return "", time.Time{}, ErrInvalid
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(body)
 	if err != nil {
-		return "", ErrInvalid
+		return "", time.Time{}, ErrInvalid
 	}
 	var p payload
 	if json.Unmarshal(raw, &p) != nil || p.U == "" || s.now().Unix() >= p.E {
-		return "", ErrInvalid
+		return "", time.Time{}, ErrInvalid
 	}
-	return p.U, nil
+	return p.U, time.Unix(p.E, 0), nil
 }

@@ -5,7 +5,7 @@ import { copyText } from '@/lib/clipboard'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { callLogApi, sceneApi } from '@/api/client'
-import { fmtTime } from '@/lib/format'
+import { fmtCost, fmtTime } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
@@ -133,6 +133,8 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   ['入口', <>{data.entryType === 'openai' ? 'OpenAI 兼容' : '自有入口'}{data.stream && <Badge variant='outline' className='ms-1.5'>流式</Badge>}{data.source === 'playground' && <Badge variant='secondary' className='ms-1.5'>测试</Badge>}</>],
                   ['场景', <button type='button' className='group flex items-center gap-1 text-start hover:text-primary' onClick={() => setSceneOpen(true)}><span className='flex flex-col'>{data.sceneName && <span className='flex items-center gap-1.5 font-sans'>{sceneType && <SceneTypeBadge type={sceneType} className='px-1.5 py-0 text-[10px]' />}{data.sceneName}</span>}<span className='font-mono text-xs font-normal text-muted-foreground'>{data.sceneCode}@v{data.versionNo}</span></span><ChevronRight className='size-4 text-muted-foreground group-hover:text-primary' /></button>],
                   ['token（入 / 出）', <span className='tabular-nums'>{data.promptTokens} / {data.completionTokens}{data.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈ 估算</span>}</span>],
+                  ['缓存（命中 / 创建）', <span className='tabular-nums'>{data.cachedTokens} / {data.cacheWriteTokens}</span>],
+                  ['费用', <span className='tabular-nums' title={`单价快照（元/百万 token）：输入 ${data.price.input} · 输出 ${data.price.output} · 缓存命中 ${data.price.cacheHit} · 缓存创建 ${data.price.cacheWrite}`}>¥{fmtCost(data.cost)}<span className='mt-0.5 block text-xs font-normal text-muted-foreground'>¥/百万 token：入 {data.price.input} / 出 {data.price.output} · 缓存 {data.price.cacheHit} / {data.price.cacheWrite}</span></span>],
                   ['虚拟密钥', <><div>{data.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div><div className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked || '-'}</div></>],
                 ].map(([k, v], i) => (
                   <div key={i} className='bg-background px-3 py-2.5'>
@@ -191,6 +193,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   <div className='grid grid-cols-2 gap-x-4 gap-y-1'>
                     <Meta k='耗时'>{data.latencyMs} ms</Meta>
                     <Meta k='token'>{data.promptTokens} 入 / {data.completionTokens} 出{data.usageEstimated ? '（估算）' : ''}</Meta>
+                    <Meta k='费用'>¥{fmtCost(data.cost)}</Meta>
                   </div>
                   <Panel label='模型响应' text={data.response} />
                 </Step>

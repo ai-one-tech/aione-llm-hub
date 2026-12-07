@@ -2,7 +2,7 @@
 SELECT stat_date,
        sum(call_count)::bigint AS call_count, sum(fail_count)::bigint AS fail_count,
        sum(prompt_tokens)::bigint AS prompt_tokens, sum(completion_tokens)::bigint AS completion_tokens,
-       sum(total_tokens)::bigint AS total_tokens
+       sum(total_tokens)::bigint AS total_tokens, sum(cost)::float8 AS cost
 FROM usage_daily_stat
 WHERE workspace_id = @workspace_id AND stat_date >= @from_date::date AND stat_date <= @to_date::date
   AND (sqlc.narg('scene_id')::bigint IS NULL OR scene_id = sqlc.narg('scene_id')::bigint)
@@ -15,11 +15,11 @@ SELECT (CASE @dim::text
           WHEN 'model' THEN model_id ELSE api_key_id END)::bigint AS key_id,
        sum(call_count)::bigint AS call_count, sum(fail_count)::bigint AS fail_count,
        sum(prompt_tokens)::bigint AS prompt_tokens, sum(completion_tokens)::bigint AS completion_tokens,
-       sum(total_tokens)::bigint AS total_tokens
+       sum(total_tokens)::bigint AS total_tokens, sum(cost)::float8 AS cost
 FROM usage_daily_stat
 WHERE workspace_id = @workspace_id AND stat_date >= @from_date::date AND stat_date <= @to_date::date
 GROUP BY 1
-ORDER BY total_tokens DESC, call_count DESC
+ORDER BY (CASE WHEN @sort::text = 'cost' THEN sum(cost) ELSE 0 END) DESC, total_tokens DESC, call_count DESC
 LIMIT @lim;
 
 -- name: SceneLabels :many

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"time"
 
@@ -26,18 +27,20 @@ func NewCallLogRepository(pool *pgxpool.Pool) port.CallLogRepository {
 
 const insertCallLogSQL = `INSERT INTO call_log (workspace_id, trace_id, api_key_id, entry_type, biz_id, scene_id, scene_code,
  scene_version_id, version_no, model_id, input, output, prompt_tokens, completion_tokens, status, error_msg,
- fallback_used, usage_estimated, stream, latency_ms, created_at, source)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`
+ fallback_used, usage_estimated, stream, latency_ms, created_at, source,
+ cached_tokens, cache_write_tokens, cost, price_input, price_output, price_cache_hit, price_cache_write)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)`
 
 const upsertUsageSQL = `INSERT INTO usage_daily_stat (stat_date, workspace_id, scene_id, version_id, model_id, api_key_id,
- call_count, fail_count, prompt_tokens, completion_tokens, total_tokens)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+ call_count, fail_count, prompt_tokens, completion_tokens, total_tokens, cost)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
  ON CONFLICT (stat_date, workspace_id, scene_id, version_id, model_id, api_key_id) DO UPDATE SET
    call_count = usage_daily_stat.call_count + EXCLUDED.call_count,
    fail_count = usage_daily_stat.fail_count + EXCLUDED.fail_count,
    prompt_tokens = usage_daily_stat.prompt_tokens + EXCLUDED.prompt_tokens,
    completion_tokens = usage_daily_stat.completion_tokens + EXCLUDED.completion_tokens,
    total_tokens = usage_daily_stat.total_tokens + EXCLUDED.total_tokens,
+   cost = usage_daily_stat.cost + EXCLUDED.cost,
    updated_at = now()`
 
 type usageKey struct {
@@ -45,7 +48,10 @@ type usageKey struct {
 	ws, scene, version, model, k int64
 }
 
-type usageVal struct{ calls, fails, prompt, completion int64 }
+type usageVal struct {
+	calls, fails, prompt, completion int64
+	cost                             float64
+}
 
 // WriteBatch 使用 pgx.Batch 一次往返写入；COPY 在启用 RLS 的表上不可用，故用批量 INSERT。
 // 同批用量先在内存按维度合并，再 upsert，减少写放大。
@@ -60,7 +66,8 @@ func (r *callLogRepository) WriteBatch(ctx context.Context, events []*domain.Cal
 		output, _ := json.Marshal(map[string]any{"content": e.Response, "rawResponse": e.RawResponse, "rawResponseStatus": e.RawResponseStatus, "rawResponseHeaders": e.RawResponseHeaders})
 		logs.Queue(insertCallLogSQL, e.WorkspaceID, e.TraceID, e.ApiKeyID, e.EntryType, e.BizID, e.SceneID, e.SceneCode,
 			e.SceneVersionID, e.VersionNo, e.ModelID, input, output, e.PromptTokens, e.CompletionTokens, e.Status, e.ErrorMsg,
-			e.FallbackUsed, e.UsageEstimated, e.Stream, e.LatencyMS, e.CreatedAt, sourceOrAPI(e.Source))
+			e.FallbackUsed, e.UsageEstimated, e.Stream, e.LatencyMS, e.CreatedAt, sourceOrAPI(e.Source),
+			e.CachedTokens, e.CacheWriteTokens, e.Cost, e.Price.Input, e.Price.Output, e.Price.CacheHit, e.Price.CacheWrite)
 
 		k := usageKey{e.CreatedAt.In(time.Local).Format("2006-01-02"), e.WorkspaceID, e.SceneID, e.SceneVersionID, e.ModelID, e.ApiKeyID}
 		v := agg[k]
@@ -74,10 +81,11 @@ func (r *callLogRepository) WriteBatch(ctx context.Context, events []*domain.Cal
 		}
 		v.prompt += int64(e.PromptTokens)
 		v.completion += int64(e.CompletionTokens)
+		v.cost += e.Cost
 	}
 	usage := &pgx.Batch{}
 	for k, v := range agg {
-		usage.Queue(upsertUsageSQL, k.date, k.ws, k.scene, k.version, k.model, k.k, v.calls, v.fails, v.prompt, v.completion, v.prompt+v.completion)
+		usage.Queue(upsertUsageSQL, k.date, k.ws, k.scene, k.version, k.model, k.k, v.calls, v.fails, v.prompt, v.completion, v.prompt+v.completion, roundCost(v.cost))
 	}
 
 	tx, err := r.pool.Begin(ctx)
@@ -102,6 +110,9 @@ func (r *callLogRepository) WriteBatch(ctx context.Context, events []*domain.Cal
 	}
 	return tx.Commit(ctx)
 }
+
+// roundCost 内存累加后舍入到 6 位，避免浮点尾差写入 NUMERIC(20,6)。
+func roundCost(v float64) float64 { return math.Round(v*1e6) / 1e6 }
 
 func sourceOrAPI(s string) string {
 	if s == "" {
@@ -159,7 +170,7 @@ func (r *callLogRepository) Search(ctx context.Context, f port.CallLogFilter) ([
 				SceneID: row.SceneID, SceneCode: row.SceneCode, SceneVersionID: row.SceneVersionID, VersionNo: row.VersionNo,
 				ModelID: row.ModelID, Status: row.Status, PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens,
 				LatencyMS: row.LatencyMs, FallbackUsed: row.FallbackUsed, UsageEstimated: row.UsageEstimated, Stream: row.Stream,
-				ApiKeyID: row.ApiKeyID, ApiKeyName: row.ApiKeyName, ApiKeyValue: row.ApiKey,
+				ApiKeyID: row.ApiKeyID, ApiKeyName: row.ApiKeyName, ApiKeyValue: row.ApiKey, Cost: row.Cost,
 			})
 		}
 		return nil
@@ -180,8 +191,10 @@ func (r *callLogRepository) Get(ctx context.Context, workspaceID, id int64) (*do
 				SceneID: row.SceneID, SceneCode: row.SceneCode, SceneVersionID: row.SceneVersionID, VersionNo: row.VersionNo,
 				ModelID: row.ModelID, Status: row.Status, PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens,
 				LatencyMS: row.LatencyMs, FallbackUsed: row.FallbackUsed, UsageEstimated: row.UsageEstimated, Stream: row.Stream,
+				Cost: row.Cost,
 			},
-			ErrorMsg: row.ErrorMsg,
+			ErrorMsg: row.ErrorMsg, CachedTokens: row.CachedTokens, CacheWriteTokens: row.CacheWriteTokens,
+			Price: domain.ResolvedPrice{Input: row.PriceInput, Output: row.PriceOutput, CacheHit: row.PriceCacheHit, CacheWrite: row.PriceCacheWrite},
 		}
 		out.ApiKeyID = row.ApiKeyID
 		if kb, kerr := q.GetApiKeyBrief(ctx, sqlc.GetApiKeyBriefParams{WorkspaceID: workspaceID, ID: row.ApiKeyID}); kerr == nil {
@@ -310,7 +323,7 @@ func (r *usageRepository) Trend(ctx context.Context, ws int64, from, to time.Tim
 		for _, row := range rows {
 			out = append(out, domain.UsagePoint{
 				Date: row.StatDate.Time.Format("2006-01-02"), CallCount: row.CallCount, FailCount: row.FailCount,
-				PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens, TotalTokens: row.TotalTokens,
+				PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens, TotalTokens: row.TotalTokens, Cost: row.Cost,
 			})
 		}
 		return err
@@ -318,10 +331,10 @@ func (r *usageRepository) Trend(ctx context.Context, ws int64, from, to time.Tim
 	return out, mapErr(err)
 }
 
-func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, to time.Time, limit int) ([]domain.UsageRankItem, error) {
+func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, to time.Time, limit int, sort string) ([]domain.UsageRankItem, error) {
 	var out []domain.UsageRankItem
 	err := withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
-		rows, err := q.UsageRank(ctx, sqlc.UsageRankParams{Dim: dim, WorkspaceID: ws, FromDate: dateArg(from), ToDate: dateArg(to), Lim: int32(limit)})
+		rows, err := q.UsageRank(ctx, sqlc.UsageRankParams{Dim: dim, WorkspaceID: ws, FromDate: dateArg(from), ToDate: dateArg(to), Lim: int32(limit), Sort: sort})
 		if err != nil {
 			return err
 		}
@@ -330,7 +343,7 @@ func (r *usageRepository) Rank(ctx context.Context, ws int64, dim string, from, 
 			ids = append(ids, row.KeyID)
 			out = append(out, domain.UsageRankItem{
 				KeyID: row.KeyID, CallCount: row.CallCount, FailCount: row.FailCount,
-				PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens, TotalTokens: row.TotalTokens,
+				PromptTokens: row.PromptTokens, CompletionTokens: row.CompletionTokens, TotalTokens: row.TotalTokens, Cost: row.Cost,
 			})
 		}
 		labels := map[int64]string{}

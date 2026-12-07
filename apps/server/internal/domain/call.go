@@ -54,6 +54,10 @@ type CallEvent struct {
 
 	PromptTokens     int
 	CompletionTokens int
+	CachedTokens     int           // 缓存命中（含在 PromptTokens 内）
+	CacheWriteTokens int           // 缓存创建（含在 PromptTokens 内）
+	Cost             float64       // 费用（元）
+	Price            ResolvedPrice // 调用当时的单价快照
 	Status           string
 	ErrorMsg         string
 	FallbackUsed     bool

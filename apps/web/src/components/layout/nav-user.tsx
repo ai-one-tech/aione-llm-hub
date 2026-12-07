@@ -1,4 +1,5 @@
-import { ChevronsUpDown, LogOut } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ChevronsUpDown, LogOut, Settings } from 'lucide-react'
 import useDialogState from '@/hooks/use-dialog-state'
 import { useAuthStore } from '@/stores/auth-store'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -55,6 +56,12 @@ export function NavUser() {
                 当前账号：{username}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link to='/account'>
+                  <Settings />
+                  设置
+                </Link>
+              </DropdownMenuItem>
               <DropdownMenuItem
                 variant='destructive'
                 onClick={() => setOpen(true)}

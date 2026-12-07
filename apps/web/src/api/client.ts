@@ -25,6 +25,7 @@ import type {
   InviteResult,
   MemberRole,
   Model,
+  ModelPricing,
   PlaygroundMessageInput,
   PlaygroundSession,
   PlaygroundSessionDetail,
@@ -63,7 +64,10 @@ export const authApi = {
   login: (username: string, password: string) =>
     post<{ username: string; isSuper: boolean }>(`${A}/auth/login`, { username, password }),
   logout: () => post<void>(`${A}/auth/logout`),
-  me: () => get<{ username: string; isSuper: boolean }>(`${A}/auth/me`),
+  me: () =>
+    get<{ username: string; isSuper: boolean; userId?: string; email?: string; expiresAt?: string }>(`${A}/auth/me`),
+  changePassword: (oldPassword: string, newPassword: string) =>
+    put<void>(`${A}/auth/password`, { oldPassword, newPassword }),
   sendRegisterCode: (email: string) => post<void>(`${A}/auth/register/send-code`, { email }),
   // 老用户：isNewUser=false 且会话已建立；新用户：返回 registerToken
   verifyRegisterCode: (email: string, code: string) =>
@@ -96,7 +100,8 @@ export const settingsApi = {
 }
 
 export const sqlApi = {
-  exec: (sql: string) => post<SqlExecResult>(`${A}/sql/exec`, { sql }),
+  exec: async (sql: string, signal?: AbortSignal) =>
+    (await http.post<SqlExecResult>(`${A}/sql/exec`, { sql }, { signal })).data,
 }
 
 export const userApi = {
@@ -170,9 +175,9 @@ export type ModelSceneUsage = { modelId: number; sceneId: number; versionId: num
 
 export const modelApi = {
   list: (providerId?: number) => get<Model[]>(`${A}/models`, { providerId }),
-  create: (b: { providerId: number; name: string; modelId: string; contextLength?: number; capabilities?: string[]; defaultParams?: Record<string, unknown> }) =>
+  create: (b: { providerId: number; name: string; modelId: string; contextLength?: number; capabilities?: string[]; defaultParams?: Record<string, unknown>; pricing?: ModelPricing }) =>
     post<Model>(`${A}/models`, b),
-  update: (id: number, b: { name: string; contextLength?: number; capabilities?: string[]; defaultParams?: Record<string, unknown> }) =>
+  update: (id: number, b: { name: string; contextLength?: number; capabilities?: string[]; defaultParams?: Record<string, unknown>; pricing?: ModelPricing }) =>
     put<Model>(`${A}/models/${id}`, b),
   setStatus: (id: number, status: string) => put<void>(`${A}/models/${id}/status`, { status }),
   setStatusBatch: (ids: number[], status: string) => put<void>(`${A}/models/status`, { ids, status }),
@@ -267,7 +272,7 @@ export const playgroundApi = {
 
 export const usageApi = {
   trend: (p: { from?: string; to?: string; sceneId?: number }) => get<UsagePoint[]>(`${A}/usage/trend`, p),
-  rank: (p: { by: string; from?: string; to?: string; limit?: number }) =>
+  rank: (p: { by: string; from?: string; to?: string; limit?: number; sort?: 'token' | 'cost' }) =>
     get<UsageRank[]>(`${A}/usage/rank`, p),
   realtime: () => get<Realtime>(`${A}/usage/realtime`),
 }

@@ -16,6 +16,12 @@ type oaiUsage struct {
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+	// 缓存命中 / 创建：OpenAI 兼容在 prompt_tokens_details，部分厂商在顶层或 input_tokens_details
+	PromptTokensDetails struct {
+		CachedTokens        int `json:"cached_tokens"`
+		CacheCreationTokens int `json:"cache_creation_tokens"`
+	} `json:"prompt_tokens_details"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 }
 
 type oaiChunk struct {
@@ -41,7 +47,12 @@ func (u *oaiUsage) toPort() *port.Usage {
 	if total == 0 {
 		return nil // 部分上游在中间 chunk 返回全 0 的 usage，视为未提供
 	}
-	return &port.Usage{PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, TotalTokens: total}
+	write := u.CacheCreationInputTokens
+	if write == 0 {
+		write = u.PromptTokensDetails.CacheCreationTokens
+	}
+	return &port.Usage{PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens, TotalTokens: total,
+		CachedTokens: u.PromptTokensDetails.CachedTokens, CacheWriteTokens: write}
 }
 
 func openAIHeaders(cred string) map[string]string {

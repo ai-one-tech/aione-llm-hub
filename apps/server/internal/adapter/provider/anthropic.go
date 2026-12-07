@@ -352,7 +352,8 @@ func (u anthUsage) promptTokens() int {
 
 func (u anthUsage) toPort() *port.Usage {
 	p := u.promptTokens()
-	return &port.Usage{PromptTokens: p, CompletionTokens: u.OutputTokens, TotalTokens: p + u.OutputTokens}
+	return &port.Usage{PromptTokens: p, CompletionTokens: u.OutputTokens, TotalTokens: p + u.OutputTokens,
+		CachedTokens: u.CacheReadInputTokens, CacheWriteTokens: u.CacheCreationInputTokens}
 }
 
 func usageJSON(u anthUsage) map[string]any {

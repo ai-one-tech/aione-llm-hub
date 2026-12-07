@@ -92,6 +92,7 @@ func NewRouter(d Deps) *gin.Engine {
 	api := r.Group("/api/admin", ah.requireSession())
 	api.POST("/auth/logout", ah.logout)
 	api.GET("/auth/me", ah.me)
+	api.PUT("/auth/password", ah.changePassword)
 
 	// 用户管理、工作空间增删改与成员分配仅超级管理员可用；工作空间列表按归属过滤
 	super := requireSuper()

@@ -4,7 +4,7 @@ import { RotateCcw, Search as SearchIcon } from 'lucide-react'
 import { apiKeyApi, callLogApi, modelApi, sceneApi } from '@/api/client'
 import type { CallLogItem, CallLogQuery } from '@/api/types'
 import { useWorkspaceId } from '@/hooks/use-workspace'
-import { fmtNum, fmtTime, fmtTokens } from '@/lib/format'
+import { fmtCost, fmtNum, fmtTime, fmtTokens } from '@/lib/format'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -150,12 +150,13 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
 <TableHead>模型 / 入口</TableHead>
 <TableHead>状态</TableHead>
 <TableHead className='text-end'>token（入/出）</TableHead>
+<TableHead className='text-end'>费用（元）</TableHead>
 <TableHead className='text-end'>耗时</TableHead>
 </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && <TableRow><TableCell colSpan={7} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
-              {data?.items.length === 0 && <TableRow><TableCell colSpan={7} className='h-24 text-center text-muted-foreground'>没有符合条件的日志</TableCell></TableRow>}
+              {isLoading && <TableRow><TableCell colSpan={8} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
+              {data?.items.length === 0 && <TableRow><TableCell colSpan={8} className='h-24 text-center text-muted-foreground'>没有符合条件的日志</TableCell></TableRow>}
               {data?.items.map((l: CallLogItem) => (
                 <TableRow key={l.id} className='cursor-pointer' onClick={() => setDetailId(l.id)}>
                   <TableCell className='whitespace-nowrap'>
@@ -182,6 +183,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
                   <TableCell className='text-end tabular-nums' title={`${fmtNum(l.promptTokens)} / ${fmtNum(l.completionTokens)}`}>
                     {fmtTokens(l.promptTokens)} / {fmtTokens(l.completionTokens)}{l.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈</span>}
                   </TableCell>
+                  <TableCell className='text-end tabular-nums'>{fmtCost(l.cost)}</TableCell>
                   <TableCell className='text-end tabular-nums'>{l.latencyMs} ms</TableCell>
                 </TableRow>
               ))}

@@ -39,7 +39,7 @@ type CallLogRepository interface {
 // UsageRepository 用量查询端口。
 type UsageRepository interface {
 	Trend(ctx context.Context, workspaceID int64, from, to time.Time, sceneID *int64) ([]domain.UsagePoint, error)
-	Rank(ctx context.Context, workspaceID int64, dim string, from, to time.Time, limit int) ([]domain.UsageRankItem, error)
+	Rank(ctx context.Context, workspaceID int64, dim string, from, to time.Time, limit int, sort string) ([]domain.UsageRankItem, error)
 }
 
 // PartitionManager 日志分区维护。

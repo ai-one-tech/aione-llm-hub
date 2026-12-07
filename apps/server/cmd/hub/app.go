@@ -39,6 +39,11 @@ func (a *App) Stop() { a.stop() }
 // 失败时已启动的后台任务会被停止；连接池由调用方关闭。
 // sessionSecret 单独传入：安装向导在进程内切换时，密钥由向导生成而非来自启动配置。
 func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, pool *pgxpool.Pool, sessionSecret string) (*App, error) {
+	// SQL 控制台使用独立小连接池：长查询只占用自己的连接，不挤占业务连接池
+	sqlPool, err := newSQLConsolePool(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
 	adminUserRepo := repository.NewAdminUserRepository(pool)
 	authUC := admin.NewAuthUsecase(adminUserRepo)
 	userUC := admin.NewUserUsecase(adminUserRepo)
@@ -170,7 +175,7 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		CallLog:            callLogUC,
 		Usage:              usageUC,
 		Settings:           settingsUC,
-		SQLConsole:         admin.NewSQLConsoleUsecase(repository.NewSQLConsoleRepository(pool, 30*time.Second)),
+		SQLConsole:         admin.NewSQLConsoleUsecase(repository.NewSQLConsoleRepository(sqlPool, 30*time.Second)),
 		EvalDataset:        evalDatasetUC,
 		EvalTask:           evalTaskUC,
 		EvalReport:         evalReportUC,
@@ -185,5 +190,16 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		CookieSecure:       cfg.CookieSecure,
 	})
 
-	return &App{Handler: handler, stop: func() { stopAll(); pool.Close() }}, nil
+	return &App{Handler: handler, stop: func() { stopAll(); sqlPool.Close(); pool.Close() }}, nil
+}
+
+// sqlConsoleMaxConns SQL 控制台独立连接池的最大连接数（并发执行数上限）。
+const sqlConsoleMaxConns = 3
+
+// newSQLConsolePool 复用业务库连接参数，创建仅供 SQL 控制台使用的隔离连接池（按需建连，空闲即释放）。
+func newSQLConsolePool(ctx context.Context, base *pgxpool.Pool) (*pgxpool.Pool, error) {
+	cfg := base.Config().Copy()
+	cfg.MaxConns, cfg.MinConns = sqlConsoleMaxConns, 0
+	cfg.MaxConnIdleTime = time.Minute
+	return pgxpool.NewWithConfig(ctx, cfg)
 }

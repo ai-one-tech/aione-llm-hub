@@ -10,15 +10,36 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/form-field'
+import { parsePrice } from '@/lib/format'
 import { ParamsEditor, rowsToParams, toRows, type ParamRow } from '@/features/scenes/params-editor'
+
+const PRICE_RE = /^\d*(\.\d{0,4})?$/ // 非负，最多 4 位小数
+const PRICE_MSG = '需为非负数，最多 4 位小数'
+const MAX_PRICE = 1_000_000
+const priceStr = (v?: number | null) => (v == null ? '' : String(v))
 
 const schema = z.object({
   name: z.string().trim().min(1, '请输入名称'),
   modelId: z.string().trim().min(1, '请输入上游模型标识'),
   contextLength: z.string().regex(/^\d*$/, '需为非负整数'),
   capabilities: z.string(),
+  priceInput: z.string().regex(PRICE_RE, PRICE_MSG),
+  priceOutput: z.string().regex(PRICE_RE, PRICE_MSG),
+  priceCacheHit: z.string().regex(PRICE_RE, PRICE_MSG),
+  priceCacheWrite: z.string().regex(PRICE_RE, PRICE_MSG),
 })
 type Values = z.infer<typeof schema>
+
+/** 单价输入：左侧 ¥，右侧单位「元 / 百万 token」 */
+function PriceInput(props: React.ComponentProps<typeof Input>) {
+  return (
+    <div className='relative'>
+      <span className='pointer-events-none absolute inset-y-0 start-3 flex items-center text-sm text-muted-foreground'>¥</span>
+      <Input inputMode='decimal' className='ps-7 pe-24' {...props} />
+      <span className='pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs text-muted-foreground'>元 / 百万 token</span>
+    </div>
+  )
+}
 
 export function ModelDialog({
   target,
@@ -39,6 +60,10 @@ export function ModelDialog({
       modelId: editing?.modelId ?? '',
       contextLength: editing?.contextLength ? String(editing.contextLength) : '',
       capabilities: editing?.capabilities.join(', ') ?? '',
+      priceInput: editing ? priceStr(editing.pricing.input) : '',
+      priceOutput: editing ? priceStr(editing.pricing.output) : '',
+      priceCacheHit: priceStr(editing?.pricing.cacheHit),
+      priceCacheWrite: priceStr(editing?.pricing.cacheWrite),
     },
   })
   const [paramRows, setParamRows] = useState<ParamRow[]>(toRows(editing?.defaultParams ?? {}))
@@ -46,7 +71,17 @@ export function ModelDialog({
   const save = useMutation({
     mutationFn: (v: Values) => {
       setError('')
+      const pricing = {
+        input: parsePrice(v.priceInput) ?? 0,
+        output: parsePrice(v.priceOutput) ?? 0,
+        cacheHit: parsePrice(v.priceCacheHit),
+        cacheWrite: parsePrice(v.priceCacheWrite),
+      }
+      if ([pricing.input, pricing.output, pricing.cacheHit ?? 0, pricing.cacheWrite ?? 0].some((p) => p > MAX_PRICE)) {
+        throw new Error(`单价不能超过 ${MAX_PRICE.toLocaleString()} 元 / 百万 token`)
+      }
       const body = {
+        pricing,
         name: v.name,
         contextLength: v.contextLength ? Number(v.contextLength) : 0,
         capabilities: v.capabilities.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
@@ -77,6 +112,26 @@ export function ModelDialog({
           <Field label='能力标签' hint='逗号分隔，如 chat, json, vision'>
             <Input {...register('capabilities')} />
           </Field>
+          <div className='space-y-2'>
+            <div>
+              <div className='text-sm font-medium'>计费单价</div>
+              <p className='text-xs text-muted-foreground'>单位：元 / 百万 token。仅对之后的调用生效，历史日志保留调用当时的单价；输入、输出均为 0 视为未定价（费用记 0）</p>
+            </div>
+            <div className='grid grid-cols-2 gap-3'>
+              <Field label='输入' error={errors.priceInput?.message}>
+                <PriceInput placeholder='0' {...register('priceInput')} />
+              </Field>
+              <Field label='输出' error={errors.priceOutput?.message}>
+                <PriceInput placeholder='0' {...register('priceOutput')} />
+              </Field>
+              <Field label='输入（缓存命中）' error={errors.priceCacheHit?.message}>
+                <PriceInput placeholder='留空 = 同输入价' {...register('priceCacheHit')} />
+              </Field>
+              <Field label='缓存创建' error={errors.priceCacheWrite?.message}>
+                <PriceInput placeholder='留空 = 同输入价' {...register('priceCacheWrite')} />
+              </Field>
+            </div>
+          </div>
           <ParamsEditor
             title='默认请求参数'
             rows={paramRows}

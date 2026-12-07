@@ -14,7 +14,8 @@ import (
 	"aione-llm-hub/server/internal/pkg/apperr"
 )
 
-// SQLConsoleRepository 直接对连接池执行原始 SQL。
+// SQLConsoleRepository 直接对连接池执行原始 SQL。pool 应为控制台专用的隔离连接池；
+// ctx 取消（如客户端点击停止/断开）时 pgx 会向服务端发送 CancelRequest 终止正在执行的语句。
 type SQLConsoleRepository struct {
 	pool    *pgxpool.Pool
 	timeout time.Duration
@@ -101,6 +102,9 @@ func sqlError(err error) error {
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return apperr.BadRequest("执行超时")
+	}
+	if errors.Is(err, context.Canceled) {
+		return apperr.BadRequest("已取消执行")
 	}
 	return apperr.Internal(err)
 }

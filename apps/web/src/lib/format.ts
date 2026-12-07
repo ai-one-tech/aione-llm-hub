@@ -19,3 +19,18 @@ export function fmtTokens(n?: number | null) {
   if (abs >= 1e3) return `${trim(v / 1e3)}K`
   return fmtNum(v)
 }
+
+/** 费用（元）：≥1 保留 2 位；<1 保留 4 位；极小值保留 6 位；0 显示 0。 */
+export function fmtCost(n?: number | null) {
+  const v = n ?? 0
+  if (v === 0) return '0'
+  const abs = Math.abs(v)
+  if (abs >= 1) return v.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return String(Number(v.toFixed(abs >= 0.0001 ? 4 : 6)))
+}
+
+/** 单价输入：空串 → null（缓存价），否则按数字。 */
+export function parsePrice(s: string): number | null {
+  const t = s.trim()
+  return t === '' ? null : Number(t)
+}

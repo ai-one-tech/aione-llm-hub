@@ -313,6 +313,7 @@ export function Providers() {
                   <TableHead>模型（名称 / 上游标识）</TableHead>
                   <TableHead className='w-24'>上下文</TableHead>
                   <TableHead className='w-32'>能力</TableHead>
+                  <TableHead className='w-36'>单价（元/百万 token）</TableHead>
                   <TableHead className='w-32'>
                     <div className='flex items-center gap-2'>
                       关联场景
@@ -335,13 +336,13 @@ export function Providers() {
               </TableHeader>
               <TableBody>
                 {!selected && (
-                  <TableRow><TableCell colSpan={6} className='h-20 text-center text-muted-foreground'>请先新建并选择供应商</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className='h-20 text-center text-muted-foreground'>请先新建并选择供应商</TableCell></TableRow>
                 )}
                 {selected && selectedModels.length === 0 && (
-                  <TableRow><TableCell colSpan={6} className='h-20 text-center text-muted-foreground'>该供应商下暂无模型</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className='h-20 text-center text-muted-foreground'>该供应商下暂无模型</TableCell></TableRow>
                 )}
                 {selectedModels.length > 0 && filteredModels.length === 0 && (
-                  <TableRow><TableCell colSpan={6} className='h-20 text-center text-muted-foreground'>没有匹配的模型</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className='h-20 text-center text-muted-foreground'>没有匹配的模型</TableCell></TableRow>
                 )}
                 {filteredModels.map((m) => (
                   <TableRow key={m.id}>
@@ -363,6 +364,15 @@ export function Providers() {
                     <TableCell>{m.contextLength ? m.contextLength.toLocaleString() : '-'}</TableCell>
                     <TableCell className='space-x-1'>
                       {m.capabilities.map((c) => <Badge key={c} variant='secondary'>{c}</Badge>)}
+                    </TableCell>
+                    <TableCell className='text-xs tabular-nums'>
+                      {m.pricing.input === 0 && m.pricing.output === 0 ? (
+                        <span className='text-muted-foreground'>未定价</span>
+                      ) : (
+                        <div title={`单位：元 / 百万 token；缓存命中 ${m.pricing.cacheHit ?? '同输入价'} / 缓存创建 ${m.pricing.cacheWrite ?? '同输入价'}`}>
+                          入 ¥{m.pricing.input} / 出 ¥{m.pricing.output}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell>
                       {(() => {

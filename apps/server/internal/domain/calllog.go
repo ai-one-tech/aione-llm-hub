@@ -25,6 +25,7 @@ type CallLogItem struct {
 	FallbackUsed     bool
 	UsageEstimated   bool
 	Stream           bool
+	Cost             float64 // 费用（元），写入时按当时单价固化
 }
 
 // CallLogDetail 日志详情。
@@ -40,6 +41,9 @@ type CallLogDetail struct {
 	RawRequest       string
 	RawResponse      string
 	ErrorMsg         string
+	CachedTokens     int32
+	CacheWriteTokens int32
+	Price            ResolvedPrice // 调用当时的单价快照
 
 	RawRequestPath     string
 	RawRequestHeaders  map[string]string
@@ -55,6 +59,7 @@ type UsagePoint struct {
 	PromptTokens     int64
 	CompletionTokens int64
 	TotalTokens      int64
+	Cost             float64
 }
 
 // UsageRankItem 排行项。
@@ -67,4 +72,5 @@ type UsageRankItem struct {
 	PromptTokens     int64
 	CompletionTokens int64
 	TotalTokens      int64
+	Cost             float64
 }

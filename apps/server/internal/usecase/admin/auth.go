@@ -105,3 +105,28 @@ func randomPassword() (string, error) {
 	}
 	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b), nil // 16 位
 }
+
+// ChangePassword 本人修改密码：需校验旧密码。
+func (u *AuthUsecase) ChangePassword(ctx context.Context, id int64, oldPassword, newPassword string) error {
+	if err := validPassword(newPassword); err != nil {
+		return err
+	}
+	user, err := u.repo.Get(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return apperr.Unauthorized("会话无效或已过期")
+	}
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(oldPassword)) != nil {
+		return apperr.BadRequest("旧密码不正确")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	if err := u.repo.SetPassword(ctx, id, string(hash)); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}

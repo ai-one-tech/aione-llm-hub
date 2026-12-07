@@ -12,20 +12,25 @@ import (
 )
 
 const createModel = `-- name: CreateModel :one
-INSERT INTO model (workspace_id, provider_id, name, model_id, context_length, capabilities, default_params, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params
+INSERT INTO model (workspace_id, provider_id, name, model_id, context_length, capabilities, default_params, created_by,
+                   price_input, price_output, price_cache_hit, price_cache_write)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params, price_input, price_output, price_cache_hit, price_cache_write
 `
 
 type CreateModelParams struct {
-	WorkspaceID   int64
-	ProviderID    int64
-	Name          string
-	ModelID       string
-	ContextLength int32
-	Capabilities  []string
-	DefaultParams []byte
-	CreatedBy     string
+	WorkspaceID     int64
+	ProviderID      int64
+	Name            string
+	ModelID         string
+	ContextLength   int32
+	Capabilities    []string
+	DefaultParams   []byte
+	CreatedBy       string
+	PriceInput      float64
+	PriceOutput     float64
+	PriceCacheHit   *float64
+	PriceCacheWrite *float64
 }
 
 func (q *Queries) CreateModel(ctx context.Context, arg CreateModelParams) (Model, error) {
@@ -38,6 +43,10 @@ func (q *Queries) CreateModel(ctx context.Context, arg CreateModelParams) (Model
 		arg.Capabilities,
 		arg.DefaultParams,
 		arg.CreatedBy,
+		arg.PriceInput,
+		arg.PriceOutput,
+		arg.PriceCacheHit,
+		arg.PriceCacheWrite,
 	)
 	var i Model
 	err := row.Scan(
@@ -55,6 +64,10 @@ func (q *Queries) CreateModel(ctx context.Context, arg CreateModelParams) (Model
 		&i.DeletedAt,
 		&i.WorkspaceID,
 		&i.DefaultParams,
+		&i.PriceInput,
+		&i.PriceOutput,
+		&i.PriceCacheHit,
+		&i.PriceCacheWrite,
 	)
 	return i, err
 }
@@ -77,7 +90,7 @@ func (q *Queries) DeleteModel(ctx context.Context, arg DeleteModelParams) (int64
 }
 
 const getModel = `-- name: GetModel :one
-SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params FROM model WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params, price_input, price_output, price_cache_hit, price_cache_write FROM model WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
 type GetModelParams struct {
@@ -103,6 +116,10 @@ func (q *Queries) GetModel(ctx context.Context, arg GetModelParams) (Model, erro
 		&i.DeletedAt,
 		&i.WorkspaceID,
 		&i.DefaultParams,
+		&i.PriceInput,
+		&i.PriceOutput,
+		&i.PriceCacheHit,
+		&i.PriceCacheWrite,
 	)
 	return i, err
 }
@@ -162,7 +179,7 @@ func (q *Queries) ListActiveSceneUsageByModels(ctx context.Context, arg ListActi
 }
 
 const listModels = `-- name: ListModels :many
-SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params FROM model
+SELECT id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params, price_input, price_output, price_cache_hit, price_cache_write FROM model
 WHERE workspace_id = $1 AND deleted_at IS NULL
   AND ($2::bigint IS NULL OR provider_id = $2)
 ORDER BY id
@@ -197,6 +214,10 @@ func (q *Queries) ListModels(ctx context.Context, arg ListModelsParams) ([]Model
 			&i.DeletedAt,
 			&i.WorkspaceID,
 			&i.DefaultParams,
+			&i.PriceInput,
+			&i.PriceOutput,
+			&i.PriceCacheHit,
+			&i.PriceCacheWrite,
 		); err != nil {
 			return nil, err
 		}
@@ -246,18 +267,23 @@ func (q *Queries) SetModelsStatus(ctx context.Context, arg SetModelsStatusParams
 }
 
 const updateModel = `-- name: UpdateModel :one
-UPDATE model SET name = $3, context_length = $4, capabilities = $5, default_params = $6, updated_at = now()
+UPDATE model SET name = $3, context_length = $4, capabilities = $5, default_params = $6,
+    price_input = $7, price_output = $8, price_cache_hit = $9, price_cache_write = $10, updated_at = now()
 WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL
-RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params
+RETURNING id, provider_id, name, model_id, task_type, context_length, capabilities, status, created_by, created_at, updated_at, deleted_at, workspace_id, default_params, price_input, price_output, price_cache_hit, price_cache_write
 `
 
 type UpdateModelParams struct {
-	WorkspaceID   int64
-	ID            int64
-	Name          string
-	ContextLength int32
-	Capabilities  []string
-	DefaultParams []byte
+	WorkspaceID     int64
+	ID              int64
+	Name            string
+	ContextLength   int32
+	Capabilities    []string
+	DefaultParams   []byte
+	PriceInput      float64
+	PriceOutput     float64
+	PriceCacheHit   *float64
+	PriceCacheWrite *float64
 }
 
 func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model, error) {
@@ -268,6 +294,10 @@ func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model
 		arg.ContextLength,
 		arg.Capabilities,
 		arg.DefaultParams,
+		arg.PriceInput,
+		arg.PriceOutput,
+		arg.PriceCacheHit,
+		arg.PriceCacheWrite,
 	)
 	var i Model
 	err := row.Scan(
@@ -285,6 +315,10 @@ func (q *Queries) UpdateModel(ctx context.Context, arg UpdateModelParams) (Model
 		&i.DeletedAt,
 		&i.WorkspaceID,
 		&i.DefaultParams,
+		&i.PriceInput,
+		&i.PriceOutput,
+		&i.PriceCacheHit,
+		&i.PriceCacheWrite,
 	)
 	return i, err
 }

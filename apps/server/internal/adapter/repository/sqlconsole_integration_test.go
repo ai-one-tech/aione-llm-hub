@@ -28,3 +28,16 @@ func TestSQLConsoleExec(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestSQLConsoleCancel(t *testing.T) {
+	repo := NewSQLConsoleRepository(testPool(t), 30*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(300*time.Millisecond, cancel)
+	start := time.Now()
+	if _, err := repo.Exec(ctx, "SELECT pg_sleep(20)", 10); err == nil {
+		t.Fatal("期望取消后返回错误")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("取消未及时生效: %v", d)
+	}
+}

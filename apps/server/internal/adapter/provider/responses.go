@@ -12,13 +12,18 @@ type respUsage struct {
 	InputTokens  int `json:"input_tokens"`
 	OutputTokens int `json:"output_tokens"`
 	TotalTokens  int `json:"total_tokens"`
+	InputDetails struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"input_tokens_details"`
 }
 
 func (u *respUsage) toPort() *port.Usage {
 	if u == nil {
 		return nil
 	}
-	return (&oaiUsage{PromptTokens: u.InputTokens, CompletionTokens: u.OutputTokens, TotalTokens: u.TotalTokens}).toPort()
+	o := &oaiUsage{PromptTokens: u.InputTokens, CompletionTokens: u.OutputTokens, TotalTokens: u.TotalTokens}
+	o.PromptTokensDetails.CachedTokens = u.InputDetails.CachedTokens
+	return o.toPort()
 }
 
 // respObject Responses 协议的 response 对象（仅旁路解析所需字段）。

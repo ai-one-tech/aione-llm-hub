@@ -327,6 +327,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改当前账号密码 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            /** @description 旧密码与新密码 */
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["http.ChangePasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/auth/register/complete": {
         parameters: {
             query?: never;
@@ -3558,7 +3606,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 按维度的用量排行（按 token 降序） */
+        /** 按维度的用量排行（默认按 token 降序，sort=cost 按费用降序） */
         get: {
             parameters: {
                 query: {
@@ -3570,6 +3618,8 @@ export interface paths {
                     to?: string;
                     /** @description 条数，默认 10，最大 100 */
                     limit?: number;
+                    /** @description 排序：token（默认）/ cost */
+                    sort?: string;
                 };
                 header: {
                     /** @description 当前工作空间 */
@@ -5436,6 +5486,7 @@ export interface components {
             };
             modelId?: string;
             name?: string;
+            pricing?: components["schemas"]["domain.Pricing"];
             status?: string;
         };
         "admin.TransferProvider": {
@@ -5471,6 +5522,14 @@ export interface components {
             /** @description 占位符 {{input}} {{output}} {{expected}} */
             prompt?: string;
             weight?: number;
+        };
+        "domain.Pricing": {
+            /** @description 缓存命中；null = 同输入价 */
+            cacheHit?: number;
+            /** @description 缓存创建；null = 同输入价 */
+            cacheWrite?: number;
+            input?: number;
+            output?: number;
         };
         "domain.PromptMessage": {
             content?: string;
@@ -5586,8 +5645,12 @@ export interface components {
             apiKeyName?: string;
             apiPath?: string;
             bizId?: string;
+            cacheWriteTokens?: number;
+            cachedTokens?: number;
             clientRequest?: string;
             completionTokens?: number;
+            /** @description 费用（元），写入时固化 */
+            cost?: number;
             createdAt?: string;
             entryType?: string;
             errorMsg?: string;
@@ -5599,6 +5662,7 @@ export interface components {
             };
             latencyMs?: number;
             modelId?: number;
+            price?: components["schemas"]["http.CallLogPriceDTO"];
             promptTokens?: number;
             rawRequest?: string;
             rawRequestHeaders?: {
@@ -5629,6 +5693,8 @@ export interface components {
             apiKeyName?: string;
             bizId?: string;
             completionTokens?: number;
+            /** @description 费用（元），写入时固化 */
+            cost?: number;
             createdAt?: string;
             entryType?: string;
             fallbackUsed?: boolean;
@@ -5651,6 +5717,16 @@ export interface components {
             page?: number;
             pageSize?: number;
             total?: number;
+        };
+        "http.CallLogPriceDTO": {
+            cacheHit?: number;
+            cacheWrite?: number;
+            input?: number;
+            output?: number;
+        };
+        "http.ChangePasswordRequest": {
+            newPassword: string;
+            oldPassword: string;
         };
         "http.ChatCompletionRequest": {
             /** @description 业务关联 ID，写入调用日志；缺省时取请求头 X-Biz-Id */
@@ -5950,7 +6026,12 @@ export interface components {
             username: string;
         };
         "http.MeResponse": {
+            email?: string;
+            /** @description 会话过期时间（RFC3339） */
+            expiresAt?: string;
             isSuper?: boolean;
+            /** @description 以下字段仅 /auth/me 返回 */
+            userId?: string;
             username?: string;
         };
         "http.MemberRef": {
@@ -5969,6 +6050,8 @@ export interface components {
             id?: number;
             modelId?: string;
             name?: string;
+            /** @description 单价（元 / 百万 token） */
+            pricing?: components["schemas"]["domain.Pricing"];
             providerId?: number;
             status?: string;
             taskType?: string;
@@ -5997,6 +6080,8 @@ export interface components {
             };
             modelId?: string;
             name: string;
+            /** @description Pricing 单价（元 / 百万 token）；修改时省略表示保持不变；cacheHit / cacheWrite 为 null 表示同输入价 */
+            pricing?: components["schemas"]["domain.Pricing"];
             providerId?: number;
         };
         "http.ModelSceneUsageDTO": {
@@ -6523,6 +6608,8 @@ export interface components {
         "http.UsagePointDTO": {
             callCount?: number;
             completionTokens?: number;
+            /** @description 费用（元） */
+            cost?: number;
             date?: string;
             failCount?: number;
             promptTokens?: number;
@@ -6531,6 +6618,8 @@ export interface components {
         "http.UsageRankDTO": {
             callCount?: number;
             completionTokens?: number;
+            /** @description 费用（元） */
+            cost?: number;
             /** @description 中文描述：Scene 名称 / 模型所属供应商 */
             desc?: string;
             failCount?: number;

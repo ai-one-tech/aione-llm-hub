@@ -175,6 +175,8 @@ definitions:
         type: string
       name:
         type: string
+      pricing:
+        $ref: '#/definitions/domain.Pricing'
       status:
         type: string
     type: object
@@ -233,6 +235,19 @@ definitions:
         description: 占位符 {{input}} {{output}} {{expected}}
         type: string
       weight:
+        type: number
+    type: object
+  domain.Pricing:
+    properties:
+      cacheHit:
+        description: 缓存命中；null = 同输入价
+        type: number
+      cacheWrite:
+        description: 缓存创建；null = 同输入价
+        type: number
+      input:
+        type: number
+      output:
         type: number
     type: object
   domain.PromptMessage:
@@ -456,10 +471,17 @@ definitions:
         type: string
       bizId:
         type: string
+      cacheWriteTokens:
+        type: integer
+      cachedTokens:
+        type: integer
       clientRequest:
         type: string
       completionTokens:
         type: integer
+      cost:
+        description: 费用（元），写入时固化
+        type: number
       createdAt:
         type: string
       entryType:
@@ -481,6 +503,8 @@ definitions:
         type: integer
       modelId:
         type: integer
+      price:
+        $ref: '#/definitions/http.CallLogPriceDTO'
       promptTokens:
         type: integer
       rawRequest:
@@ -538,6 +562,9 @@ definitions:
         type: string
       completionTokens:
         type: integer
+      cost:
+        description: 费用（元），写入时固化
+        type: number
       createdAt:
         type: string
       entryType:
@@ -583,6 +610,27 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  http.CallLogPriceDTO:
+    properties:
+      cacheHit:
+        type: number
+      cacheWrite:
+        type: number
+      input:
+        type: number
+      output:
+        type: number
+    type: object
+  http.ChangePasswordRequest:
+    properties:
+      newPassword:
+        type: string
+      oldPassword:
+        type: string
+    required:
+    - newPassword
+    - oldPassword
     type: object
   http.ChatCompletionRequest:
     properties:
@@ -1188,8 +1236,16 @@ definitions:
     type: object
   http.MeResponse:
     properties:
+      email:
+        type: string
+      expiresAt:
+        description: 会话过期时间（RFC3339）
+        type: string
       isSuper:
         type: boolean
+      userId:
+        description: 以下字段仅 /auth/me 返回
+        type: string
       username:
         type: string
     type: object
@@ -1223,6 +1279,10 @@ definitions:
         type: string
       name:
         type: string
+      pricing:
+        allOf:
+        - $ref: '#/definitions/domain.Pricing'
+        description: 单价（元 / 百万 token）
       providerId:
         type: integer
       status:
@@ -1277,6 +1337,11 @@ definitions:
         type: string
       name:
         type: string
+      pricing:
+        allOf:
+        - $ref: '#/definitions/domain.Pricing'
+        description: Pricing 单价（元 / 百万 token）；修改时省略表示保持不变；cacheHit / cacheWrite 为
+          null 表示同输入价
       providerId:
         type: integer
     required:
@@ -2354,6 +2419,9 @@ definitions:
         type: integer
       completionTokens:
         type: integer
+      cost:
+        description: 费用（元）
+        type: number
       date:
         type: string
       failCount:
@@ -2369,6 +2437,9 @@ definitions:
         type: integer
       completionTokens:
         type: integer
+      cost:
+        description: 费用（元）
+        type: number
       desc:
         description: 中文描述：Scene 名称 / 模型所属供应商
         type: string
@@ -2708,6 +2779,27 @@ paths:
           schema:
             $ref: '#/definitions/http.ErrorResponse'
       summary: 当前登录账号
+      tags:
+      - admin-auth
+  /api/admin/auth/password:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 旧密码与新密码
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/http.ChangePasswordRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 修改当前账号密码
       tags:
       - admin-auth
   /api/admin/auth/register/complete:
@@ -4765,6 +4857,10 @@ paths:
         in: query
         name: limit
         type: integer
+      - description: 排序：token（默认）/ cost
+        in: query
+        name: sort
+        type: string
       produces:
       - application/json
       responses:
@@ -4774,7 +4870,7 @@ paths:
             items:
               $ref: '#/definitions/http.UsageRankDTO'
             type: array
-      summary: 按维度的用量排行（按 token 降序）
+      summary: 按维度的用量排行（默认按 token 降序，sort=cost 按费用降序）
       tags:
       - admin-usage
   /api/admin/usage/realtime:

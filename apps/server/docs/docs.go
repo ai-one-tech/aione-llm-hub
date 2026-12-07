@@ -309,6 +309,39 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/admin/auth/password": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-auth"
+                ],
+                "summary": "修改当前账号密码",
+                "parameters": [
+                    {
+                        "description": "旧密码与新密码",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/http.ChangePasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/auth/register/complete": {
             "post": {
                 "consumes": [
@@ -3403,7 +3436,7 @@ const docTemplate = `{
                 "tags": [
                     "admin-usage"
                 ],
-                "summary": "按维度的用量排行（按 token 降序）",
+                "summary": "按维度的用量排行（默认按 token 降序，sort=cost 按费用降序）",
                 "parameters": [
                     {
                         "type": "integer",
@@ -3435,6 +3468,12 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "条数，默认 10，最大 100",
                         "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "排序：token（默认）/ cost",
+                        "name": "sort",
                         "in": "query"
                     }
                 ],
@@ -5118,6 +5157,9 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "pricing": {
+                    "$ref": "#/definitions/domain.Pricing"
+                },
                 "status": {
                     "type": "string"
                 }
@@ -5202,6 +5244,25 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "weight": {
+                    "type": "number"
+                }
+            }
+        },
+        "domain.Pricing": {
+            "type": "object",
+            "properties": {
+                "cacheHit": {
+                    "description": "缓存命中；null = 同输入价",
+                    "type": "number"
+                },
+                "cacheWrite": {
+                    "description": "缓存创建；null = 同输入价",
+                    "type": "number"
+                },
+                "input": {
+                    "type": "number"
+                },
+                "output": {
                     "type": "number"
                 }
             }
@@ -5537,11 +5598,21 @@ const docTemplate = `{
                 "bizId": {
                     "type": "string"
                 },
+                "cacheWriteTokens": {
+                    "type": "integer"
+                },
+                "cachedTokens": {
+                    "type": "integer"
+                },
                 "clientRequest": {
                     "type": "string"
                 },
                 "completionTokens": {
                     "type": "integer"
+                },
+                "cost": {
+                    "description": "费用（元），写入时固化",
+                    "type": "number"
                 },
                 "createdAt": {
                     "type": "string"
@@ -5573,6 +5644,9 @@ const docTemplate = `{
                 },
                 "modelId": {
                     "type": "integer"
+                },
+                "price": {
+                    "$ref": "#/definitions/http.CallLogPriceDTO"
                 },
                 "promptTokens": {
                     "type": "integer"
@@ -5660,6 +5734,10 @@ const docTemplate = `{
                 "completionTokens": {
                     "type": "integer"
                 },
+                "cost": {
+                    "description": "费用（元），写入时固化",
+                    "type": "number"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -5727,6 +5805,38 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "http.CallLogPriceDTO": {
+            "type": "object",
+            "properties": {
+                "cacheHit": {
+                    "type": "number"
+                },
+                "cacheWrite": {
+                    "type": "number"
+                },
+                "input": {
+                    "type": "number"
+                },
+                "output": {
+                    "type": "number"
+                }
+            }
+        },
+        "http.ChangePasswordRequest": {
+            "type": "object",
+            "required": [
+                "newPassword",
+                "oldPassword"
+            ],
+            "properties": {
+                "newPassword": {
+                    "type": "string"
+                },
+                "oldPassword": {
+                    "type": "string"
                 }
             }
         },
@@ -6645,8 +6755,19 @@ const docTemplate = `{
         "http.MeResponse": {
             "type": "object",
             "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "description": "会话过期时间（RFC3339）",
+                    "type": "string"
+                },
                 "isSuper": {
                     "type": "boolean"
+                },
+                "userId": {
+                    "description": "以下字段仅 /auth/me 返回",
+                    "type": "string"
                 },
                 "username": {
                     "type": "string"
@@ -6697,6 +6818,14 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "pricing": {
+                    "description": "单价（元 / 百万 token）",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Pricing"
+                        }
+                    ]
                 },
                 "providerId": {
                     "type": "integer"
@@ -6781,6 +6910,14 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "pricing": {
+                    "description": "Pricing 单价（元 / 百万 token）；修改时省略表示保持不变；cacheHit / cacheWrite 为 null 表示同输入价",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Pricing"
+                        }
+                    ]
                 },
                 "providerId": {
                     "type": "integer"
@@ -8389,6 +8526,10 @@ const docTemplate = `{
                 "completionTokens": {
                     "type": "integer"
                 },
+                "cost": {
+                    "description": "费用（元）",
+                    "type": "number"
+                },
                 "date": {
                     "type": "string"
                 },
@@ -8411,6 +8552,10 @@ const docTemplate = `{
                 },
                 "completionTokens": {
                     "type": "integer"
+                },
+                "cost": {
+                    "description": "费用（元）",
+                    "type": "number"
                 },
                 "desc": {
                     "description": "中文描述：Scene 名称 / 模型所属供应商",

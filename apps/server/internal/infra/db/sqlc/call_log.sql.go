@@ -128,7 +128,7 @@ func (q *Queries) GetApiKeyBrief(ctx context.Context, arg GetApiKeyBriefParams) 
 }
 
 const getCallLog = `-- name: GetCallLog :one
-SELECT id, workspace_id, trace_id, api_key_id, entry_type, biz_id, scene_id, scene_code, scene_version_id, version_no, model_id, task_type, input, output, prompt_tokens, completion_tokens, status, error_msg, fallback_used, usage_estimated, stream, latency_ms, created_at, source FROM call_log WHERE workspace_id = $1 AND id = $2 ORDER BY created_at DESC LIMIT 1
+SELECT id, workspace_id, trace_id, api_key_id, entry_type, biz_id, scene_id, scene_code, scene_version_id, version_no, model_id, task_type, input, output, prompt_tokens, completion_tokens, status, error_msg, fallback_used, usage_estimated, stream, latency_ms, created_at, source, cached_tokens, cache_write_tokens, cost, price_input, price_output, price_cache_hit, price_cache_write FROM call_log WHERE workspace_id = $1 AND id = $2 ORDER BY created_at DESC LIMIT 1
 `
 
 type GetCallLogParams struct {
@@ -164,6 +164,13 @@ func (q *Queries) GetCallLog(ctx context.Context, arg GetCallLogParams) (CallLog
 		&i.LatencyMs,
 		&i.CreatedAt,
 		&i.Source,
+		&i.CachedTokens,
+		&i.CacheWriteTokens,
+		&i.Cost,
+		&i.PriceInput,
+		&i.PriceOutput,
+		&i.PriceCacheHit,
+		&i.PriceCacheWrite,
 	)
 	return i, err
 }
@@ -331,7 +338,7 @@ func (q *Queries) ListCallLogInputs(ctx context.Context, arg ListCallLogInputsPa
 const searchCallLogs = `-- name: SearchCallLogs :many
 SELECT c.id, c.trace_id, c.created_at, c.entry_type, c.biz_id, c.scene_id, c.scene_code, c.scene_version_id, c.version_no,
        c.model_id, c.status, c.prompt_tokens, c.completion_tokens, c.latency_ms, c.fallback_used, c.usage_estimated, c.stream,
-       c.source, c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
+       c.source, c.cost, c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
 FROM call_log c
 LEFT JOIN api_key k ON k.id = c.api_key_id AND k.workspace_id = c.workspace_id
 WHERE c.workspace_id = $1
@@ -385,6 +392,7 @@ type SearchCallLogsRow struct {
 	UsageEstimated   bool
 	Stream           bool
 	Source           string
+	Cost             float64
 	ApiKeyID         int64
 	ApiKeyName       string
 	ApiKey           string
@@ -433,6 +441,7 @@ func (q *Queries) SearchCallLogs(ctx context.Context, arg SearchCallLogsParams) 
 			&i.UsageEstimated,
 			&i.Stream,
 			&i.Source,
+			&i.Cost,
 			&i.ApiKeyID,
 			&i.ApiKeyName,
 			&i.ApiKey,

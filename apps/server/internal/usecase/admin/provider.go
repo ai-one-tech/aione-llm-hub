@@ -153,13 +153,20 @@ func (u *ProviderUsecase) GetModel(ctx context.Context, id int64) (*domain.Model
 	return m, mapRepoErr(err, "模型不存在", "")
 }
 
-func (u *ProviderUsecase) CreateModel(ctx context.Context, providerID int64, name, modelID string, contextLength int32, capabilities []string, defaultParams map[string]any) (*domain.Model, error) {
+func (u *ProviderUsecase) CreateModel(ctx context.Context, providerID int64, name, modelID string, contextLength int32, capabilities []string, defaultParams map[string]any, pricing *domain.Pricing) (*domain.Model, error) {
 	name, modelID = strings.TrimSpace(name), strings.TrimSpace(modelID)
 	if name == "" || modelID == "" {
 		return nil, apperr.BadRequest("name 与 modelId 不能为空")
 	}
 	if contextLength < 0 {
 		return nil, apperr.BadRequest("contextLength 不能为负")
+	}
+	var pr domain.Pricing
+	if pricing != nil {
+		if !pricing.Valid() {
+			return nil, errBadPricing
+		}
+		pr = *pricing
 	}
 	p, err := u.providers.Get(ctx, providerID)
 	if err != nil {
@@ -173,7 +180,7 @@ func (u *ProviderUsecase) CreateModel(ctx context.Context, providerID int64, nam
 	}
 	m, err := u.models.Create(ctx, &domain.Model{
 		ProviderID: providerID, Name: name, ModelID: modelID, TaskType: domain.TaskTypeChat,
-		ContextLength: contextLength, Capabilities: capabilities, DefaultParams: defaultParams, CreatedBy: reqctx.Operator(ctx),
+		ContextLength: contextLength, Capabilities: capabilities, DefaultParams: defaultParams, Pricing: pr, CreatedBy: reqctx.Operator(ctx),
 	})
 	return m, mapRepoErr(err, "", "该供应商下已存在相同 modelId")
 }
@@ -279,8 +286,10 @@ func (u *ProviderUsecase) SyncRemoteModels(ctx context.Context, providerID int64
 	return res, nil
 }
 
-// UpdateModel 修改模型；defaultParams 为 nil 表示不修改（保持原值），传空对象表示清空。
-func (u *ProviderUsecase) UpdateModel(ctx context.Context, id int64, name string, contextLength int32, capabilities []string, defaultParams map[string]any) (*domain.Model, error) {
+var errBadPricing = apperr.BadRequest("单价需为 0 ~ 1000000 的数字，最多 4 位小数")
+
+// UpdateModel 修改模型；defaultParams / pricing 为 nil 表示不修改（保持原值），defaultParams 传空对象表示清空。
+func (u *ProviderUsecase) UpdateModel(ctx context.Context, id int64, name string, contextLength int32, capabilities []string, defaultParams map[string]any, pricing *domain.Pricing) (*domain.Model, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || contextLength < 0 {
 		return nil, apperr.BadRequest("name 不能为空且 contextLength 不能为负")
@@ -288,14 +297,22 @@ func (u *ProviderUsecase) UpdateModel(ctx context.Context, id int64, name string
 	if capabilities == nil {
 		capabilities = []string{}
 	}
-	if defaultParams == nil {
+	if pricing != nil && !pricing.Valid() {
+		return nil, errBadPricing
+	}
+	if defaultParams == nil || pricing == nil {
 		cur, err := u.models.Get(ctx, id)
 		if err != nil {
 			return nil, mapRepoErr(err, "模型不存在", "")
 		}
-		defaultParams = cur.DefaultParams
+		if defaultParams == nil {
+			defaultParams = cur.DefaultParams
+		}
+		if pricing == nil {
+			pricing = &cur.Pricing
+		}
 	}
-	m, err := u.models.Update(ctx, id, name, contextLength, capabilities, defaultParams)
+	m, err := u.models.Update(ctx, id, name, contextLength, capabilities, defaultParams, *pricing)
 	if err == nil {
 		u.onChange()
 	}

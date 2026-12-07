@@ -33,6 +33,7 @@ func toModel(r sqlc.Model) *domain.Model {
 	}
 	return &domain.Model{
 		DefaultParams: dp,
+		Pricing:       domain.Pricing{Input: r.PriceInput, Output: r.PriceOutput, CacheHit: r.PriceCacheHit, CacheWrite: r.PriceCacheWrite},
 		ID:            r.ID, ProviderID: r.ProviderID, Name: r.Name, ModelID: r.ModelID, TaskType: r.TaskType,
 		ContextLength: r.ContextLength, Capabilities: caps, Status: r.Status, CreatedBy: r.CreatedBy,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
@@ -89,6 +90,7 @@ func (r *modelRepository) Create(ctx context.Context, m *domain.Model) (*domain.
 		row, err := q.CreateModel(ctx, sqlc.CreateModelParams{
 			WorkspaceID: ws, ProviderID: m.ProviderID, Name: m.Name, ModelID: m.ModelID,
 			ContextLength: m.ContextLength, Capabilities: m.Capabilities, DefaultParams: dp, CreatedBy: m.CreatedBy,
+			PriceInput: m.Pricing.Input, PriceOutput: m.Pricing.Output, PriceCacheHit: m.Pricing.CacheHit, PriceCacheWrite: m.Pricing.CacheWrite,
 		})
 		if err == nil {
 			out = toModel(row)
@@ -98,7 +100,7 @@ func (r *modelRepository) Create(ctx context.Context, m *domain.Model) (*domain.
 	return out, mapErr(err)
 }
 
-func (r *modelRepository) Update(ctx context.Context, id int64, name string, contextLength int32, capabilities []string, defaultParams map[string]any) (*domain.Model, error) {
+func (r *modelRepository) Update(ctx context.Context, id int64, name string, contextLength int32, capabilities []string, defaultParams map[string]any, pricing domain.Pricing) (*domain.Model, error) {
 	ws, err := wsOf(ctx)
 	if err != nil {
 		return nil, err
@@ -109,7 +111,8 @@ func (r *modelRepository) Update(ctx context.Context, id int64, name string, con
 		if err != nil {
 			return err
 		}
-		row, err := q.UpdateModel(ctx, sqlc.UpdateModelParams{WorkspaceID: ws, ID: id, Name: name, ContextLength: contextLength, Capabilities: capabilities, DefaultParams: dp})
+		row, err := q.UpdateModel(ctx, sqlc.UpdateModelParams{WorkspaceID: ws, ID: id, Name: name, ContextLength: contextLength, Capabilities: capabilities, DefaultParams: dp,
+			PriceInput: pricing.Input, PriceOutput: pricing.Output, PriceCacheHit: pricing.CacheHit, PriceCacheWrite: pricing.CacheWrite})
 		if err == nil {
 			out = toModel(row)
 		}

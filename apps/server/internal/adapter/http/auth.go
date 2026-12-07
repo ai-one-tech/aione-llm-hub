@@ -2,6 +2,7 @@ package http
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -29,6 +30,16 @@ type LoginRequest struct {
 type MeResponse struct {
 	Username string `json:"username"`
 	IsSuper  bool   `json:"isSuper"`
+	// 以下字段仅 /auth/me 返回
+	UserID    string `json:"userId,omitempty"`
+	Email     string `json:"email,omitempty"`
+	ExpiresAt string `json:"expiresAt,omitempty"` // 会话过期时间（RFC3339）
+}
+
+// ChangePasswordRequest 修改本人密码。
+type ChangePasswordRequest struct {
+	OldPassword string `json:"oldPassword" binding:"required"`
+	NewPassword string `json:"newPassword" binding:"required"`
 }
 
 type authHandler struct {
@@ -101,7 +112,41 @@ func (h *authHandler) logout(c *gin.Context) {
 //	@Router		/api/admin/auth/me [get]
 func (h *authHandler) me(c *gin.Context) {
 	name, _ := c.Get(usernameKey)
-	c.JSON(200, MeResponse{Username: name.(string), IsSuper: callerIsSuper(c)})
+	res := MeResponse{
+		Username: name.(string), IsSuper: callerIsSuper(c),
+		UserID: strconv.FormatInt(callerID(c), 10),
+	}
+	if u, err := h.uc.CheckActive(c.Request.Context(), res.Username); err == nil {
+		res.Email = u.Email
+	}
+	if tok, err := c.Cookie(sessionCookie); err == nil {
+		if _, exp, err := h.signer.VerifyExp(tok); err == nil {
+			res.ExpiresAt = exp.Format(time.RFC3339)
+		}
+	}
+	c.JSON(200, res)
+}
+
+// changePassword 修改本人密码
+//
+//	@Summary	修改当前账号密码
+//	@Tags		admin-auth
+//	@Accept		json
+//	@Param		body	body	ChangePasswordRequest	true	"旧密码与新密码"
+//	@Success	204
+//	@Failure	400	{object}	ErrorResponse
+//	@Router		/api/admin/auth/password [put]
+func (h *authHandler) changePassword(c *gin.Context) {
+	var req ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, apperr.BadRequest("旧密码和新密码必填"))
+		return
+	}
+	if err := h.uc.ChangePassword(c.Request.Context(), callerID(c), req.OldPassword, req.NewPassword); err != nil {
+		fail(c, err)
+		return
+	}
+	c.Status(204)
 }
 
 // requireSession 校验会话并把操作人注入 context。

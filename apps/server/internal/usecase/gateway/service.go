@@ -354,9 +354,11 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 
 	// 从此处起每次调用都有日志（成功/失败/中断），由守卫统一投递。
 	var started bool
+	curModel := &rt.Primary.Model // 实际承接调用的模型（降级后切换），用于计费
 	tracker := s.metrics.BeginCall(ev.WorkspaceID)
 	defer func() {
 		ev.LatencyMS = s.now().Sub(start).Milliseconds()
+		applyCost(ev, curModel)
 		switch {
 		case err == nil:
 			ev.Status = domain.CallSuccess
@@ -388,6 +390,7 @@ func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) 
 	var lastErr error
 	for i, tgt := range targets {
 		ev.ModelID, ev.FallbackUsed = tgt.Model.ID, i > 0
+		curModel = &tgt.Model
 		tracker.SetTarget(tgt.Provider.ID, tgt.Model.ID)
 		prov, perr := s.providers.For(tgt.Provider.Type)
 		if perr != nil {
@@ -672,10 +675,20 @@ func recordUpstreamBody(ev *domain.CallEvent, err error) {
 	}
 }
 
+// applyCost 按实际模型单价计算费用，并把当时生效的单价快照写入事件。
+func applyCost(ev *domain.CallEvent, m *domain.Model) {
+	if m == nil {
+		return
+	}
+	ev.Price = m.Pricing.Resolve()
+	ev.Cost = domain.CalcCost(ev.Price, ev.PromptTokens, ev.CompletionTokens, ev.CachedTokens, ev.CacheWriteTokens)
+}
+
 func finish(ev *domain.CallEvent, rendered []domain.PromptMessage, content string, u *port.Usage) {
 	ev.Response = content
 	if u != nil {
 		ev.PromptTokens, ev.CompletionTokens = u.PromptTokens, u.CompletionTokens
+		ev.CachedTokens, ev.CacheWriteTokens = u.CachedTokens, u.CacheWriteTokens
 		return
 	}
 	prompt := 0

@@ -14,12 +14,20 @@ const TransferVersion = 1
 
 // TransferModel 导出/导入中的模型配置。
 type TransferModel struct {
-	Name          string         `json:"name"`
-	ModelID       string         `json:"modelId"`
-	ContextLength int32          `json:"contextLength"`
-	Capabilities  []string       `json:"capabilities"`
-	DefaultParams map[string]any `json:"defaultParams,omitempty"`
-	Status        string         `json:"status"`
+	Name          string          `json:"name"`
+	ModelID       string          `json:"modelId"`
+	ContextLength int32           `json:"contextLength"`
+	Capabilities  []string        `json:"capabilities"`
+	DefaultParams map[string]any  `json:"defaultParams,omitempty"`
+	Pricing       *domain.Pricing `json:"pricing,omitempty"`
+	Status        string          `json:"status"`
+}
+
+func (m TransferModel) priceOrZero() domain.Pricing {
+	if m.Pricing == nil {
+		return domain.Pricing{}
+	}
+	return *m.Pricing
 }
 
 // TransferProvider 导出/导入中的供应商配置（含明文凭证，请妥善保管）。
@@ -71,7 +79,7 @@ func (u *ProviderUsecase) ExportProviders(ctx context.Context, ids []int64) (*Tr
 			caps = []string{}
 		}
 		byProvider[m.ProviderID] = append(byProvider[m.ProviderID], TransferModel{
-			Name: m.Name, ModelID: m.ModelID, ContextLength: m.ContextLength, Capabilities: caps, DefaultParams: m.DefaultParams, Status: m.Status,
+			Name: m.Name, ModelID: m.ModelID, ContextLength: m.ContextLength, Capabilities: caps, DefaultParams: m.DefaultParams, Pricing: &m.Pricing, Status: m.Status,
 		})
 	}
 	out := &TransferData{Version: TransferVersion, Providers: []TransferProvider{}}
@@ -160,6 +168,9 @@ func (u *ProviderUsecase) importModels(ctx context.Context, providerID int64, mo
 	n := 0
 	for _, tm := range models {
 		name, modelID := strings.TrimSpace(tm.Name), strings.TrimSpace(tm.ModelID)
+		if tm.Pricing != nil && !tm.Pricing.Valid() {
+			return n, errBadPricing
+		}
 		if name == "" || modelID == "" || tm.ContextLength < 0 {
 			return n, apperr.BadRequest("模型的 name / modelId / contextLength 不合法")
 		}
@@ -174,11 +185,15 @@ func (u *ProviderUsecase) importModels(ctx context.Context, providerID int64, mo
 			if dp == nil { // 旧版导出文件无该字段：保持现有配置
 				dp = cur.DefaultParams
 			}
-			m, err = u.models.Update(ctx, cur.ID, name, tm.ContextLength, caps, dp)
+			pr := cur.Pricing // 旧版导出文件无该字段：保持现有单价
+			if tm.Pricing != nil {
+				pr = *tm.Pricing
+			}
+			m, err = u.models.Update(ctx, cur.ID, name, tm.ContextLength, caps, dp, pr)
 		} else {
 			m, err = u.models.Create(ctx, &domain.Model{
 				ProviderID: providerID, Name: name, ModelID: modelID, TaskType: domain.TaskTypeChat,
-				ContextLength: tm.ContextLength, Capabilities: caps, DefaultParams: tm.DefaultParams, CreatedBy: reqctx.Operator(ctx),
+				ContextLength: tm.ContextLength, Capabilities: caps, DefaultParams: tm.DefaultParams, Pricing: tm.priceOrZero(), CreatedBy: reqctx.Operator(ctx),
 			})
 		}
 		if err != nil {

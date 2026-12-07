@@ -35,6 +35,7 @@ type CallLogItemDTO struct {
 	FallbackUsed     bool      `json:"fallbackUsed"`
 	UsageEstimated   bool      `json:"usageEstimated"`
 	Stream           bool      `json:"stream"`
+	Cost             float64   `json:"cost"` // 费用（元），写入时固化
 }
 
 // CallLogPageDTO 分页结果。
@@ -46,8 +47,19 @@ type CallLogPageDTO struct {
 }
 
 // CallLogDetailDTO 日志详情：含输入变量、渲染后提示词与响应。
+// CallLogPriceDTO 调用当时的单价快照（元 / 百万 token，缓存价已解析回落）。
+type CallLogPriceDTO struct {
+	Input      float64 `json:"input"`
+	Output     float64 `json:"output"`
+	CacheHit   float64 `json:"cacheHit"`
+	CacheWrite float64 `json:"cacheWrite"`
+}
+
 type CallLogDetailDTO struct {
 	CallLogItemDTO
+	CachedTokens       int32                  `json:"cachedTokens"`
+	CacheWriteTokens   int32                  `json:"cacheWriteTokens"`
+	Price              CallLogPriceDTO        `json:"price"`
 	APIPath            string                 `json:"apiPath"`
 	SceneName          string                 `json:"sceneName"`
 	InputVars          map[string]any         `json:"inputVars"`
@@ -69,7 +81,7 @@ func toLogItemDTO(i *domain.CallLogItem) CallLogItemDTO {
 		ID: i.ID, ApiKeyID: i.ApiKeyID, ApiKeyName: i.ApiKeyName, ApiKeyMasked: maskApiKey(i.ApiKeyValue), TraceID: i.TraceID, CreatedAt: i.CreatedAt, EntryType: i.EntryType, BizID: i.BizID, Source: i.Source,
 		SceneID: i.SceneID, SceneCode: i.SceneCode, SceneVersionID: i.SceneVersionID, VersionNo: i.VersionNo,
 		ModelID: i.ModelID, Status: i.Status, PromptTokens: i.PromptTokens, CompletionTokens: i.CompletionTokens,
-		LatencyMs: i.LatencyMS, FallbackUsed: i.FallbackUsed, UsageEstimated: i.UsageEstimated, Stream: i.Stream,
+		LatencyMs: i.LatencyMS, FallbackUsed: i.FallbackUsed, UsageEstimated: i.UsageEstimated, Stream: i.Stream, Cost: i.Cost,
 	}
 }
 
@@ -207,6 +219,8 @@ func (h *callLogHandler) get(c *gin.Context) {
 		CallLogItemDTO: toLogItemDTO(&d.CallLogItem), APIPath: d.APIPath, SceneName: d.SceneName, InputVars: d.InputVars, Images: d.Images,
 		RenderedMessages: d.RenderedMessages, Response: d.Response, ClientRequest: d.ClientRequest, RawRequest: d.RawRequest, RawResponse: d.RawResponse,
 		RawRequestPath: d.RawRequestPath, RawRequestHeaders: d.RawRequestHeaders, RawResponseStatus: d.RawResponseStatus, RawResponseHeaders: d.RawResponseHeaders, ErrorMsg: d.ErrorMsg,
+		CachedTokens: d.CachedTokens, CacheWriteTokens: d.CacheWriteTokens,
+		Price: CallLogPriceDTO{Input: d.Price.Input, Output: d.Price.Output, CacheHit: d.Price.CacheHit, CacheWrite: d.Price.CacheWrite},
 	})
 }
 
@@ -214,24 +228,26 @@ func (h *callLogHandler) get(c *gin.Context) {
 
 // UsagePointDTO 趋势中的一天。
 type UsagePointDTO struct {
-	Date             string `json:"date"`
-	CallCount        int64  `json:"callCount"`
-	FailCount        int64  `json:"failCount"`
-	PromptTokens     int64  `json:"promptTokens"`
-	CompletionTokens int64  `json:"completionTokens"`
-	TotalTokens      int64  `json:"totalTokens"`
+	Date             string  `json:"date"`
+	CallCount        int64   `json:"callCount"`
+	FailCount        int64   `json:"failCount"`
+	PromptTokens     int64   `json:"promptTokens"`
+	CompletionTokens int64   `json:"completionTokens"`
+	TotalTokens      int64   `json:"totalTokens"`
+	Cost             float64 `json:"cost"` // 费用（元）
 }
 
 // UsageRankDTO 排行项。
 type UsageRankDTO struct {
-	ID               int64  `json:"id"`
-	Label            string `json:"label"`
-	Desc             string `json:"desc"` // 中文描述：Scene 名称 / 模型所属供应商
-	CallCount        int64  `json:"callCount"`
-	FailCount        int64  `json:"failCount"`
-	PromptTokens     int64  `json:"promptTokens"`
-	CompletionTokens int64  `json:"completionTokens"`
-	TotalTokens      int64  `json:"totalTokens"`
+	ID               int64   `json:"id"`
+	Label            string  `json:"label"`
+	Desc             string  `json:"desc"` // 中文描述：Scene 名称 / 模型所属供应商
+	CallCount        int64   `json:"callCount"`
+	FailCount        int64   `json:"failCount"`
+	PromptTokens     int64   `json:"promptTokens"`
+	CompletionTokens int64   `json:"completionTokens"`
+	TotalTokens      int64   `json:"totalTokens"`
+	Cost             float64 `json:"cost"` // 费用（元）
 }
 
 type usageHandler struct{ uc *admin.UsageUsecase }
@@ -283,14 +299,14 @@ func (h *usageHandler) trend(c *gin.Context) {
 	out := make([]UsagePointDTO, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, UsagePointDTO{Date: r.Date, CallCount: r.CallCount, FailCount: r.FailCount,
-			PromptTokens: r.PromptTokens, CompletionTokens: r.CompletionTokens, TotalTokens: r.TotalTokens})
+			PromptTokens: r.PromptTokens, CompletionTokens: r.CompletionTokens, TotalTokens: r.TotalTokens, Cost: r.Cost})
 	}
 	c.JSON(200, out)
 }
 
 // rank 用量排行
 //
-//	@Summary	按维度的用量排行（按 token 降序）
+//	@Summary	按维度的用量排行（默认按 token 降序，sort=cost 按费用降序）
 //	@Tags		admin-usage
 //	@Produce	json
 //	@Param		X-Workspace-Id	header	int		true	"当前工作空间"
@@ -298,6 +314,7 @@ func (h *usageHandler) trend(c *gin.Context) {
 //	@Param		from			query	string	false	"开始日期 YYYY-MM-DD"
 //	@Param		to				query	string	false	"结束日期 YYYY-MM-DD"
 //	@Param		limit			query	int		false	"条数，默认 10，最大 100"
+//	@Param		sort			query	string	false	"排序：token（默认）/ cost"
 //	@Success	200				{array}	UsageRankDTO
 //	@Router		/api/admin/usage/rank [get]
 func (h *usageHandler) rank(c *gin.Context) {
@@ -311,7 +328,7 @@ func (h *usageHandler) rank(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	rows, err := h.uc.Rank(c.Request.Context(), c.Query("by"), from, to, optInt(c, "limit"))
+	rows, err := h.uc.Rank(c.Request.Context(), c.Query("by"), from, to, optInt(c, "limit"), c.Query("sort"))
 	if err != nil {
 		fail(c, err)
 		return
@@ -319,7 +336,7 @@ func (h *usageHandler) rank(c *gin.Context) {
 	out := make([]UsageRankDTO, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, UsageRankDTO{ID: r.KeyID, Label: r.Label, Desc: r.Desc, CallCount: r.CallCount, FailCount: r.FailCount,
-			PromptTokens: r.PromptTokens, CompletionTokens: r.CompletionTokens, TotalTokens: r.TotalTokens})
+			PromptTokens: r.PromptTokens, CompletionTokens: r.CompletionTokens, TotalTokens: r.TotalTokens, Cost: r.Cost})
 	}
 	c.JSON(200, out)
 }

@@ -47,6 +47,7 @@ type Model struct {
 	ContextLength int32
 	Capabilities  []string
 	DefaultParams map[string]any // 模型级默认调用参数，场景版本同名参数优先
+	Pricing       Pricing        // 单价（元 / 百万 token）
 	Status        string
 	CreatedBy     string
 	CreatedAt     time.Time

@@ -20,6 +20,7 @@ import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
+import { Route as AuthenticatedAccountIndexRouteImport } from './routes/_authenticated/account/index'
 import { Route as AuthenticatedApiKeysIndexRouteImport } from './routes/_authenticated/api-keys/index'
 import { Route as AuthenticatedCallLogsIndexRouteImport } from './routes/_authenticated/call-logs/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
@@ -92,6 +93,12 @@ const InvitationsTokenRoute = InvitationsTokenRouteImport.update({
   path: '/invitations/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAccountIndexRoute =
+  AuthenticatedAccountIndexRouteImport.update({
+    id: '/account/',
+    path: '/account/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedApiKeysIndexRoute =
   AuthenticatedApiKeysIndexRouteImport.update({
     id: '/api-keys/',
@@ -209,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/eval-tasks/$taskId': typeof AuthenticatedEvalTasksTaskIdRoute
   '/eval-tasks/new': typeof AuthenticatedEvalTasksNewRoute
   '/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
+  '/account/': typeof AuthenticatedAccountIndexRoute
   '/api-keys/': typeof AuthenticatedApiKeysIndexRoute
   '/call-logs/': typeof AuthenticatedCallLogsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
@@ -238,6 +246,7 @@ export interface FileRoutesByTo {
   '/eval-tasks/$taskId': typeof AuthenticatedEvalTasksTaskIdRoute
   '/eval-tasks/new': typeof AuthenticatedEvalTasksNewRoute
   '/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
+  '/account': typeof AuthenticatedAccountIndexRoute
   '/api-keys': typeof AuthenticatedApiKeysIndexRoute
   '/call-logs': typeof AuthenticatedCallLogsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
@@ -269,6 +278,7 @@ export interface FileRoutesById {
   '/_authenticated/eval-tasks/$taskId': typeof AuthenticatedEvalTasksTaskIdRoute
   '/_authenticated/eval-tasks/new': typeof AuthenticatedEvalTasksNewRoute
   '/_authenticated/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
+  '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
   '/_authenticated/api-keys/': typeof AuthenticatedApiKeysIndexRoute
   '/_authenticated/call-logs/': typeof AuthenticatedCallLogsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
@@ -300,6 +310,7 @@ export interface FileRouteTypes {
     | '/eval-tasks/$taskId'
     | '/eval-tasks/new'
     | '/scenes/$sceneId'
+    | '/account/'
     | '/api-keys/'
     | '/call-logs/'
     | '/dashboard/'
@@ -329,6 +340,7 @@ export interface FileRouteTypes {
     | '/eval-tasks/$taskId'
     | '/eval-tasks/new'
     | '/scenes/$sceneId'
+    | '/account'
     | '/api-keys'
     | '/call-logs'
     | '/dashboard'
@@ -359,6 +371,7 @@ export interface FileRouteTypes {
     | '/_authenticated/eval-tasks/$taskId'
     | '/_authenticated/eval-tasks/new'
     | '/_authenticated/scenes/$sceneId'
+    | '/_authenticated/account/'
     | '/_authenticated/api-keys/'
     | '/_authenticated/call-logs/'
     | '/_authenticated/dashboard/'
@@ -465,6 +478,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invitations/$token'
       preLoaderRoute: typeof InvitationsTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/account/': {
+      id: '/_authenticated/account/'
+      path: '/account'
+      fullPath: '/account/'
+      preLoaderRoute: typeof AuthenticatedAccountIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/api-keys/': {
       id: '/_authenticated/api-keys/'
@@ -594,6 +614,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedEvalTasksTaskIdRoute: typeof AuthenticatedEvalTasksTaskIdRoute
   AuthenticatedEvalTasksNewRoute: typeof AuthenticatedEvalTasksNewRoute
   AuthenticatedScenesSceneIdRoute: typeof AuthenticatedScenesSceneIdRoute
+  AuthenticatedAccountIndexRoute: typeof AuthenticatedAccountIndexRoute
   AuthenticatedApiKeysIndexRoute: typeof AuthenticatedApiKeysIndexRoute
   AuthenticatedCallLogsIndexRoute: typeof AuthenticatedCallLogsIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
@@ -616,6 +637,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedEvalTasksTaskIdRoute: AuthenticatedEvalTasksTaskIdRoute,
   AuthenticatedEvalTasksNewRoute: AuthenticatedEvalTasksNewRoute,
   AuthenticatedScenesSceneIdRoute: AuthenticatedScenesSceneIdRoute,
+  AuthenticatedAccountIndexRoute: AuthenticatedAccountIndexRoute,
   AuthenticatedApiKeysIndexRoute: AuthenticatedApiKeysIndexRoute,
   AuthenticatedCallLogsIndexRoute: AuthenticatedCallLogsIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,

@@ -27,7 +27,9 @@ export type AdminUser = Omit<Req<S['http.UserDTO']>, 'lastLoginAt' | 'workspaces
 export type Setting = Req<S['http.SettingDTO']>
 export type SettingsResponse = Omit<Req<S['http.SettingsResponse']>, 'items'> & { items: Setting[] }
 export type Provider = Req<S['http.ProviderDTO']>
-export type Model = Req<S['http.ModelDTO']>
+/** 模型单价（元 / 百万 token）；缓存两项为 null 表示同输入价 */
+export type ModelPricing = { input: number; output: number; cacheHit: number | null; cacheWrite: number | null }
+export type Model = Omit<Req<S['http.ModelDTO']>, 'pricing'> & { pricing: ModelPricing }
 export type ApiKey = Omit<Req<S['http.ApiKeyDTO']>, 'expireAt' | 'lastUsedAt'> & {
   expireAt: string | null
   lastUsedAt: string | null
@@ -52,7 +54,7 @@ export type SceneActivation = Omit<Req<S['http.SceneActivationDTO']>, 'fromVersi
 type VersionDiff = Req<S['admin.VersionDiff']>
 export type VersionCompare = { a: SceneVersion; b: SceneVersion; diffs: VersionDiff[] }
 export type CallLogItem = Req<S['http.CallLogItemDTO']>
-export type CallLogDetail = Req<S['http.CallLogDetailDTO']>
+export type CallLogDetail = Req<S['http.CallLogDetailDTO']> // price 为调用当时的单价快照（缓存价已解析）
 export type CallLogPage = { total: number; page: number; pageSize: number; items: CallLogItem[] }
 export type UsagePoint = Req<S['http.UsagePointDTO']>
 export type UsageRank = Req<S['http.UsageRankDTO']>

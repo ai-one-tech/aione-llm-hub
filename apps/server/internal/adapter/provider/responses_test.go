@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -64,5 +65,33 @@ func TestAnthropicRejectsResponses(t *testing.T) {
 	}
 	if _, err := (Anthropic{}).InvokeStream(context.Background(), req); !errors.As(err, &un) {
 		t.Fatalf("InvokeStream err=%v", err)
+	}
+}
+
+func TestUsageCacheTokens(t *testing.T) {
+	// OpenAI 兼容：prompt_tokens_details.cached_tokens；prompt 口径不变
+	u := (&oaiUsage{PromptTokens: 1000, CompletionTokens: 5, TotalTokens: 1005}).toPort()
+	if u.CachedTokens != 0 || u.CacheWriteTokens != 0 {
+		t.Fatalf("无缓存字段应为 0: %+v", u)
+	}
+	var o oaiUsage
+	if err := json.Unmarshal([]byte(`{"prompt_tokens":1000,"completion_tokens":5,"total_tokens":1005,"prompt_tokens_details":{"cached_tokens":800},"cache_creation_input_tokens":50}`), &o); err != nil {
+		t.Fatal(err)
+	}
+	if u := o.toPort(); u.PromptTokens != 1000 || u.CachedTokens != 800 || u.CacheWriteTokens != 50 {
+		t.Fatalf("OpenAI 缓存解析错误: %+v", u)
+	}
+	// Responses：input_tokens_details.cached_tokens
+	var r respUsage
+	if err := json.Unmarshal([]byte(`{"input_tokens":10,"output_tokens":2,"total_tokens":12,"input_tokens_details":{"cached_tokens":6}}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	if u := r.toPort(); u.CachedTokens != 6 || u.PromptTokens != 10 {
+		t.Fatalf("Responses 缓存解析错误: %+v", u)
+	}
+	// Anthropic：prompt 含缓存读写，缓存 token 单独带出
+	a := anthUsage{InputTokens: 100, OutputTokens: 5, CacheReadInputTokens: 800, CacheCreationInputTokens: 50}
+	if u := a.toPort(); u.PromptTokens != 950 || u.CachedTokens != 800 || u.CacheWriteTokens != 50 {
+		t.Fatalf("Anthropic 缓存解析错误: %+v", u)
 	}
 }

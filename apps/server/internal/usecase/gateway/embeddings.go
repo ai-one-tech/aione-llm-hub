@@ -48,9 +48,11 @@ func (s *Service) Embeddings(ctx context.Context, in EmbeddingInput, sink Sink) 
 
 	inputText := embeddingInputText(in.Body["input"])
 	ev.RenderedMessages = []domain.PromptMessage{{Role: "user", Content: capRaw(inputText)}}
+	curModel := &rt.Primary.Model
 	tracker := s.metrics.BeginCall(ev.WorkspaceID)
 	defer func() {
 		ev.LatencyMS = s.now().Sub(start).Milliseconds()
+		applyCost(ev, curModel)
 		switch {
 		case err == nil:
 			ev.Status = domain.CallSuccess
@@ -73,6 +75,7 @@ func (s *Service) Embeddings(ctx context.Context, in EmbeddingInput, sink Sink) 
 	var lastErr error
 	for i, tgt := range targets {
 		ev.ModelID, ev.FallbackUsed = tgt.Model.ID, i > 0
+		curModel = &tgt.Model
 		tracker.SetTarget(tgt.Provider.ID, tgt.Model.ID)
 		prov, perr := s.providers.For(tgt.Provider.Type)
 		if perr != nil {

@@ -49,6 +49,7 @@ type ModelDTO struct {
 	ContextLength int32          `json:"contextLength"`
 	Capabilities  []string       `json:"capabilities"`
 	DefaultParams map[string]any `json:"defaultParams"`
+	Pricing       domain.Pricing `json:"pricing"` // 单价（元 / 百万 token）
 	Status        string         `json:"status"`
 	CreatedBy     string         `json:"createdBy"`
 	CreatedAt     time.Time      `json:"createdAt"`
@@ -64,6 +65,8 @@ type ModelRequest struct {
 	Capabilities  []string `json:"capabilities"`
 	// DefaultParams 模型级默认调用参数；修改时省略表示保持不变，传 {} 表示清空
 	DefaultParams map[string]any `json:"defaultParams"`
+	// Pricing 单价（元 / 百万 token）；修改时省略表示保持不变；cacheHit / cacheWrite 为 null 表示同输入价
+	Pricing *domain.Pricing `json:"pricing"`
 }
 
 func toProviderDTO(p *domain.Provider) ProviderDTO {
@@ -81,7 +84,7 @@ func toProviderDTO(p *domain.Provider) ProviderDTO {
 func toModelDTO(m *domain.Model) ModelDTO {
 	return ModelDTO{
 		ID: m.ID, ProviderID: m.ProviderID, Name: m.Name, ModelID: m.ModelID, TaskType: m.TaskType,
-		ContextLength: m.ContextLength, Capabilities: m.Capabilities, DefaultParams: m.DefaultParams, Status: m.Status,
+		ContextLength: m.ContextLength, Capabilities: m.Capabilities, DefaultParams: m.DefaultParams, Pricing: m.Pricing, Status: m.Status,
 		CreatedBy: m.CreatedBy, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}
 }
@@ -305,7 +308,7 @@ func (h *providerHandler) createModel(c *gin.Context) {
 		fail(c, apperr.BadRequest("providerId、name、modelId 必填"))
 		return
 	}
-	m, err := h.uc.CreateModel(c.Request.Context(), req.ProviderID, req.Name, req.ModelID, req.ContextLength, req.Capabilities, req.DefaultParams)
+	m, err := h.uc.CreateModel(c.Request.Context(), req.ProviderID, req.Name, req.ModelID, req.ContextLength, req.Capabilities, req.DefaultParams, req.Pricing)
 	if err != nil {
 		fail(c, err)
 		return
@@ -391,7 +394,7 @@ func (h *providerHandler) updateModel(c *gin.Context) {
 		fail(c, apperr.BadRequest("name 必填"))
 		return
 	}
-	m, err := h.uc.UpdateModel(c.Request.Context(), id, req.Name, req.ContextLength, req.Capabilities, req.DefaultParams)
+	m, err := h.uc.UpdateModel(c.Request.Context(), id, req.Name, req.ContextLength, req.Capabilities, req.DefaultParams, req.Pricing)
 	if err != nil {
 		fail(c, err)
 		return

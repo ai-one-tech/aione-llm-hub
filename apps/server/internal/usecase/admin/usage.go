@@ -76,8 +76,8 @@ func (u *UsageUsecase) Trend(ctx context.Context, from, to time.Time, sceneID *i
 	return out, nil
 }
 
-// Rank 按维度（scene / version / model / apiKey）分组，按 token 降序。
-func (u *UsageUsecase) Rank(ctx context.Context, dim string, from, to time.Time, limit int) ([]domain.UsageRankItem, error) {
+// Rank 按维度（scene / version / model / apiKey）分组；sort 为 cost 时按费用降序，缺省按 token 降序。
+func (u *UsageUsecase) Rank(ctx context.Context, dim string, from, to time.Time, limit int, sort string) ([]domain.UsageRankItem, error) {
 	ws, ok := reqctx.WorkspaceID(ctx)
 	if !ok {
 		return nil, apperr.BadRequest("缺少工作空间")
@@ -86,6 +86,11 @@ func (u *UsageUsecase) Rank(ctx context.Context, dim string, from, to time.Time,
 	case "scene", "version", "model", "apiKey":
 	default:
 		return nil, apperr.BadRequest("by 仅支持 scene / version / model / apiKey")
+	}
+	switch sort {
+	case "", "token", "cost":
+	default:
+		return nil, apperr.BadRequest("sort 仅支持 token / cost")
 	}
 	from, to, err := u.normalizeRange(from, to)
 	if err != nil {
@@ -97,7 +102,7 @@ func (u *UsageUsecase) Rank(ctx context.Context, dim string, from, to time.Time,
 	if limit > 100 {
 		limit = 100
 	}
-	rows, err := u.repo.Rank(ctx, ws, dim, from, to, limit)
+	rows, err := u.repo.Rank(ctx, ws, dim, from, to, limit, sort)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}

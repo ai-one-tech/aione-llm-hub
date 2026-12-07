@@ -65,6 +65,13 @@ type CallLog struct {
 	LatencyMs        int64
 	CreatedAt        time.Time
 	Source           string
+	CachedTokens     int32
+	CacheWriteTokens int32
+	Cost             float64
+	PriceInput       float64
+	PriceOutput      float64
+	PriceCacheHit    float64
+	PriceCacheWrite  float64
 }
 
 type EmailVerificationCode struct {
@@ -170,20 +177,24 @@ type EvalTask struct {
 }
 
 type Model struct {
-	ID            int64
-	ProviderID    int64
-	Name          string
-	ModelID       string
-	TaskType      string
-	ContextLength int32
-	Capabilities  []string
-	Status        string
-	CreatedBy     string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	DeletedAt     pgtype.Timestamptz
-	WorkspaceID   int64
-	DefaultParams []byte
+	ID              int64
+	ProviderID      int64
+	Name            string
+	ModelID         string
+	TaskType        string
+	ContextLength   int32
+	Capabilities    []string
+	Status          string
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	DeletedAt       pgtype.Timestamptz
+	WorkspaceID     int64
+	DefaultParams   []byte
+	PriceInput      float64
+	PriceOutput     float64
+	PriceCacheHit   *float64
+	PriceCacheWrite *float64
 }
 
 type PlaygroundMessage struct {
@@ -293,6 +304,7 @@ type UsageDailyStat struct {
 	CompletionTokens int64
 	TotalTokens      int64
 	UpdatedAt        time.Time
+	Cost             float64
 }
 
 type Workspace struct {

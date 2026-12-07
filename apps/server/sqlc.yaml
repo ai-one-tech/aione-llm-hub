@@ -17,3 +17,23 @@ sql:
             go_type:
               import: "github.com/jackc/pgx/v5/pgtype"
               type: "Timestamptz"
+          - column: "model.price_input"
+            go_type: "float64"
+          - column: "model.price_output"
+            go_type: "float64"
+          - column: "model.price_cache_hit"
+            go_type: { type: "float64", pointer: true }
+          - column: "model.price_cache_write"
+            go_type: { type: "float64", pointer: true }
+          - column: "call_log.cost"
+            go_type: "float64"
+          - column: "call_log.price_input"
+            go_type: "float64"
+          - column: "call_log.price_output"
+            go_type: "float64"
+          - column: "call_log.price_cache_hit"
+            go_type: "float64"
+          - column: "call_log.price_cache_write"
+            go_type: "float64"
+          - column: "usage_daily_stat.cost"
+            go_type: "float64"

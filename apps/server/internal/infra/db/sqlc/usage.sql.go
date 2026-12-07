@@ -116,12 +116,12 @@ SELECT (CASE $1::text
           WHEN 'model' THEN model_id ELSE api_key_id END)::bigint AS key_id,
        sum(call_count)::bigint AS call_count, sum(fail_count)::bigint AS fail_count,
        sum(prompt_tokens)::bigint AS prompt_tokens, sum(completion_tokens)::bigint AS completion_tokens,
-       sum(total_tokens)::bigint AS total_tokens
+       sum(total_tokens)::bigint AS total_tokens, sum(cost)::float8 AS cost
 FROM usage_daily_stat
 WHERE workspace_id = $2 AND stat_date >= $3::date AND stat_date <= $4::date
 GROUP BY 1
-ORDER BY total_tokens DESC, call_count DESC
-LIMIT $5
+ORDER BY (CASE WHEN $5::text = 'cost' THEN sum(cost) ELSE 0 END) DESC, total_tokens DESC, call_count DESC
+LIMIT $6
 `
 
 type UsageRankParams struct {
@@ -129,6 +129,7 @@ type UsageRankParams struct {
 	WorkspaceID int64
 	FromDate    pgtype.Date
 	ToDate      pgtype.Date
+	Sort        string
 	Lim         int32
 }
 
@@ -139,6 +140,7 @@ type UsageRankRow struct {
 	PromptTokens     int64
 	CompletionTokens int64
 	TotalTokens      int64
+	Cost             float64
 }
 
 func (q *Queries) UsageRank(ctx context.Context, arg UsageRankParams) ([]UsageRankRow, error) {
@@ -147,6 +149,7 @@ func (q *Queries) UsageRank(ctx context.Context, arg UsageRankParams) ([]UsageRa
 		arg.WorkspaceID,
 		arg.FromDate,
 		arg.ToDate,
+		arg.Sort,
 		arg.Lim,
 	)
 	if err != nil {
@@ -163,6 +166,7 @@ func (q *Queries) UsageRank(ctx context.Context, arg UsageRankParams) ([]UsageRa
 			&i.PromptTokens,
 			&i.CompletionTokens,
 			&i.TotalTokens,
+			&i.Cost,
 		); err != nil {
 			return nil, err
 		}
@@ -178,7 +182,7 @@ const usageTrend = `-- name: UsageTrend :many
 SELECT stat_date,
        sum(call_count)::bigint AS call_count, sum(fail_count)::bigint AS fail_count,
        sum(prompt_tokens)::bigint AS prompt_tokens, sum(completion_tokens)::bigint AS completion_tokens,
-       sum(total_tokens)::bigint AS total_tokens
+       sum(total_tokens)::bigint AS total_tokens, sum(cost)::float8 AS cost
 FROM usage_daily_stat
 WHERE workspace_id = $1 AND stat_date >= $2::date AND stat_date <= $3::date
   AND ($4::bigint IS NULL OR scene_id = $4::bigint)
@@ -200,6 +204,7 @@ type UsageTrendRow struct {
 	PromptTokens     int64
 	CompletionTokens int64
 	TotalTokens      int64
+	Cost             float64
 }
 
 func (q *Queries) UsageTrend(ctx context.Context, arg UsageTrendParams) ([]UsageTrendRow, error) {
@@ -223,6 +228,7 @@ func (q *Queries) UsageTrend(ctx context.Context, arg UsageTrendParams) ([]Usage
 			&i.PromptTokens,
 			&i.CompletionTokens,
 			&i.TotalTokens,
+			&i.Cost,
 		); err != nil {
 			return nil, err
 		}

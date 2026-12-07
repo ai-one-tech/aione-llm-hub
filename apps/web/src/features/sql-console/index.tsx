@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Copy, Loader2, Play, RefreshCw, Table2 } from 'lucide-react'
+import { Copy, Play, RefreshCw, Square, Table2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { sqlApi } from '@/api/client'
 import type { SqlExecResult } from '@/api/types'
@@ -224,8 +224,22 @@ function ResultTable({ r }: { r: SqlExecResult }) {
 
 export function SqlConsole() {
   const [sql, setSql] = useState('')
-  const m = useMutation({ mutationFn: (s: string) => sqlApi.exec(s) })
+  const abortRef = useRef<AbortController | null>(null)
+  const m = useMutation({
+    mutationFn: (s: string) => {
+      const ac = new AbortController()
+      abortRef.current = ac
+      return sqlApi.exec(s, ac.signal)
+    },
+  })
 
+  // 中止请求：服务端随之取消正在执行的语句并回滚事务
+  const stop = () => {
+    abortRef.current?.abort()
+    abortRef.current = null
+    m.reset()
+    toast.info('已停止执行')
+  }
   const run = () => {
     if (!sql.trim() || m.isPending) return
     m.mutate(sql)
@@ -235,6 +249,7 @@ export function SqlConsole() {
   const pickTable = (schema: string, name: string) => {
     const s = `SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(name)} LIMIT 100;`
     setSql(s)
+    if (m.isPending) stop()
     m.mutate(s)
   }
 
@@ -271,14 +286,17 @@ export function SqlConsole() {
                 className='font-mono text-sm'
               />
               <div className='flex items-center gap-3'>
-                <Button onClick={run} disabled={!sql.trim() || m.isPending}>
-                  {m.isPending ? (
-                    <Loader2 className='me-1 h-4 w-4 animate-spin' />
-                  ) : (
+                {m.isPending ? (
+                  <Button variant='destructive' onClick={stop}>
+                    <Square className='me-1 h-4 w-4' />
+                    停止
+                  </Button>
+                ) : (
+                  <Button onClick={run} disabled={!sql.trim()}>
                     <Play className='me-1 h-4 w-4' />
-                  )}
-                  执行
-                </Button>
+                    执行
+                  </Button>
+                )}
                 <span className='text-xs text-muted-foreground'>
                   Ctrl / ⌘ + Enter 执行 · 仅支持单条语句 · 超时 30 秒 · 最多返回
                   5000 行
