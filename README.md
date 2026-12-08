@@ -1,4 +1,4 @@
-# aione LLM Hub
+# AiOne LLM Hub
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/ai-one-tech/aione-llm-hub)](https://github.com/ai-one-tech/aione-llm-hub/releases)
@@ -6,6 +6,15 @@
 企业内部 LLM 调用网关：业务只认 `sceneCode`，供应商、模型、提示词与参数在平台上集中管理，并提供请求日志、用量统计与评测闭环。
 
 > 换模型、改提示词、切供应商，都不用改业务代码、不用重新发版。
+
+## 联系方式
+
+使用中遇到问题或有建议，欢迎加入 QQ 群交流：
+
+- QQ 群号：**1128246944**
+- 扫码加入：
+
+<img src="docs/media/qrcode_1796702674576.jpg" alt="QQ 群二维码" width="240" />
 
 ## 目录
 
