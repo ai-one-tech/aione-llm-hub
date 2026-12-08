@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"aione-llm-hub/server/internal/domain"
@@ -35,6 +37,27 @@ func toSceneOut(s *domain.Scene) sceneOut {
 		ActiveVersionID: s.ActiveVersionID, ActiveVersionNo: s.ActiveVersionNo, ActiveModelID: s.ActiveModelID,
 		ActiveFallbackModelID: s.ActiveFallbackModelID, ActivatedBy: s.ActivatedBy, ActivatedAt: s.ActivatedAt,
 		CreatedBy: s.CreatedBy, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+	}
+}
+
+// sceneBrief 是 scene_list 的摘要输出，省略描述、创建/生效人与时间等字段以控制体积；完整信息见 scene_get。
+type sceneBrief struct {
+	ID                    int64  `json:"id"`
+	SceneCode             string `json:"sceneCode"`
+	Name                  string `json:"name"`
+	TaskType              string `json:"taskType"`
+	Status                string `json:"status"`
+	ActiveVersionID       *int64 `json:"activeVersionId"`
+	ActiveVersionNo       *int32 `json:"activeVersionNo,omitempty"`
+	ActiveModelID         *int64 `json:"activeModelId,omitempty"`
+	ActiveFallbackModelID *int64 `json:"activeFallbackModelId,omitempty"`
+}
+
+func toSceneBrief(s *domain.Scene) sceneBrief {
+	return sceneBrief{
+		ID: s.ID, SceneCode: s.Code, Name: s.Name, TaskType: s.TaskType, Status: s.Status,
+		ActiveVersionID: s.ActiveVersionID, ActiveVersionNo: s.ActiveVersionNo,
+		ActiveModelID: s.ActiveModelID, ActiveFallbackModelID: s.ActiveFallbackModelID,
 	}
 }
 
@@ -166,19 +189,44 @@ func sceneTools(d Deps) []Tool {
 	uc := d.Scene
 	return []Tool{
 		{
-			Name:        "scene_list",
-			Description: "列出当前工作空间的全部场景（含生效版本号 activeVersionNo、生效模型 activeModelId 与降级模型 activeFallbackModelId）。",
-			InputSchema: obj(nil),
-			Handler: func(ctx context.Context, _ *admin.McpPrincipal, _ json.RawMessage) (any, error) {
+			Name: "scene_list",
+			Description: "分页列出当前工作空间的场景摘要（id、sceneCode、name、taskType、status、生效版本号 activeVersionNo、生效模型 activeModelId、降级模型 activeFallbackModelId）。" +
+				"支持 keyword（匹配编码或名称，不区分大小写）、status、taskType 过滤；pageSize 默认 50，最大 200。返回 total、page、pageSize 与 items。完整详情（描述、创建人、时间等）请用 scene_get。",
+			InputSchema: obj(mergeProps(map[string]any{
+				"keyword":  strProp("按场景编码或名称模糊匹配，可选"),
+				"status":   strProp("按场景状态精确过滤，可选"),
+				"taskType": enumProp("按场景类型过滤，可选", "chat", "embedding"),
+			}, pageProps(50, 200))),
+			Handler: func(ctx context.Context, _ *admin.McpPrincipal, raw json.RawMessage) (any, error) {
+				var a struct {
+					pageArgs
+					Keyword  string `json:"keyword"`
+					Status   string `json:"status"`
+					TaskType string `json:"taskType"`
+				}
+				if len(bytes.TrimSpace(raw)) > 0 {
+					if err := args(raw, &a); err != nil {
+						return nil, err
+					}
+				}
+				a.normalize(50, 200)
 				items, err := uc.List(ctx)
 				if err != nil {
 					return nil, err
 				}
-				out := make([]sceneOut, 0, len(items))
+				kw := strings.TrimSpace(a.Keyword)
+				matched := make([]sceneBrief, 0, len(items))
 				for i := range items {
-					out = append(out, toSceneOut(&items[i]))
+					s := &items[i]
+					if (a.Status != "" && s.Status != a.Status) || (a.TaskType != "" && s.TaskType != a.TaskType) {
+						continue
+					}
+					if !kwMatch(kw, s.Code, s.Name) {
+						continue
+					}
+					matched = append(matched, toSceneBrief(s))
 				}
-				return out, nil
+				return paginate(matched, a.Page, a.PageSize), nil
 			},
 		},
 		{
@@ -274,23 +322,42 @@ func sceneTools(d Deps) []Tool {
 			}),
 		},
 		{
-			Name:        "scene_version_list",
-			Description: "列出场景的全部版本（按版本号倒序，首项为最新），每项含相对上一版本的变更字段 changedFields。",
-			InputSchema: obj(map[string]any{"sceneId": sceneIDProp}, "sceneId"),
-			Handler: withScene(false, func(a *sceneRef) (int64, int64) { return a.SceneID, 0 }, func(ctx context.Context, a sceneRef) (any, error) {
+			Name: "scene_version_list",
+			Description: "分页列出场景的版本（按版本号倒序，首项为最新），每项含相对上一版本的变更字段 changedFields。" +
+				"支持 status 过滤（active/archived）；pageSize 默认 20，最大 200。返回 total、page、pageSize 与 items。",
+			InputSchema: obj(mergeProps(map[string]any{
+				"sceneId": sceneIDProp,
+				"status":  enumProp("按版本状态过滤，可选", domain.VersionActive, domain.VersionArchived),
+			}, pageProps(20, 200)), "sceneId"),
+			Handler: func(ctx context.Context, _ *admin.McpPrincipal, raw json.RawMessage) (any, error) {
+				var a struct {
+					pageArgs
+					sceneRef
+					Status string `json:"status"`
+				}
+				if err := args(raw, &a); err != nil {
+					return nil, err
+				}
+				if err := needID(a.SceneID, "sceneId"); err != nil {
+					return nil, err
+				}
+				a.normalize(20, 200)
 				items, err := uc.ListVersions(ctx, a.SceneID)
 				if err != nil {
 					return nil, err
 				}
 				changes := admin.VersionChanges(items)
-				out := make([]versionOut, 0, len(items))
+				matched := make([]versionOut, 0, len(items))
 				for i := range items {
+					if a.Status != "" && items[i].Status != a.Status {
+						continue
+					}
 					o := toVersionOut(&items[i])
 					o.ChangedFields = changes[items[i].ID]
-					out = append(out, o)
+					matched = append(matched, o)
 				}
-				return out, nil
-			}),
+				return paginate(matched, a.Page, a.PageSize), nil
+			},
 		},
 		{
 			Name:        "scene_version_get",
@@ -382,20 +449,32 @@ func sceneTools(d Deps) []Tool {
 			}),
 		},
 		{
-			Name:        "scene_activation_list",
-			Description: "查询场景的生效版本切换历史（最新在前），含切换前后版本 ID、操作人与时间。",
-			InputSchema: obj(map[string]any{"sceneId": sceneIDProp}, "sceneId"),
-			Handler: withScene(false, func(a *sceneRef) (int64, int64) { return a.SceneID, 0 }, func(ctx context.Context, a sceneRef) (any, error) {
+			Name: "scene_activation_list",
+			Description: "分页查询场景的生效版本切换历史（最新在前），含切换前后版本 ID、操作人与时间。" +
+				"pageSize 默认 20，最大 200。返回 total、page、pageSize 与 items。",
+			InputSchema: obj(mergeProps(map[string]any{"sceneId": sceneIDProp}, pageProps(20, 200)), "sceneId"),
+			Handler: func(ctx context.Context, _ *admin.McpPrincipal, raw json.RawMessage) (any, error) {
+				var a struct {
+					pageArgs
+					sceneRef
+				}
+				if err := args(raw, &a); err != nil {
+					return nil, err
+				}
+				if err := needID(a.SceneID, "sceneId"); err != nil {
+					return nil, err
+				}
+				a.normalize(20, 200)
 				items, err := uc.ListActivations(ctx, a.SceneID)
 				if err != nil {
 					return nil, err
 				}
-				out := make([]activationOut, 0, len(items))
+				matched := make([]activationOut, 0, len(items))
 				for _, it := range items {
-					out = append(out, activationOut{ID: it.ID, FromVersionID: it.FromVersionID, ToVersionID: it.ToVersionID, Operator: it.Operator, CreatedAt: it.CreatedAt})
+					matched = append(matched, activationOut{ID: it.ID, FromVersionID: it.FromVersionID, ToVersionID: it.ToVersionID, Operator: it.Operator, CreatedAt: it.CreatedAt})
 				}
-				return out, nil
-			}),
+				return paginate(matched, a.Page, a.PageSize), nil
+			},
 		},
 	}
 }

@@ -353,3 +353,100 @@ func TestWorkspaceListOnlyJoined(t *testing.T) {
 		t.Fatalf("super items=%+v", items)
 	}
 }
+
+func TestWorkspaceListFilters(t *testing.T) {
+	_, _, tools := wsFixture()
+	out, err := wsCall(t, tools, "workspace_list", wsPrincipal(1, true), `{"keyword":"BETA"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []wsOut
+	_ = json.Unmarshal([]byte(out), &items)
+	if len(items) != 1 || items[0].Code != "beta" {
+		t.Fatalf("keyword 过滤异常: %s", out)
+	}
+	out, _ = wsCall(t, tools, "workspace_list", wsPrincipal(1, true), `{"role":"super"}`)
+	_ = json.Unmarshal([]byte(out), &items)
+	if len(items) != 2 {
+		t.Fatalf("super 应在全部空间角色为 super: %s", out)
+	}
+}
+
+func TestWorkspaceMemberListFilters(t *testing.T) {
+	_, _, tools := wsFixture()
+	out, err := wsCall(t, tools, "workspace_member_list", wsPrincipal(10, false), `{"workspaceId":1,"role":"member"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Members []wsMemberOut `json:"members"`
+	}
+	_ = json.Unmarshal([]byte(out), &res)
+	if len(res.Members) != 1 || res.Members[0].UserID != 11 {
+		t.Fatalf("role 过滤异常: %s", out)
+	}
+	out, _ = wsCall(t, tools, "workspace_member_list", wsPrincipal(10, false), `{"workspaceId":1,"keyword":"nope-no-match"}`)
+	_ = json.Unmarshal([]byte(out), &res)
+	if len(res.Members) != 0 {
+		t.Fatalf("keyword 不匹配应为空: %s", out)
+	}
+}
+
+func TestWorkspaceInvitationListFilters(t *testing.T) {
+	_, _, tools := wsFixture()
+	if _, err := wsCall(t, tools, "workspace_invitation_create", wsPrincipal(10, false), `{"workspaceId":1,"email":"a@example.com","role":"member"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wsCall(t, tools, "workspace_invitation_create", wsPrincipal(10, false), `{"workspaceId":1,"email":"b@example.com","role":"admin"}`); err != nil {
+		t.Fatal(err)
+	}
+	out, err := wsCall(t, tools, "workspace_invitation_list", wsPrincipal(10, false), `{"workspaceId":1,"keyword":"a@"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []wsInvitationOut
+	_ = json.Unmarshal([]byte(out), &items)
+	if len(items) != 1 || items[0].Email != "a@example.com" {
+		t.Fatalf("keyword 过滤异常: %s", out)
+	}
+	out, _ = wsCall(t, tools, "workspace_invitation_list", wsPrincipal(10, false), `{"workspaceId":1,"role":"admin"}`)
+	_ = json.Unmarshal([]byte(out), &items)
+	if len(items) != 1 || items[0].Email != "b@example.com" {
+		t.Fatalf("role 过滤异常: %s", out)
+	}
+}
+
+func TestWorkspaceCurrent(t *testing.T) {
+	_, _, tools := wsFixture()
+	// 用户 10 是空间 1(alpha) 的管理员，令牌绑定空间 1
+	out, err := wsCall(t, tools, "workspace_current", wsPrincipal(10, false), `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cur wsCurrentOut
+	if err := json.Unmarshal([]byte(out), &cur); err != nil {
+		t.Fatal(err)
+	}
+	if cur.Workspace.ID != 1 || cur.Workspace.Code != "alpha" || cur.Workspace.Current == nil || !*cur.Workspace.Current {
+		t.Fatalf("当前空间异常: %+v", cur.Workspace)
+	}
+	if !cur.CanManage || cur.User.ID != 10 {
+		t.Fatalf("身份/权限异常: %+v %+v", cur.User, cur.CanManage)
+	}
+	if cur.Token.ID != 99 {
+		t.Fatalf("令牌信息异常: %+v", cur.Token)
+	}
+
+	// 用户 11 是空间 1 的普通成员，无管理权
+	out, _ = wsCall(t, tools, "workspace_current", wsPrincipal(11, false), `{}`)
+	_ = json.Unmarshal([]byte(out), &cur)
+	if cur.CanManage {
+		t.Fatal("member 不应具备管理权")
+	}
+
+	// 用户不在令牌绑定空间时，应表现为「不存在」
+	_, err = wsCall(t, tools, "workspace_current", wsPrincipal(12, false), `{}`)
+	if wsStatus(t, err) != 404 {
+		t.Fatalf("期望 404，得到 %v", err)
+	}
+}

@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"aione-llm-hub/server/internal/domain"
@@ -66,19 +68,42 @@ func apiKeyTools(d Deps) []Tool {
 	}
 	return []Tool{
 		{
-			Name:        "api_key_list",
-			Description: "列出当前工作空间的虚拟密钥（API Key）。仅返回脱敏值 keyMasked，不含完整 Key。",
-			InputSchema: obj(nil),
-			Handler: func(ctx context.Context, _ *admin.McpPrincipal, _ json.RawMessage) (any, error) {
+			Name: "api_key_list",
+			Description: "分页列出当前工作空间的虚拟密钥（API Key）。仅返回脱敏值 keyMasked，不含完整 Key。" +
+				"支持 keyword（按名称模糊匹配，不区分大小写）、status 过滤；pageSize 默认 50，最大 200。返回 total、page、pageSize 与 items。",
+			InputSchema: obj(mergeProps(map[string]any{
+				"keyword": strProp("按名称模糊匹配，可选"),
+				"status":  enumProp("按状态过滤，可选", domain.StatusActive, domain.StatusDisabled),
+			}, pageProps(50, 200))),
+			Handler: func(ctx context.Context, _ *admin.McpPrincipal, raw json.RawMessage) (any, error) {
+				var a struct {
+					pageArgs
+					Keyword string `json:"keyword"`
+					Status  string `json:"status"`
+				}
+				if len(bytes.TrimSpace(raw)) > 0 {
+					if err := args(raw, &a); err != nil {
+						return nil, err
+					}
+				}
+				a.normalize(50, 200)
 				items, err := d.ApiKey.List(ctx)
 				if err != nil {
 					return nil, err
 				}
-				out := make([]akView, 0, len(items))
+				kw := strings.TrimSpace(a.Keyword)
+				matched := make([]akView, 0, len(items))
 				for i := range items {
-					out = append(out, akToView(&items[i]))
+					k := &items[i]
+					if a.Status != "" && k.Status != a.Status {
+						continue
+					}
+					if !kwMatch(kw, k.Name) {
+						continue
+					}
+					matched = append(matched, akToView(k))
 				}
-				return out, nil
+				return paginate(matched, a.Page, a.PageSize), nil
 			},
 		},
 		{

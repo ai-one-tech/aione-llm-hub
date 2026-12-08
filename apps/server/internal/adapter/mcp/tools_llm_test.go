@@ -43,6 +43,15 @@ func (r *llmProviderRepo) Create(_ context.Context, p *domain.Provider) (*domain
 	return &c, nil
 }
 
+func (r *llmProviderRepo) SetStatus(_ context.Context, id int64, status string) error {
+	p, ok := r.items[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	p.Status = status
+	return nil
+}
+
 func (r *llmProviderRepo) Update(_ context.Context, id int64, name, baseURL, credential string) (*domain.Provider, error) {
 	p, ok := r.items[id]
 	if !ok {
@@ -70,6 +79,15 @@ func (r *llmModelRepo) List(_ context.Context, pid *int64) ([]domain.Model, erro
 		}
 	}
 	return out, nil
+}
+
+func (r *llmModelRepo) SetStatus(_ context.Context, id int64, status string) error {
+	m, ok := r.items[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	m.Status = status
+	return nil
 }
 
 func (r *llmModelRepo) Create(_ context.Context, m *domain.Model) (*domain.Model, error) {
@@ -154,7 +172,7 @@ func TestLlmModelCreateAndList(t *testing.T) {
 		t.Fatalf("输出: %s", b)
 	}
 	l, err := llmCall(t, tools, "model_list", `{"providerId":2}`)
-	if err != nil || len(l.([]llmModelView)) != 0 {
+	if err != nil || len(l.(map[string]any)["items"].([]llmModelView)) != 0 {
 		t.Fatalf("providerId 过滤: %v %v", l, err)
 	}
 	// 非法单价
@@ -189,5 +207,57 @@ func TestLlmToolsHaveSchemas(t *testing.T) {
 	}
 	if len(names) != 13 {
 		t.Fatalf("工具数 %d", len(names))
+	}
+}
+
+func TestProviderListFilters(t *testing.T) {
+	d, _ := llmSetup()
+	tools := llmTools(d)
+	_, _ = llmCall(t, tools, "provider_create", `{"name":"Alpha","type":"openai_compatible","baseUrl":"https://alpha.example.com"}`)
+	_, _ = llmCall(t, tools, "provider_create", `{"name":"Beta","type":"anthropic","baseUrl":"https://beta.example.com"}`)
+	_, _ = llmCall(t, tools, "provider_set_status", `{"id":2,"status":"disabled"}`)
+
+	out, err := llmCall(t, tools, "provider_list", `{"keyword":"ALPHA"}`)
+	if err != nil || len(out.([]llmProviderView)) != 1 {
+		t.Fatalf("keyword 过滤异常: %v %v", out, err)
+	}
+	out, _ = llmCall(t, tools, "provider_list", `{"type":"anthropic"}`)
+	if len(out.([]llmProviderView)) != 1 || out.([]llmProviderView)[0].Name != "Beta" {
+		t.Fatalf("type 过滤异常: %v", out)
+	}
+	out, _ = llmCall(t, tools, "provider_list", `{"status":"disabled"}`)
+	if len(out.([]llmProviderView)) != 1 || out.([]llmProviderView)[0].Name != "Beta" {
+		t.Fatalf("status 过滤异常: %v", out)
+	}
+}
+
+func TestModelListFiltersAndPaging(t *testing.T) {
+	d, _ := llmSetup()
+	tools := llmTools(d)
+	_, _ = llmCall(t, tools, "provider_create", `{"name":"p1","type":"openai_compatible","baseUrl":"https://a.example.com"}`)
+	_, _ = llmCall(t, tools, "model_create", `{"providerId":1,"name":"GPT X","modelId":"gpt-x","capabilities":["vision"]}`)
+	_, _ = llmCall(t, tools, "model_create", `{"providerId":1,"name":"Embed Y","modelId":"embed-y"}`)
+	_, _ = llmCall(t, tools, "model_set_status", `{"id":2,"status":"disabled"}`)
+
+	out, err := llmCall(t, tools, "model_list", `{"keyword":"gpt"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := out.(map[string]any)
+	if m["total"].(int) != 1 {
+		t.Fatalf("keyword 过滤异常: %v", m)
+	}
+	out, _ = llmCall(t, tools, "model_list", `{"capability":"vision"}`)
+	if out.(map[string]any)["total"].(int) != 1 {
+		t.Fatalf("capability 过滤异常: %v", out)
+	}
+	out, _ = llmCall(t, tools, "model_list", `{"status":"disabled"}`)
+	if out.(map[string]any)["total"].(int) != 1 {
+		t.Fatalf("status 过滤异常: %v", out)
+	}
+	out, _ = llmCall(t, tools, "model_list", `{"page":1,"pageSize":1}`)
+	m = out.(map[string]any)
+	if m["total"].(int) != 2 || len(m["items"].([]llmModelView)) != 1 {
+		t.Fatalf("分页异常: %v", m)
 	}
 }

@@ -130,3 +130,33 @@ func TestApiKeyAkStatusDeleteAndErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestApiKeyListFiltersAndPaging(t *testing.T) {
+	tools := apiKeyTools(akDeps())
+	for _, c := range []string{`{"name":"prod-key"}`, `{"name":"staging-key"}`, `{"name":"prod-backup"}`} {
+		if _, err := akRun(t, tools, "api_key_create", c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := akRun(t, tools, "api_key_set_status", `{"id":2,"status":"disabled"}`); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := akRun(t, tools, "api_key_list", `{"keyword":"PROD"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := out.(map[string]any)
+	if m["total"].(int) != 2 {
+		t.Fatalf("keyword 过滤异常: %v", m)
+	}
+	out, _ = akRun(t, tools, "api_key_list", `{"status":"disabled"}`)
+	if out.(map[string]any)["total"].(int) != 1 {
+		t.Fatalf("status 过滤异常: %v", out)
+	}
+	out, _ = akRun(t, tools, "api_key_list", `{"page":2,"pageSize":2}`)
+	m = out.(map[string]any)
+	if m["total"].(int) != 3 || len(m["items"].([]akView)) != 1 {
+		t.Fatalf("分页异常: %v", m)
+	}
+}

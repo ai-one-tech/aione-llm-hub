@@ -235,3 +235,103 @@ func TestSceneInvalidInput(t *testing.T) {
 }
 
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+func TestSceneListPagingAndFilter(t *testing.T) {
+	tools := scTools(t)
+	for _, c := range []string{`{"sceneCode":"alpha-1","name":"Alpha"}`, `{"sceneCode":"beta-1","name":"Beta"}`, `{"sceneCode":"beta-2","name":"Beta Two","description":"长描述"}`} {
+		if _, err := scCall(t, tools, "scene_create", c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := scCall(t, tools, "scene_list", `{}`)
+	if err != nil || scNum(m, "total") != 3 || scNum(m, "pageSize") != 50 || len(m["items"].([]any)) != 3 {
+		t.Fatalf("默认列表异常: %v %v", m, err)
+	}
+	if _, has := m["items"].([]any)[0].(map[string]any)["description"]; has {
+		t.Fatal("摘要不应包含 description")
+	}
+	m, _ = scCall(t, tools, "scene_list", `{"keyword":"BETA"}`)
+	if scNum(m, "total") != 2 {
+		t.Fatalf("keyword 过滤异常: %v", m)
+	}
+	m, _ = scCall(t, tools, "scene_list", `{"page":2,"pageSize":2}`)
+	if scNum(m, "total") != 3 || len(m["items"].([]any)) != 1 {
+		t.Fatalf("分页异常: %v", m)
+	}
+	m, _ = scCall(t, tools, "scene_list", `{"page":9}`)
+	if len(m["items"].([]any)) != 0 {
+		t.Fatalf("越界页应为空: %v", m)
+	}
+}
+
+func TestSceneVersionListFiltersAndPaging(t *testing.T) {
+	tools := scTools(t)
+	sc, err := scCall(t, tools, "scene_create", `{"name":"演示"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := scNum(sc, "id")
+	var firstVid int64
+	for i := 0; i < 3; i++ {
+		body := `{"sceneId":` + itoa(sid) + `,"modelId":9,"promptTemplate":[{"role":"user","content":"hi ` + itoa(int64(i)) + `"}]}`
+		v, err := scCall(t, tools, "scene_version_create", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			firstVid = scNum(v, "id")
+		}
+	}
+	// 归档最早创建的版本
+	if _, err := scCall(t, tools, "scene_version_archive", `{"sceneId":`+itoa(sid)+`,"versionId":`+itoa(firstVid)+`}`); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := scCall(t, tools, "scene_version_list", `{"sceneId":`+itoa(sid)+`}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["total"].(float64) != 3 {
+		t.Fatalf("默认列表 total 异常: %v", out)
+	}
+	out, _ = scCall(t, tools, "scene_version_list", `{"sceneId":`+itoa(sid)+`,"status":"archived"}`)
+	if out["total"].(float64) != 1 {
+		t.Fatalf("status 过滤异常: %v", out)
+	}
+	out, _ = scCall(t, tools, "scene_version_list", `{"sceneId":`+itoa(sid)+`,"page":2,"pageSize":1}`)
+	if out["total"].(float64) != 3 || len(out["items"].([]any)) != 1 {
+		t.Fatalf("分页异常: %v", out)
+	}
+}
+
+func TestSceneActivationListPaging(t *testing.T) {
+	tools := scTools(t)
+	sc, err := scCall(t, tools, "scene_create", `{"name":"演示"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := scNum(sc, "id")
+	var lastVid int64
+	for i := 0; i < 3; i++ {
+		body := `{"sceneId":` + itoa(sid) + `,"modelId":9,"promptTemplate":[{"role":"user","content":"hi ` + itoa(int64(i)) + `"}]}`
+		v, err := scCall(t, tools, "scene_version_create", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lastVid = scNum(v, "id")
+		if _, err := scCall(t, tools, "scene_version_activate", `{"sceneId":`+itoa(sid)+`,"versionId":`+itoa(lastVid)+`}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := scCall(t, tools, "scene_activation_list", `{"sceneId":`+itoa(sid)+`}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out["total"].(float64) != 3 {
+		t.Fatalf("默认列表 total 异常: %v", out)
+	}
+	out, _ = scCall(t, tools, "scene_activation_list", `{"sceneId":`+itoa(sid)+`,"page":1,"pageSize":2}`)
+	if out["total"].(float64) != 3 || len(out["items"].([]any)) != 2 {
+		t.Fatalf("分页异常: %v", out)
+	}
+}

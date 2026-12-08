@@ -1,9 +1,11 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 	"time"
 
 	"aione-llm-hub/server/internal/domain"
@@ -38,6 +40,7 @@ type wsOut struct {
 	Code      string    `json:"code"`
 	Name      string    `json:"name"`
 	Role      string    `json:"role,omitempty"`
+	Current   *bool     `json:"current,omitempty"` // 仅 workspace_list / workspace_get 返回：是否为令牌绑定的空间
 	CreatedBy string    `json:"createdBy"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -45,6 +48,38 @@ type wsOut struct {
 
 func toWsOut(w *domain.Workspace, role string) wsOut {
 	return wsOut{ID: w.ID, Code: w.Code, Name: w.Name, Role: role, CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
+}
+
+// toWsOutCurrent 在 toWsOut 基础上标注该空间是否为令牌绑定的当前空间（场景、模型等工具即作用于此空间）。
+func toWsOutCurrent(w *domain.Workspace, role string, p *admin.McpPrincipal) wsOut {
+	o := toWsOut(w, role)
+	cur := w.ID == p.Token.WorkspaceID
+	o.Current = &cur
+	return o
+}
+
+// wsUserOut 当前令牌的用户身份（不含密码哈希、邮箱等敏感字段）。
+type wsUserOut struct {
+	ID          int64  `json:"id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+	IsSuper     bool   `json:"isSuper"`
+}
+
+// wsTokenOut 当前令牌的非敏感信息：不含密文与完整令牌值。
+type wsTokenOut struct {
+	ID          int64      `json:"id"`
+	Name        string     `json:"name"`
+	TokenPrefix string     `json:"tokenPrefix"`
+	ExpireAt    *time.Time `json:"expireAt"`
+}
+
+// wsCurrentOut workspace_current 的输出：一次调用即可确认「在哪个空间、以谁的身份、能否管理」。
+type wsCurrentOut struct {
+	Workspace wsOut      `json:"workspace"`
+	CanManage bool       `json:"canManage"`
+	User      wsUserOut  `json:"user"`
+	Token     wsTokenOut `json:"token"`
 }
 
 type wsMemberOut struct {
@@ -98,10 +133,23 @@ func wsIDProp() schema { return intProp("目标工作空间 ID") }
 func workspaceTools(d Deps) []Tool {
 	return []Tool{
 		{
-			Name:        "workspace_list",
-			Description: "列出当前令牌用户可见的工作空间（超级管理员为全部，其余为已加入的），并附带该用户在各空间的角色（super/admin/member）。",
-			InputSchema: obj(map[string]any{}),
+			Name: "workspace_list",
+			Description: "列出当前令牌用户可见的工作空间（超级管理员为全部，其余为已加入的），并附带该用户在各空间的角色（super/admin/member）。" +
+				"current 为 true 的是令牌绑定的当前空间：场景、模型、密钥等未带工作空间参数的工具都作用于它。支持 keyword（匹配 code 或 name，不区分大小写）、role 过滤。",
+			InputSchema: obj(map[string]any{
+				"keyword": strProp("按工作空间 code 或 name 模糊匹配，可选"),
+				"role":    enumProp("按当前用户在该空间的角色过滤，可选", domain.RoleSuper, domain.RoleAdmin, domain.RoleMember),
+			}),
 			Handler: func(ctx context.Context, p *admin.McpPrincipal, raw json.RawMessage) (any, error) {
+				var a struct {
+					Keyword string `json:"keyword"`
+					Role    string `json:"role"`
+				}
+				if len(bytes.TrimSpace(raw)) > 0 {
+					if err := args(raw, &a); err != nil {
+						return nil, err
+					}
+				}
 				items, err := d.Membership.ListWorkspaces(ctx, p.User.ID, p.User.IsSuper)
 				if err != nil {
 					return nil, err
@@ -112,15 +160,46 @@ func workspaceTools(d Deps) []Tool {
 						return nil, err
 					}
 				}
+				kw := strings.TrimSpace(a.Keyword)
 				out := make([]wsOut, 0, len(items))
 				for i := range items {
-					role := roles[items[i].ID]
+					w := &items[i]
+					role := roles[w.ID]
 					if p.User.IsSuper {
 						role = domain.RoleSuper
 					}
-					out = append(out, toWsOut(&items[i], role))
+					if a.Role != "" && role != a.Role {
+						continue
+					}
+					if !kwMatch(kw, w.Code, w.Name) {
+						continue
+					}
+					out = append(out, toWsOutCurrent(w, role, p))
 				}
 				return out, nil
+			},
+		},
+		{
+			Name: "workspace_current",
+			Description: "查询令牌绑定的当前工作空间、当前用户身份与该用户在此空间的权限（canManage 表示能否管理成员/邀请）。" +
+				"场景、调用日志、虚拟密钥等未带 workspaceId 的工具都作用于该空间。操作前先调用一次以确认没在错误的空间里新建资源；" +
+				"要操作其他空间，用 workspace_list 找到目标空间，再在对应工具上传 workspaceId。",
+			InputSchema: obj(map[string]any{}),
+			Handler: func(ctx context.Context, p *admin.McpPrincipal, _ json.RawMessage) (any, error) {
+				role, err := authorizeWorkspace(ctx, d, p, p.Token.WorkspaceID, false)
+				if err != nil {
+					return nil, err
+				}
+				w, err := d.Workspace.Get(ctx, p.Token.WorkspaceID)
+				if err != nil {
+					return nil, err
+				}
+				return wsCurrentOut{
+					Workspace: toWsOutCurrent(w, role, p),
+					CanManage: admin.CanManageRole(role),
+					User:      wsUserOut{ID: p.User.ID, Username: p.User.Username, DisplayName: p.User.DisplayName, IsSuper: p.User.IsSuper},
+					Token:     wsTokenOut{ID: p.Token.ID, Name: p.Token.Name, TokenPrefix: p.Token.TokenPrefix, ExpireAt: p.Token.ExpireAt},
+				}, nil
 			},
 		},
 		{
@@ -140,7 +219,7 @@ func workspaceTools(d Deps) []Tool {
 				if err != nil {
 					return nil, err
 				}
-				return toWsOut(w, role), nil
+				return toWsOutCurrent(w, role, p), nil
 			},
 		},
 		{
@@ -229,10 +308,20 @@ func workspaceTools(d Deps) []Tool {
 		},
 		{
 			Name:        "workspace_member_list",
-			Description: "列出工作空间成员及其角色（需可访问该空间）。",
-			InputSchema: obj(map[string]any{"workspaceId": wsIDProp()}, "workspaceId"),
+			Description: "列出工作空间成员及其角色（需可访问该空间）。支持 keyword（匹配用户名、显示名或邮箱，不区分大小写）、role、status 过滤。",
+			InputSchema: obj(map[string]any{
+				"workspaceId": wsIDProp(),
+				"keyword":     strProp("按用户名、显示名或邮箱模糊匹配，可选"),
+				"role":        enumProp("按角色过滤，可选", domain.RoleSuper, domain.RoleAdmin, domain.RoleMember),
+				"status":      strProp("按成员状态过滤，可选"),
+			}, "workspaceId"),
 			Handler: func(ctx context.Context, p *admin.McpPrincipal, raw json.RawMessage) (any, error) {
-				var a wsIDArgs
+				var a struct {
+					wsIDArgs
+					Keyword string `json:"keyword"`
+					Role    string `json:"role"`
+					Status  string `json:"status"`
+				}
 				if err := args(raw, &a); err != nil {
 					return nil, err
 				}
@@ -244,8 +333,15 @@ func workspaceTools(d Deps) []Tool {
 				if err != nil {
 					return nil, err
 				}
+				kw := strings.TrimSpace(a.Keyword)
 				out := make([]wsMemberOut, 0, len(items))
 				for _, m := range items {
+					if (a.Role != "" && m.Role != a.Role) || (a.Status != "" && m.Status != a.Status) {
+						continue
+					}
+					if !kwMatch(kw, m.Username, m.DisplayName, m.Email) {
+						continue
+					}
 					out = append(out, wsMemberOut{
 						UserID: m.UserID, Username: m.Username, DisplayName: m.DisplayName, Email: m.Email,
 						Role: m.Role, Status: m.Status, JoinedAt: m.JoinedAt, LastLoginAt: m.LastLoginAt,
@@ -313,10 +409,18 @@ func workspaceTools(d Deps) []Tool {
 		},
 		{
 			Name:        "workspace_invitation_list",
-			Description: "列出工作空间待处理邀请（需超级管理员或该空间管理员）。结果不含邀请链接或令牌。",
-			InputSchema: obj(map[string]any{"workspaceId": wsIDProp()}, "workspaceId"),
+			Description: "列出工作空间待处理邀请（需超级管理员或该空间管理员）。结果不含邀请链接或令牌。支持 keyword（按邮箱模糊匹配，不区分大小写）、role 过滤。",
+			InputSchema: obj(map[string]any{
+				"workspaceId": wsIDProp(),
+				"keyword":     strProp("按被邀请人邮箱模糊匹配，可选"),
+				"role":        enumProp("按邀请授予的角色过滤，可选", domain.RoleAdmin, domain.RoleMember),
+			}, "workspaceId"),
 			Handler: func(ctx context.Context, p *admin.McpPrincipal, raw json.RawMessage) (any, error) {
-				var a wsIDArgs
+				var a struct {
+					wsIDArgs
+					Keyword string `json:"keyword"`
+					Role    string `json:"role"`
+				}
 				if err := args(raw, &a); err != nil {
 					return nil, err
 				}
@@ -328,9 +432,17 @@ func workspaceTools(d Deps) []Tool {
 					return nil, err
 				}
 				now := time.Now()
+				kw := strings.TrimSpace(a.Keyword)
 				out := make([]wsInvitationOut, 0, len(items))
 				for i := range items {
-					out = append(out, toWsInvitationOut(&items[i], now))
+					inv := &items[i]
+					if a.Role != "" && inv.Role != a.Role {
+						continue
+					}
+					if !kwMatch(kw, inv.Email) {
+						continue
+					}
+					out = append(out, toWsInvitationOut(inv, now))
 				}
 				return out, nil
 			},

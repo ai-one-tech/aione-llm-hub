@@ -1,13 +1,24 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/usecase/admin"
 )
+
+func hasCapability(caps []string, want string) bool {
+	for _, c := range caps {
+		if strings.EqualFold(c, want) {
+			return true
+		}
+	}
+	return false
+}
 
 // llmProviderView 供应商输出：凭证只写不读，仅暴露是否已配置。绝不能直接输出 domain.Provider。
 type llmProviderView struct {
@@ -90,17 +101,40 @@ func llmTools(d Deps) []Tool {
 	idSchema := func(what string) schema { return obj(map[string]any{"id": intProp(what + " ID")}, "id") }
 	return []Tool{
 		{
-			Name:        "provider_list",
-			Description: "列出全部模型供应商（平台级）。凭证只写不读，仅返回 credentialConfigured 表示是否已配置。",
-			InputSchema: obj(nil),
-			Handler: func(ctx context.Context, _ *admin.McpPrincipal, _ json.RawMessage) (any, error) {
+			Name: "provider_list",
+			Description: "列出模型供应商（平台级）。凭证只写不读，仅返回 credentialConfigured 表示是否已配置。" +
+				"支持 keyword（匹配名称或 baseUrl，不区分大小写）、status、type 过滤。",
+			InputSchema: obj(map[string]any{
+				"keyword": strProp("按名称或 baseUrl 模糊匹配，可选"),
+				"status":  enumProp("按状态过滤，可选", domain.StatusActive, domain.StatusDisabled),
+				"type":    enumProp("按类型过滤，可选", domain.ProviderOpenAICompatible, domain.ProviderAnthropic),
+			}),
+			Handler: func(ctx context.Context, _ *admin.McpPrincipal, raw json.RawMessage) (any, error) {
+				var a struct {
+					Keyword string `json:"keyword"`
+					Status  string `json:"status"`
+					Type    string `json:"type"`
+				}
+				if len(bytes.TrimSpace(raw)) > 0 {
+					if err := args(raw, &a); err != nil {
+						return nil, err
+					}
+				}
 				items, err := d.Provider.ListProviders(ctx)
 				if err != nil {
 					return nil, err
 				}
+				kw := strings.TrimSpace(a.Keyword)
 				out := make([]llmProviderView, 0, len(items))
 				for i := range items {
-					out = append(out, llmToProvider(&items[i]))
+					p := &items[i]
+					if (a.Status != "" && p.Status != a.Status) || (a.Type != "" && p.Type != a.Type) {
+						continue
+					}
+					if !kwMatch(kw, p.Name, p.BaseURL) {
+						continue
+					}
+					out = append(out, llmToProvider(p))
 				}
 				return out, nil
 			},
@@ -223,25 +257,51 @@ func llmTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name:        "model_list",
-			Description: "列出模型，可通过 providerId 过滤到某个供应商。含单价 pricing 与默认调用参数 defaultParams。",
-			InputSchema: obj(map[string]any{"providerId": intProp("供应商 ID，可选")}),
+			Name: "model_list",
+			Description: "分页列出模型，可通过 providerId 过滤到某个供应商。含单价 pricing 与默认调用参数 defaultParams。" +
+				"支持 keyword（匹配模型显示名或上游标识 modelId，不区分大小写）、status、capability（需含该能力标签）过滤；" +
+				"pageSize 默认 50，最大 200。返回 total、page、pageSize 与 items。",
+			InputSchema: obj(mergeProps(map[string]any{
+				"providerId": intProp("供应商 ID，可选"),
+				"keyword":    strProp("按模型显示名或上游标识 modelId 模糊匹配，可选"),
+				"status":     enumProp("按状态过滤，可选", domain.StatusActive, domain.StatusDisabled),
+				"capability": strProp("按能力标签过滤，要求 capabilities 包含该值，可选"),
+			}, pageProps(50, 200))),
 			Handler: func(ctx context.Context, _ *admin.McpPrincipal, raw json.RawMessage) (any, error) {
 				var a struct {
+					pageArgs
 					ProviderID *int64 `json:"providerId"`
+					Keyword    string `json:"keyword"`
+					Status     string `json:"status"`
+					Capability string `json:"capability"`
 				}
-				if err := args(raw, &a); err != nil {
-					return nil, err
+				if len(bytes.TrimSpace(raw)) > 0 {
+					if err := args(raw, &a); err != nil {
+						return nil, err
+					}
 				}
+				a.normalize(50, 200)
 				items, err := d.Provider.ListModels(ctx, a.ProviderID)
 				if err != nil {
 					return nil, err
 				}
-				out := make([]llmModelView, 0, len(items))
+				kw := strings.TrimSpace(a.Keyword)
+				cap := strings.TrimSpace(a.Capability)
+				matched := make([]llmModelView, 0, len(items))
 				for i := range items {
-					out = append(out, llmToModel(&items[i]))
+					m := &items[i]
+					if a.Status != "" && m.Status != a.Status {
+						continue
+					}
+					if !kwMatch(kw, m.Name, m.ModelID) {
+						continue
+					}
+					if cap != "" && !hasCapability(m.Capabilities, cap) {
+						continue
+					}
+					matched = append(matched, llmToModel(m))
 				}
-				return out, nil
+				return paginate(matched, a.Page, a.PageSize), nil
 			},
 		},
 		{
