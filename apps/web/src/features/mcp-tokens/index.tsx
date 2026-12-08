@@ -51,7 +51,7 @@ export function McpTokens() {
   return (
     <PageShell fixed
       title='MCP 令牌'
-      description='MCP 客户端（如 Claude Code）以 Authorization: Bearer <令牌> 访问 /mcp 管理本工作空间；令牌继承创建者的权限，仅工作空间管理员可管理；完整令牌仅创建者本人或超级管理员可再次查看。'
+      description='MCP 客户端（如 Claude Code）以 Authorization: Bearer <令牌> 访问 /mcp 管理本工作空间；令牌继承创建者的权限，仅工作空间管理员可管理；完整令牌仅创建者本人或超级管理员可再次查看。令牌绑定一个工作空间，默认作用于该空间；场景、调用日志、虚拟密钥类工具可传 workspaceId 切换到创建者有权访问的其他空间。'
       actions={<Button disabled={ws == null} onClick={() => setCreating(true)}><Plus />创建令牌</Button>}
     >
       <WorkspaceGate>

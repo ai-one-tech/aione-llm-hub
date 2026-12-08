@@ -20,6 +20,7 @@
 - [使用方法](#使用方法)
 - [调用示例](#调用示例)
 - [评测](#评测)
+- [MCP 管理端点](#mcp-管理端点)
 - [配置](#配置)
 - [反向代理](#反向代理)
 - [本地开发](#本地开发)
@@ -40,6 +41,7 @@
 - **用量统计**：按工作空间 / 场景/ 模型维度统计调用量与 token。
 - **总览**：登录后的默认首页（`/`），用流程图展示平台定位、上游调用方、下游供应商与各功能模块，点击节点直达对应页面；用量统计位于 `/dashboard`。
 - **评测闭环**：评测集（历史调用筛选 / Excel 导入）→ 候选回放 → 规则 / LLM / 人工评分 → 基线对比 → 发布为场景新版本。
+- **MCP 管理端点**：标准 MCP（`POST /mcp`），让 Claude Code 等 AI Agent 直接管理场景、模型、调用日志、虚拟密钥与工作空间，详见 [docs/mcp.md](docs/mcp.md)。
 - **多工作空间隔离**：数据层通过 PostgreSQL 行级安全强制隔离，不依赖接口自觉。
 - **开箱即用**：单个镜像 / 单个二进制同时托管后端与前端，首次访问进入安装向导，无需手写配置。
 
@@ -281,6 +283,22 @@ resp = client.chat.completions.create(
 | `EVAL_MAX_CONCURRENCY` | 8 | 回放最大并发（任务并发超过时按上限收敛） |
 | `EVAL_MAX_CALLS` | 5000 | 单任务最大上游调用量（含评审） |
 | `EVAL_MAX_CANDIDATES` | 3 | 单任务最大候选数 |
+
+## MCP 管理端点
+
+提供标准 [MCP](https://modelcontextprotocol.io) 端点 `POST /mcp`（Streamable HTTP，JSON-RPC 2.0），AI Agent / MCP 客户端可直接管理 **场景（含版本）、供应商与模型、调用日志、虚拟密钥、工作空间**，共 48 个工具。
+
+1. 管理端「网关 → MCP 令牌」创建令牌（`mcp_` 开头；仅超级管理员或工作空间管理员可操作）。令牌绑定当前工作空间与创建者，权限等同创建者，每次调用实时校验，停用 / 过期 / 用户被移出空间即失效。
+2. 配置客户端，以 Claude Code 为例：
+
+```bash
+claude mcp add --transport http llm-hub https://hub.example.com/mcp \
+  --header "Authorization: Bearer mcp_xxxxxxxx"
+```
+
+- **工作空间**：令牌只绑定一个空间，工具默认作用于该空间；场景、调用日志、虚拟密钥类工具可传可选参数 `workspaceId` 切换到创建者有权访问的其他空间（非成员按「不存在」处理）。供应商 / 模型为平台级，无此参数。建议首次操作前先调 `workspace_current` 确认所在空间。
+- **鉴权**：只接受 MCP 令牌，不接受管理端会话 Cookie，也不接受网关虚拟密钥（`gw_`）。
+- 列表类工具支持分页与过滤；完整工具清单、安全约定见 [docs/mcp.md](docs/mcp.md)。
 
 ## 配置
 
