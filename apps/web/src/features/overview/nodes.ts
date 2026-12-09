@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   ListChecks,
   MessageSquareText,
+  Plug,
   ScrollText,
   Settings,
   Sparkles,
@@ -114,7 +115,7 @@ export const nodes: Record<string, FlowNode> = {
   usage: {
     id: 'usage',
     title: '用量统计',
-    desc: 'token 用量趋势与排行',
+    desc: '写日志时同事务按日累加，无定时任务；token 与费用趋势、排行',
     icon: LayoutDashboard,
     to: '/dashboard',
   },
@@ -141,6 +142,17 @@ export const nodes: Record<string, FlowNode> = {
     icon: Building2,
     to: '/workspaces',
   },
+  mcp: {
+    id: 'mcp',
+    title: 'MCP 令牌',
+    desc: 'MCP 客户端（如 Claude Code）经 /mcp 管理场景、供应商、日志、密钥与工作空间',
+    details: [
+      'MCP 客户端以 Authorization: Bearer <令牌> 访问 /mcp',
+      '令牌继承创建者权限，默认作用于绑定的工作空间',
+    ],
+    icon: Plug,
+    to: '/mcp-tokens',
+  },
   users: {
     id: 'users',
     title: '用户',
@@ -166,5 +178,8 @@ export const edges: FlowEdge[] = [
   { from: 'scene', to: 'provider', fromSide: 'r', toSide: 'l', label: '选模型' },
   { from: 'provider', to: 'upstream', fromSide: 'r', toSide: 'l', label: '转发' },
   { from: 'scene', to: 'logs', fromSide: 'b', toSide: 't', label: '异步记录' },
+  { from: 'logs', to: 'usage', fromSide: 'r', toSide: 'l', label: '同事务汇总' },
+  { from: 'tasks', to: 'logs', fromSide: 'b', toSide: 't', label: '回放留痕' },
+  { from: 'playground', to: 'logs', fromSide: 'b', toSide: 't', label: '调试留痕' },
 ]
 

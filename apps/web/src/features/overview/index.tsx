@@ -48,9 +48,9 @@ export function Overview() {
       <div ref={container} className='relative grid items-start gap-8 rounded-2xl bg-muted/40 p-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-12 md:p-6'>
         <FlowEdges container={container} edges={edges} visible={visible} />
 
-        {/* 上游域：与系统域第一行对齐 */}
+        {/* 下游域（调用方）：与系统域第一行对齐 */}
         <div className='md:mt-[78px]'>
-          <div className='mb-2 text-center text-xs font-semibold text-muted-foreground'>上游域</div>
+          <div className='mb-2 text-center text-xs font-semibold text-muted-foreground'>下游域</div>
           <div className='md:pt-2.5'><FlowNode node={nodes.caller} /></div>
         </div>
 
@@ -67,27 +67,30 @@ export function Overview() {
               <FlowNode node={nodes.scene} />
               <FlowNode node={nodes.provider} />
             </Lane>
+            {/* 第 3 列留空：场景 → 请求日志的竖向连线从这里穿过 */}
+            <Lane title='评测优化' hint='用历史日志或样本回放，择优发布为场景新版本；回放与调试同样产生日志和用量'>
+              <FlowNode node={nodes.datasets} />
+              <FlowNode node={nodes.tasks} />
+              <div className='hidden md:block' />
+              <FlowNode node={nodes.playground} />
+            </Lane>
             <Lane title='可观测' hint='每次调用自动产生日志与用量'>
               <div className='hidden md:block' />
               <div className='hidden md:block' />
               <FlowNode node={nodes.logs} />
               <FlowNode node={nodes.usage} />
             </Lane>
-            <Lane title='评测优化' hint='用历史日志或样本回放，择优发布为场景新版本'>
-              <FlowNode node={nodes.datasets} />
-              <FlowNode node={nodes.tasks} />
-              <FlowNode node={nodes.playground} />
-            </Lane>
             <Lane title='管理与配置' hint='访问控制与运行参数'>
               <FlowNode node={nodes.workspaces} />
+              <FlowNode node={nodes.mcp} />
               {visible.has('users') && <FlowNode node={nodes.users} />}
             </Lane>
           </div>
         </div>
 
-        {/* 下游域 */}
+        {/* 上游域（模型提供方） */}
         <div className='md:mt-[78px]'>
-          <div className='mb-2 text-center text-xs font-semibold text-muted-foreground'>下游域</div>
+          <div className='mb-2 text-center text-xs font-semibold text-muted-foreground'>上游域</div>
           <div className='md:pt-2.5'><FlowNode node={nodes.upstream} /></div>
         </div>
       </div>

@@ -56,7 +56,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className='sm:max-w-xl'>
+      <DialogContent className={result ? 'sm:max-w-4xl' : 'sm:max-w-xl'}>
         <DialogHeader>
           <DialogTitle>导入场景</DialogTitle>
           <DialogDescription>
@@ -67,16 +67,36 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
         {result ? (
           <div className='space-y-3 text-sm'>
             <p>已导入 {result.imported.length} 个场景{result.skipped.length > 0 && `，忽略 ${result.skipped.length} 个`}。</p>
-            {result.imported.length > 0 && <p className='font-mono text-xs text-muted-foreground'>{result.imported.join('、')}</p>}
-            {result.skipped.length > 0 && (
-              <ul className='space-y-1 rounded-md border p-3'>
-                {result.skipped.map((s) => (
-                  <li key={s.sceneCode}>
-                    <span className='font-mono'>{s.sceneCode}</span>（{s.name}）：{s.reason}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className='max-h-[55vh] overflow-auto rounded-md border'>
+              <table className='w-full text-sm'>
+                <thead className='sticky top-0 z-10 bg-muted'>
+                  <tr className='border-b text-left'>
+                    <th className='h-9 px-3 font-medium whitespace-nowrap'>场景编码</th>
+                    <th className='h-9 px-3 font-medium whitespace-nowrap'>名称</th>
+                    <th className='h-9 px-3 font-medium whitespace-nowrap'>结果</th>
+                    <th className='h-9 px-3 font-medium whitespace-nowrap'>说明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.imported.map((code) => (
+                    <tr key={`i-${code}`} className='border-b last:border-b-0'>
+                      <td className='px-3 py-2 font-mono text-xs break-all'>{code}</td>
+                      <td className='px-3 py-2 text-muted-foreground'>-</td>
+                      <td className='px-3 py-2 whitespace-nowrap text-green-600'>已导入</td>
+                      <td className='px-3 py-2 text-muted-foreground'>-</td>
+                    </tr>
+                  ))}
+                  {result.skipped.map((s) => (
+                    <tr key={`s-${s.sceneCode}`} className='border-b last:border-b-0'>
+                      <td className='px-3 py-2 font-mono text-xs break-all'>{s.sceneCode}</td>
+                      <td className='px-3 py-2'>{s.name}</td>
+                      <td className='px-3 py-2 whitespace-nowrap text-muted-foreground'>已忽略</td>
+                      <td className='px-3 py-2'>{s.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : unresolved.length > 0 ? (
           <div className='space-y-3'>

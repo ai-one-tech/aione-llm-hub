@@ -24,6 +24,7 @@ describe('总览页', () => {
     await expect.element(getByRole('link', { name: /场景/ })).toHaveAttribute('href', '/scenes')
     await expect.element(getByRole('link', { name: /请求日志/ })).toHaveAttribute('href', '/call-logs')
     await expect.element(getByRole('link', { name: /用量统计/ })).toHaveAttribute('href', '/dashboard')
+    await expect.element(getByRole('link', { name: /MCP 令牌/ })).toHaveAttribute('href', '/mcp-tokens')
   })
 
   it('说明性节点不是链接；普通管理员看不到用户节点', async () => {
