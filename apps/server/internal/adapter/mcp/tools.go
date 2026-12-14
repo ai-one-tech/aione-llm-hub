@@ -21,16 +21,15 @@ type Deps struct {
 	Team       *admin.TeamUsecase
 }
 
-// BuildTools 汇总全部工具。场景、调用日志、虚拟密钥按工作空间隔离，统一支持可选的 workspaceId 参数；
-// 供应商/模型为平台级、工作空间类工具自带 workspaceId 语义，均不包装。
+// BuildTools 汇总全部工具。场景、调用日志、虚拟密钥、供应商/模型均按工作空间隔离，统一支持可选的 workspaceId 参数；
+// 工作空间类工具自带 workspaceId 语义，不包装。
 func BuildTools(d Deps) []Tool {
 	var all []Tool
-	for _, g := range [][]Tool{sceneTools(d), callLogTools(d), apiKeyTools(d)} {
+	for _, g := range [][]Tool{sceneTools(d), callLogTools(d), apiKeyTools(d), llmTools(d)} {
 		for _, t := range g {
 			all = append(all, withWorkspaceArg(d, t))
 		}
 	}
-	all = append(all, llmTools(d)...)
 	all = append(all, workspaceTools(d)...)
 	return all
 }

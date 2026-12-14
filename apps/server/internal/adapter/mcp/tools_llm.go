@@ -308,7 +308,7 @@ func llmTools(d Deps) []Tool {
 			Name:        "model_create",
 			Description: "在指定供应商下注册模型（供应商需启用；同一供应商下 modelId 唯一）。defaultParams 为模型级默认调用参数，场景版本同名参数优先。",
 			InputSchema: obj(map[string]any{
-				"providerId":    intProp("供应商 ID"),
+				"providerId":    intProp("供应商 ID（按工作空间隔离，须属于目标空间）"),
 				"name":          strProp("模型显示名"),
 				"modelId":       strProp("上游模型标识"),
 				"contextLength": intProp("上下文长度（token），不能为负，默认 0"),

@@ -95,7 +95,7 @@ func TestWithWorkspaceArgRejectsNoAccess(t *testing.T) {
 }
 
 // TestBuildToolsWrapsIsolatedGroupsOnly 确认 workspaceId 只加到按空间隔离的工具组，
-// 平台级（provider/model）与工作空间管理类工具保持不变。
+// 工作空间管理类工具保持不变。
 func TestBuildToolsWrapsIsolatedGroupsOnly(t *testing.T) {
 	d, _ := wsOverrideDeps(t)
 	d.Provider, d.ApiKey, d.CallLog, d.Membership = nil, nil, nil, nil // 本测试只关心 schema，不调用这些工具
@@ -107,13 +107,10 @@ func TestBuildToolsWrapsIsolatedGroupsOnly(t *testing.T) {
 		props, _ := tools[name].InputSchema["properties"].(map[string]any)
 		return props["workspaceId"] != nil
 	}
-	for _, n := range []string{"scene_list", "scene_get"} {
+	for _, n := range []string{"scene_list", "scene_get", "provider_list", "model_list"} {
 		if !hasWorkspaceID(n) {
 			t.Fatalf("%s 应支持 workspaceId", n)
 		}
-	}
-	if hasWorkspaceID("provider_list") {
-		t.Fatal("provider_list 是平台级工具，不应包装 workspaceId")
 	}
 	// workspace_get 本身的 workspaceId 就是必填主参数；只要它仍是 required，就说明没有被二次包装成可选项。
 	req, _ := tools["workspace_get"].InputSchema["required"].([]string)

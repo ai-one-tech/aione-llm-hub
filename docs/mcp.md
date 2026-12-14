@@ -52,8 +52,8 @@ curl -s https://hub.example.com/mcp \
 
 ## 3. 权限与隔离
 
-- 场景、调用日志、虚拟密钥工具默认 **作用于令牌绑定的工作空间**，均支持可选参数 `workspaceId` 显式切换到令牌用户可访问的其他空间；无权访问的空间一律按「不存在」处理。**首次操作前建议先调 `workspace_current`**，一次拿到当前空间、当前用户与该空间权限，确认没在错误的空间里新建资源；要操作其他空间，用 `workspace_list` 找到目标空间后传 `workspaceId`。
-- LLM（供应商/模型）为平台级资源，不属于任何工作空间，没有 `workspaceId` 参数。
+- 场景、调用日志、虚拟密钥、LLM（供应商/模型）工具默认 **作用于令牌绑定的工作空间**，均支持可选参数 `workspaceId` 显式切换到令牌用户可访问的其他空间；无权访问的空间一律按「不存在」处理。**首次操作前建议先调 `workspace_current`**，一次拿到当前空间、当前用户与该空间权限，确认没在错误的空间里新建资源；要操作其他空间，用 `workspace_list` 找到目标空间后传 `workspaceId`。
+- 供应商/模型属于工作空间，**模型 ID 在各空间互不相通**：跨空间创建场景时，必须用 `model_list` 并传目标空间的 `workspaceId` 查出该空间的模型 ID，不要复用当前空间的 ID。
 - 工作空间类工具（`workspace_*`）显式传 `workspaceId`，按令牌用户在该空间的实时角色授权：创建空间仅超级管理员；更新/删除/成员与邀请管理需空间管理员或超级管理员；无权访问的空间表现为「不存在」。
 - 业务失败以 `isError: true` 的工具结果返回，文案与管理端一致，便于 Agent 自我纠正；内部错误返回 JSON-RPC `-32603`，不暴露底层原因。
 - 每次工具调用在服务日志记录 `tool`、`tokenId`、`workspaceId`、结果状态（不含参数中的凭证）。
@@ -98,7 +98,7 @@ curl -s https://hub.example.com/mcp \
 | `provider_create` | 创建模型供应商。type 仅支持 openai_compatible / anthropic；baseUrl 需为 http(s) 地址。凭证（credential）只写不读，创建后无法再查看。创建成功后会尽力向上游拉取一次模型清单并自动注册（失败不影响创建），可能产生延迟。 |
 | `provider_delete` | 删除供应商，并连同其下全部模型一并删除，不可恢复。若其下模型仍被场景版本引用则拒绝删除（返回冲突错误），此时只能停用（provider_set_status）。 |
 | `provider_get` | 查看供应商详情（不含凭证，仅返回 credentialConfigured）。 |
-| `provider_list` | 列出模型供应商（平台级）。凭证只写不读，仅返回 credentialConfigured 表示是否已配置。支持 keyword（匹配名称或 baseUrl，不区分大小写）、status、type 过滤。 |
+| `provider_list` | 列出模型供应商。凭证只写不读，仅返回 credentialConfigured 表示是否已配置。支持 keyword（匹配名称或 baseUrl，不区分大小写）、status、type 过滤。 |
 | `provider_set_status` | 启用或停用供应商（status: active / disabled）。停用后其模型不再可用于新建与同步。 |
 | `provider_sync_models` | 从供应商上游拉取模型清单并注册本地尚不存在的模型（已存在的不改动）。注意：会向上游发起真实请求，可能产生延迟甚至费用；供应商需处于启用状态。返回 added（新增数）与 existing（已存在数）。 |
 | `provider_update` | 修改供应商名称、baseUrl 与凭证；type 不可修改。credential 留空或省略表示不修改凭证。修改后会尽力向上游拉取一次模型清单并注册新模型，可能产生延迟。 |

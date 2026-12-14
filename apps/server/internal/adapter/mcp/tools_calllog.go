@@ -141,7 +141,7 @@ func callLogTools(d Deps) []Tool {
 				"to":        strProp("结束时间 RFC3339（不含），默认当前时间"),
 				"sceneCode": strProp("场景编码"),
 				"versionId": intProp("场景版本 ID"),
-				"modelId":   intProp("模型 ID"),
+				"modelId":   intProp("模型 ID（按工作空间隔离，属于目标空间）"),
 				"apiKeyId":  intProp("虚拟密钥 ID"),
 				"status":    enumProp("调用状态", domain.CallSuccess, domain.CallFailed, domain.CallInterrupted),
 				"entryType": enumProp("入口类型", domain.EntryInvoke, domain.EntryOpenAI),
