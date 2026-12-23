@@ -10,6 +10,7 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -91,8 +92,14 @@ func (r *apiKeyRepository) Create(ctx context.Context, k *domain.ApiKey) (*domai
 		row, err := q.CreateApiKey(ctx, sqlc.CreateApiKeyParams{
 			WorkspaceID: ws, Name: k.Name, Key: k.Key, ExpireAt: tsArg(k.ExpireAt), SceneWhitelist: wl, CreatedBy: k.CreatedBy,
 		})
+		if err != nil {
+			return err
+		}
 		out = toApiKey(row)
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionApiKeyCreate, TargetType: "api_key", TargetID: idStr(row.ID), TargetName: row.Name, WorkspaceID: ws,
+			Summary: "创建虚拟密钥 " + row.Name, Detail: map[string]any{"expireAt": k.ExpireAt, "sceneWhitelist": k.SceneWhitelist},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -111,8 +118,15 @@ func (r *apiKeyRepository) Update(ctx context.Context, id int64, name string, ex
 		row, err := q.UpdateApiKey(ctx, sqlc.UpdateApiKeyParams{
 			WorkspaceID: ws, ID: id, Name: name, ExpireAt: tsArg(expireAt), SceneWhitelist: wl,
 		})
+		if err != nil {
+			return err
+		}
 		out = toApiKey(row)
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionApiKeyUpdate, TargetType: "api_key", TargetID: idStr(id), TargetName: row.Name, WorkspaceID: ws,
+			Summary: "更新虚拟密钥 " + row.Name,
+			Detail:  map[string]any{"changedFields": []string{"name", "expireAt", "sceneWhitelist"}, "name": name, "expireAt": expireAt, "sceneWhitelist": whitelist},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -126,11 +140,21 @@ func (r *apiKeyRepository) SetStatus(ctx context.Context, id int64, status strin
 		return err
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		name := ""
+		if row, err := q.GetApiKey(ctx, sqlc.GetApiKeyParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = row.Name
+		}
 		n, err := q.SetApiKeyStatus(ctx, sqlc.SetApiKeyStatusParams{WorkspaceID: ws, ID: id, Status: status})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionApiKeySetStatus, TargetType: "api_key", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: statusLabel(status) + "虚拟密钥 " + name, Detail: map[string]any{"status": status},
+		})
 	}))
 }
 
@@ -140,11 +164,21 @@ func (r *apiKeyRepository) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		name := ""
+		if row, err := q.GetApiKey(ctx, sqlc.GetApiKeyParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = row.Name
+		}
 		n, err := q.DeleteApiKey(ctx, sqlc.DeleteApiKeyParams{WorkspaceID: ws, ID: id})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionApiKeyDelete, TargetType: "api_key", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "删除虚拟密钥 " + name,
+		})
 	}))
 }
 

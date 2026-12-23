@@ -3,12 +3,14 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -92,10 +94,14 @@ func (r *modelRepository) Create(ctx context.Context, m *domain.Model) (*domain.
 			ContextLength: m.ContextLength, Capabilities: m.Capabilities, DefaultParams: dp, CreatedBy: m.CreatedBy,
 			PriceInput: m.Pricing.Input, PriceOutput: m.Pricing.Output, PriceCacheHit: m.Pricing.CacheHit, PriceCacheWrite: m.Pricing.CacheWrite,
 		})
-		if err == nil {
-			out = toModel(row)
+		if err != nil {
+			return err
 		}
-		return err
+		out = toModel(row)
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionModelCreate, TargetType: "model", TargetID: idStr(row.ID), TargetName: row.Name, WorkspaceID: ws,
+			Summary: "创建模型 " + row.Name, Detail: map[string]any{"providerId": row.ProviderID, "modelId": row.ModelID},
+		})
 	})
 	return out, mapErr(err)
 }
@@ -113,10 +119,17 @@ func (r *modelRepository) Update(ctx context.Context, id int64, name string, con
 		}
 		row, err := q.UpdateModel(ctx, sqlc.UpdateModelParams{WorkspaceID: ws, ID: id, Name: name, ContextLength: contextLength, Capabilities: capabilities, DefaultParams: dp,
 			PriceInput: pricing.Input, PriceOutput: pricing.Output, PriceCacheHit: pricing.CacheHit, PriceCacheWrite: pricing.CacheWrite})
-		if err == nil {
-			out = toModel(row)
+		if err != nil {
+			return err
 		}
-		return err
+		out = toModel(row)
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionModelUpdate, TargetType: "model", TargetID: idStr(id), TargetName: row.Name, WorkspaceID: ws,
+			Summary: "更新模型 " + row.Name,
+			Detail: map[string]any{"changedFields": []string{"name", "contextLength", "capabilities", "defaultParams", "pricing"},
+				"name": name, "contextLength": contextLength, "capabilities": capabilities,
+				"pricing": map[string]any{"input": pricing.Input, "output": pricing.Output, "cacheHit": pricing.CacheHit, "cacheWrite": pricing.CacheWrite}},
+		})
 	})
 	return out, mapErr(err)
 }
@@ -127,7 +140,18 @@ func (r *modelRepository) SetStatus(ctx context.Context, id int64, status string
 		return err
 	}
 	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
-		return q.SetModelStatus(ctx, sqlc.SetModelStatusParams{WorkspaceID: ws, ID: id, Status: status})
+		name := ""
+		if row, err := q.GetModel(ctx, sqlc.GetModelParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = row.Name
+		}
+		n, err := q.SetModelStatus(ctx, sqlc.SetModelStatusParams{WorkspaceID: ws, ID: id, Status: status})
+		if err != nil {
+			return 0, err
+		}
+		return n, auditAffected(ctx, q, n, audit.Entry{
+			Action: audit.ActionModelSetStatus, TargetType: "model", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: statusLabel(status) + "模型 " + name, Detail: map[string]any{"status": status},
+		})
 	}))
 }
 
@@ -137,7 +161,18 @@ func (r *modelRepository) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
-		return q.DeleteModel(ctx, sqlc.DeleteModelParams{WorkspaceID: ws, ID: id})
+		name := ""
+		if row, err := q.GetModel(ctx, sqlc.GetModelParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = row.Name
+		}
+		n, err := q.DeleteModel(ctx, sqlc.DeleteModelParams{WorkspaceID: ws, ID: id})
+		if err != nil {
+			return 0, err
+		}
+		return n, auditAffected(ctx, q, n, audit.Entry{
+			Action: audit.ActionModelDelete, TargetType: "model", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "删除模型 " + name,
+		})
 	}))
 }
 
@@ -158,7 +193,14 @@ func (r *modelRepository) SetStatusBatch(ctx context.Context, ids []int64, statu
 		return err
 	}
 	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
-		return q.SetModelsStatus(ctx, sqlc.SetModelsStatusParams{WorkspaceID: ws, Ids: ids, Status: status})
+		n, err := q.SetModelsStatus(ctx, sqlc.SetModelsStatusParams{WorkspaceID: ws, Ids: ids, Status: status})
+		if err != nil {
+			return 0, err
+		}
+		return n, auditAffected(ctx, q, n, audit.Entry{
+			Action: audit.ActionModelSetStatus, TargetType: "model", TargetID: "batch", WorkspaceID: ws,
+			Summary: fmt.Sprintf("批量%s %d 个模型", statusLabel(status), n), Detail: map[string]any{"status": status, "modelIds": ids, "count": n},
+		})
 	}))
 }
 

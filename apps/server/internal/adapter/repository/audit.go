@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -59,6 +60,23 @@ func recordAudit(ctx context.Context, q *sqlc.Queries, e audit.Entry) error {
 		Action: e.Action, TargetType: e.TargetType, TargetID: e.TargetID, TargetName: e.TargetName,
 		Success: !e.Failed, Summary: e.Summary, Detail: detail,
 	})
+}
+
+// auditAffected 仅在 :execrows 查询确有行受影响时记录审计，避免对“未找到”产生记录。
+func auditAffected(ctx context.Context, q *sqlc.Queries, n int64, e audit.Entry) error {
+	if n == 0 {
+		return nil
+	}
+	return recordAudit(ctx, q, e)
+}
+
+func idStr(id int64) string { return strconv.FormatInt(id, 10) }
+
+func statusLabel(status string) string {
+	if status == "active" {
+		return "启用"
+	}
+	return "禁用"
 }
 
 type auditRepository struct{ pool *pgxpool.Pool }

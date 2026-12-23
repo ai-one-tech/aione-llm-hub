@@ -9,6 +9,7 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -71,8 +72,14 @@ func (r *mcpTokenRepository) Create(ctx context.Context, t *domain.McpToken, has
 			ExpireAt: tsArg(t.ExpireAt), CreatedBy: t.CreatedBy,
 			TokenEnc: pgtype.Text{String: t.Enc, Valid: t.Enc != ""},
 		})
+		if err != nil {
+			return err
+		}
 		out = toMcpToken(row)
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionMcpTokenCreate, TargetType: "mcp_token", TargetID: idStr(row.ID), TargetName: row.Name, WorkspaceID: ws,
+			Summary: "创建 MCP 令牌 " + row.Name, Detail: map[string]any{"userId": t.UserID, "prefix": t.TokenPrefix, "expireAt": t.ExpireAt},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -86,11 +93,21 @@ func (r *mcpTokenRepository) SetStatus(ctx context.Context, id int64, status str
 		return err
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		name := ""
+		if row, err := q.GetMcpToken(ctx, sqlc.GetMcpTokenParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = row.Name
+		}
 		n, err := q.SetMcpTokenStatus(ctx, sqlc.SetMcpTokenStatusParams{WorkspaceID: ws, ID: id, Status: status})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionMcpTokenSetStatus, TargetType: "mcp_token", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: statusLabel(status) + " MCP 令牌 " + name, Detail: map[string]any{"status": status},
+		})
 	}))
 }
 
@@ -100,11 +117,21 @@ func (r *mcpTokenRepository) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		name := ""
+		if row, err := q.GetMcpToken(ctx, sqlc.GetMcpTokenParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = row.Name
+		}
 		n, err := q.DeleteMcpToken(ctx, sqlc.DeleteMcpTokenParams{WorkspaceID: ws, ID: id})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionMcpTokenDelete, TargetType: "mcp_token", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "删除 MCP 令牌 " + name,
+		})
 	}))
 }
 

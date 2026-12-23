@@ -7,6 +7,7 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -66,10 +67,14 @@ func (r *providerRepository) Create(ctx context.Context, p *domain.Provider) (*d
 		row, err := q.CreateProvider(ctx, sqlc.CreateProviderParams{
 			WorkspaceID: ws, Name: p.Name, Type: p.Type, BaseUrl: p.BaseURL, Credential: p.Credential, CreatedBy: p.CreatedBy,
 		})
-		if err == nil {
-			out = toProvider(row)
+		if err != nil {
+			return err
 		}
-		return err
+		out = toProvider(row)
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionProviderCreate, TargetType: "provider", TargetID: idStr(row.ID), TargetName: row.Name, WorkspaceID: ws,
+			Summary: "创建供应商 " + row.Name, Detail: map[string]any{"type": row.Type, "baseUrl": row.BaseUrl},
+		})
 	})
 	return out, mapErr(err)
 }
@@ -82,10 +87,18 @@ func (r *providerRepository) Update(ctx context.Context, id int64, name, baseURL
 	var out *domain.Provider
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		row, err := q.UpdateProvider(ctx, sqlc.UpdateProviderParams{WorkspaceID: ws, ID: id, Name: name, BaseUrl: baseURL, Column5: credential})
-		if err == nil {
-			out = toProvider(row)
+		if err != nil {
+			return err
 		}
-		return err
+		out = toProvider(row)
+		changed := []string{"name", "baseUrl"}
+		if credential != "" {
+			changed = append(changed, "credential")
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionProviderUpdate, TargetType: "provider", TargetID: idStr(id), TargetName: row.Name, WorkspaceID: ws,
+			Summary: "更新供应商 " + row.Name, Detail: map[string]any{"changedFields": changed, "name": name, "baseUrl": baseURL},
+		})
 	})
 	return out, mapErr(err)
 }
@@ -96,7 +109,18 @@ func (r *providerRepository) SetStatus(ctx context.Context, id int64, status str
 		return err
 	}
 	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
-		return q.SetProviderStatus(ctx, sqlc.SetProviderStatusParams{WorkspaceID: ws, ID: id, Status: status})
+		name := ""
+		if row, err := q.GetProvider(ctx, sqlc.GetProviderParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = row.Name
+		}
+		n, err := q.SetProviderStatus(ctx, sqlc.SetProviderStatusParams{WorkspaceID: ws, ID: id, Status: status})
+		if err != nil {
+			return 0, err
+		}
+		return n, auditAffected(ctx, q, n, audit.Entry{
+			Action: audit.ActionProviderSetStatus, TargetType: "provider", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: statusLabel(status) + "供应商 " + name, Detail: map[string]any{"status": status},
+		})
 	}))
 }
 
@@ -107,10 +131,22 @@ func (r *providerRepository) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	return affected(withWorkspaceN(ctx, r.pool, ws, func(q *sqlc.Queries) (int64, error) {
-		if _, err := q.DeleteModelsOfProvider(ctx, sqlc.DeleteModelsOfProviderParams{WorkspaceID: ws, ProviderID: id}); err != nil {
+		name := ""
+		if row, err := q.GetProvider(ctx, sqlc.GetProviderParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = row.Name
+		}
+		models, err := q.DeleteModelsOfProvider(ctx, sqlc.DeleteModelsOfProviderParams{WorkspaceID: ws, ProviderID: id})
+		if err != nil {
 			return 0, err
 		}
-		return q.DeleteProvider(ctx, sqlc.DeleteProviderParams{WorkspaceID: ws, ID: id})
+		n, err := q.DeleteProvider(ctx, sqlc.DeleteProviderParams{WorkspaceID: ws, ID: id})
+		if err != nil {
+			return 0, err
+		}
+		return n, auditAffected(ctx, q, n, audit.Entry{
+			Action: audit.ActionProviderDelete, TargetType: "provider", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "删除供应商 " + name, Detail: map[string]any{"modelsDeleted": models},
+		})
 	}))
 }
 
