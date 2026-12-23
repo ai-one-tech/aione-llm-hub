@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -45,9 +46,11 @@ func recordAudit(ctx context.Context, q *sqlc.Queries, e audit.Entry) error {
 		if err != nil {
 			return err
 		}
-		detail = b
+		// PG 的 text/jsonb 不接受 NUL：JSON 里的 \u0000 也会让 jsonb 入库失败
+		detail = []byte(strings.ReplaceAll(string(b), `\u0000`, ""))
 	}
-	op := reqctx.Operator(ctx)
+	e.Summary, e.TargetID, e.TargetName = stripNUL(e.Summary), stripNUL(e.TargetID), stripNUL(e.TargetName)
+	op := stripNUL(reqctx.Operator(ctx))
 	if op == "" {
 		op = audit.SourceSystem
 	}
@@ -71,6 +74,13 @@ func auditAffected(ctx context.Context, q *sqlc.Queries, n int64, e audit.Entry)
 		return nil
 	}
 	return recordAudit(ctx, q, e)
+}
+
+func stripNUL(s string) string { return strings.ReplaceAll(s, "\x00", "") }
+
+// escapeLike 转义 LIKE 通配符，使关键字按字面匹配（PG 默认转义符为反斜杠）。
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 func idStr(id int64) string { return strconv.FormatInt(id, 10) }
@@ -125,14 +135,14 @@ func (r *auditRepository) List(ctx context.Context, f domain.AuditFilter, page, 
 	q := sqlc.New(r.pool)
 	total, err := q.CountAuditLogs(ctx, sqlc.CountAuditLogsParams{
 		Operator: txtOrNull(f.Operator), Action: txtOrNull(f.Action), TargetType: txtOrNull(f.TargetType),
-		Source: txtOrNull(f.Source), Success: ok, FromAt: tsOrNull(f.From), ToAt: tsOrNull(f.To), Keyword: txtOrNull(f.Keyword),
+		Source: txtOrNull(f.Source), Success: ok, FromAt: tsOrNull(f.From), ToAt: tsOrNull(f.To), Keyword: txtOrNull(escapeLike(f.Keyword)),
 	})
 	if err != nil {
 		return nil, 0, err
 	}
 	rows, err := q.ListAuditLogs(ctx, sqlc.ListAuditLogsParams{
 		Operator: txtOrNull(f.Operator), Action: txtOrNull(f.Action), TargetType: txtOrNull(f.TargetType),
-		Source: txtOrNull(f.Source), Success: ok, FromAt: tsOrNull(f.From), ToAt: tsOrNull(f.To), Keyword: txtOrNull(f.Keyword),
+		Source: txtOrNull(f.Source), Success: ok, FromAt: tsOrNull(f.From), ToAt: tsOrNull(f.To), Keyword: txtOrNull(escapeLike(f.Keyword)),
 		Lim: int32(pageSize), Off: int32((page - 1) * pageSize),
 	})
 	if err != nil {

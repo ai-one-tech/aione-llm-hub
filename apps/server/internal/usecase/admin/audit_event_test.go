@@ -1,9 +1,11 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -274,5 +276,88 @@ func TestPurgeExpired_NothingDeletedNoEntry(t *testing.T) {
 	}
 	if len(repo.entries) != 0 {
 		t.Fatalf("没有删除任何行时不应记录: %+v", repo.entries)
+	}
+}
+
+// ---- 终审修复：I-4 / I-5 / I-6 / I-7 ----
+
+func TestEmitAudit_SurvivesCancelledContext(t *testing.T) {
+	rec := &ctxProbeRecorder{}
+	ctx, cancel := context.WithCancel(reqctx.WithOperator(context.Background(), "root"))
+	cancel() // 例如 SQL 控制台点“停止”或客户端断开
+	emitAudit(ctx, rec, audit.Entry{Action: "sql_console.exec", Summary: "x"})
+	if !rec.called || rec.ctxErr != nil {
+		t.Fatalf("审计写入不应受请求取消影响: called=%v ctxErr=%v", rec.called, rec.ctxErr)
+	}
+	if rec.operator != "root" {
+		t.Fatalf("去掉取消后 ctx 里的操作人必须保留: %q", rec.operator)
+	}
+}
+
+type ctxProbeRecorder struct {
+	called   bool
+	ctxErr   error
+	operator string
+}
+
+func (c *ctxProbeRecorder) Record(ctx context.Context, _ audit.Entry) error {
+	c.called, c.ctxErr, c.operator = true, ctx.Err(), reqctx.Operator(ctx)
+	return nil
+}
+
+func TestEmitAudit_LogsFullEntryWhenWriteFails(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	rec := &fakeRecorder{err: errors.New("db down")}
+	emitAudit(context.Background(), rec, audit.Entry{Action: "scene.import", Summary: "导入场景：成功 3 个", Detail: map[string]any{"importedCount": 3}})
+	out := buf.String()
+	if !strings.Contains(out, "scene.import") || !strings.Contains(out, "导入场景：成功 3 个") || !strings.Contains(out, "importedCount") {
+		t.Fatalf("写入失败时日志应带完整条目作兜底证据: %s", out)
+	}
+}
+
+func TestMaskSQLSecrets(t *testing.T) {
+	secret := "sk-live-abcdef1234567890"
+	masked := maskSQLSecrets("UPDATE provider SET credential='" + secret + "' WHERE id=1")
+	if strings.Contains(masked, secret) || !strings.Contains(masked, "credential") || !strings.Contains(masked, "id=1") {
+		t.Fatalf("涉及敏感列时应遮蔽字符串字面量并保留语句结构: %s", masked)
+	}
+	hash := "$2a$10$abcdefghijklmnopqrstuv"
+	if m := maskSQLSecrets("UPDATE admin_user SET password_hash = '" + hash + "'"); strings.Contains(m, hash) {
+		t.Fatalf("哈希未遮蔽: %s", m)
+	}
+	plain := "SELECT * FROM scene WHERE scene_code = 'greeting-bot-v2'"
+	if got := maskSQLSecrets(plain); got != plain {
+		t.Fatalf("不涉及敏感列的语句应原样保留: %s", got)
+	}
+}
+
+func TestSQLConsole_AuditDoesNotStoreSecretLiterals(t *testing.T) {
+	rec := &fakeRecorder{}
+	u := NewSQLConsoleUsecase(fakeSQLConsole{}).WithAudit(rec)
+	_, _ = u.Exec(context.Background(), "UPDATE provider SET credential='sk-live-abcdef1234567890'")
+	if sql, _ := rec.entries[0].Detail["sql"].(string); strings.Contains(sql, "sk-live-abcdef1234567890") {
+		t.Fatalf("审计 detail 含凭据明文: %s", sql)
+	}
+}
+
+type failingProviders struct{ port.ProviderRepository }
+
+func (failingProviders) List(context.Context) ([]domain.Provider, error) { return nil, nil }
+func (failingProviders) Create(context.Context, *domain.Provider) (*domain.Provider, error) {
+	return nil, errors.New("boom")
+}
+
+func TestImportProviders_FailureMarksAuditFailed(t *testing.T) {
+	rec := &fakeRecorder{}
+	u := NewProviderUsecase(failingProviders{}, nil, nil).WithAudit(rec)
+	data := &TransferData{Version: TransferVersion, Providers: []TransferProvider{{Name: "p", Type: "openai_compatible", BaseURL: "https://a.com/v1"}}}
+	if _, err := u.ImportProviders(context.Background(), data); err == nil {
+		t.Fatal("应返回导入错误")
+	}
+	if len(rec.entries) != 1 || !rec.entries[0].Failed {
+		t.Fatalf("导入失败的汇总必须标记为失败: %+v", rec.entries)
 	}
 }

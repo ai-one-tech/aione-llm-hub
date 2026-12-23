@@ -3,7 +3,9 @@ package admin
 import (
 	"context"
 	"log/slog"
+	"regexp"
 	"strconv"
+	"time"
 	"unicode/utf8"
 
 	"aione-llm-hub/server/internal/pkg/audit"
@@ -17,8 +19,14 @@ func emitAudit(ctx context.Context, rec port.AuditRecorder, e audit.Entry) {
 	if rec == nil {
 		return
 	}
+	// 审计不应因请求被取消（客户端断开、SQL 控制台“停止”）而丢失；保留 ctx 中的操作人等值
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if err := rec.Record(ctx, e); err != nil {
-		slog.Error("审计写入失败", "action", e.Action, "err", err)
+		// 写库失败时把完整条目落日志，作为兜底证据（批量汇总失败会让整批操作无从追溯）
+		slog.Error("审计写入失败", "action", e.Action, "summary", e.Summary, "targetType", e.TargetType,
+			"targetId", e.TargetID, "failed", e.Failed, "detail", e.Detail,
+			"operator", reqctx.Operator(ctx), "source", reqctx.Source(ctx), "err", err)
 	}
 }
 
@@ -54,4 +62,18 @@ func capList(s []string, n int) []string {
 func wsFrom(ctx context.Context) int64 {
 	id, _ := reqctx.WorkspaceID(ctx)
 	return id
+}
+
+var (
+	sqlSensitiveWord = regexp.MustCompile(`(?i)password|passwd|token|secret|credential|api_?key|hash`)
+	sqlStringLiteral = regexp.MustCompile(`'(?:[^']|'')*'`)
+)
+
+// maskSQLSecrets 保守脱敏：语句涉及敏感列/词时，把全部字符串字面量替换为 '***'，保留语句结构；
+// 不涉及敏感词的语句原样保留，避免过度破坏审计价值。
+func maskSQLSecrets(sql string) string {
+	if !sqlSensitiveWord.MatchString(sql) {
+		return sql
+	}
+	return sqlStringLiteral.ReplaceAllString(sql, "'***'")
 }

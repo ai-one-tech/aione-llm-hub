@@ -24,7 +24,10 @@ CREATE INDEX idx_audit_log_target ON audit_log (target_type, target_id);
 CREATE OR REPLACE FUNCTION audit_log_immutable() RETURNS trigger AS $$
 BEGIN
     IF current_setting('app.audit_purge', true) = 'on' THEN
-        RETURN OLD;
+        -- 仅放行 DELETE；UPDATE 即使在清理模式下也必须拒绝
+        IF TG_OP = 'DELETE' THEN
+            RETURN OLD;
+        END IF;
     END IF;
     RAISE EXCEPTION 'audit_log 只增不改';
 END;

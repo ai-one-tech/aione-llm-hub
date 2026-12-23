@@ -100,7 +100,7 @@ func (u *ProviderUsecase) ExportProviders(ctx context.Context, ids []int64) (*Tr
 }
 
 // ImportProviders 导入配置包：同名供应商覆盖更新，同 modelId 的模型覆盖更新，其余新建；整体先校验再写入。
-func (u *ProviderUsecase) ImportProviders(ctx context.Context, data *TransferData) (*ImportResult, error) {
+func (u *ProviderUsecase) ImportProviders(ctx context.Context, data *TransferData) (res *ImportResult, retErr error) {
 	if data == nil || data.Version != TransferVersion || len(data.Providers) == 0 {
 		return nil, apperr.BadRequest("导入内容格式不正确")
 	}
@@ -118,15 +118,20 @@ func (u *ProviderUsecase) ImportProviders(ctx context.Context, data *TransferDat
 		byName[p.Name] = p
 	}
 
-	res := &ImportResult{}
+	res = &ImportResult{}
 	// 逐个供应商/模型的审计静默，结束后写一条汇总（含失败中断的情况）
 	ctx, orig := reqctx.WithAuditMuted(ctx), ctx
 	defer func() {
-		emitAudit(orig, u.rec, audit.Entry{
+		e := audit.Entry{
 			Action: audit.ActionProviderTransfer, TargetType: "provider", TargetID: "batch",
 			Summary: fmt.Sprintf("导入供应商配置：%d 个供应商，%d 个模型", res.Providers, res.Models),
 			Detail:  map[string]any{"providers": res.Providers, "models": res.Models},
-		})
+		}
+		if retErr != nil {
+			e.Failed, e.Summary = true, "导入供应商配置（失败，已导入 "+fmt.Sprintf("%d 个供应商，%d 个模型", res.Providers, res.Models)+"）"
+			e.Detail["error"] = truncateText(retErr.Error(), 500)
+		}
+		emitAudit(orig, u.rec, e)
 	}()
 	for _, tp := range data.Providers {
 		name := strings.TrimSpace(tp.Name)

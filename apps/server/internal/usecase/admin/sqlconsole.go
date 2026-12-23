@@ -44,7 +44,7 @@ func (u *SQLConsoleUsecase) Exec(ctx context.Context, sql string) (*domain.SQLRe
 	res, err := u.repo.Exec(ctx, sql, sqlConsoleMaxRows)
 	// 控制台可执行任意语句，留痕便于审计；失败的语句同样记录
 	slog.Warn("sql console exec", "operator", reqctx.Operator(ctx), "ok", err == nil, "sql", truncate(sql, 500))
-	detail := map[string]any{"sql": truncateText(sql, 2000)}
+	detail := map[string]any{"sql": truncateText(maskSQLSecrets(sql), 2000)}
 	e := audit.Entry{Action: audit.ActionSQLConsoleExec, TargetType: "database", Summary: "执行 SQL", Detail: detail}
 	if res != nil {
 		detail["affected"], detail["elapsedMs"] = res.Affected, res.ElapsedMS
