@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -360,4 +361,25 @@ func TestImportProviders_FailureMarksAuditFailed(t *testing.T) {
 	if len(rec.entries) != 1 || !rec.entries[0].Failed {
 		t.Fatalf("导入失败的汇总必须标记为失败: %+v", rec.entries)
 	}
+}
+
+func TestRevealProviderCredential_RecordsAuditWithoutSecret(t *testing.T) {
+	rec := &fakeRecorder{}
+	u := NewProviderUsecase(secretProviders{}, nil, nil).WithAudit(rec)
+	p, err := u.RevealCredential(context.Background(), 1)
+	if err != nil || p.Credential != "sk-live-secret" {
+		t.Fatalf("应返回凭证: %v %+v", err, p)
+	}
+	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionProviderRevealCredential || rec.entries[0].TargetID != "1" {
+		t.Fatalf("应记录一条查看凭证审计: %+v", rec.entries)
+	}
+	if strings.Contains(rec.entries[0].Summary, "sk-live-secret") || strings.Contains(fmt.Sprint(rec.entries[0].Detail), "sk-live-secret") {
+		t.Fatal("审计不得含凭证明文")
+	}
+}
+
+type secretProviders struct{ port.ProviderRepository }
+
+func (secretProviders) Get(context.Context, int64) (*domain.Provider, error) {
+	return &domain.Provider{ID: 1, Name: "百炼", Credential: "sk-live-secret"}, nil
 }

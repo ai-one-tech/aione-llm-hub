@@ -37,6 +37,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'provider.set_status': '启停供应商',
   'provider.transfer': '导入供应商',
   'provider.sync_models': '同步远端模型',
+  'provider.reveal_credential': '查看供应商凭证',
   'model.create': '创建模型',
   'model.update': '更新模型',
   'model.delete': '删除模型',

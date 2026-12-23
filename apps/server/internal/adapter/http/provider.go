@@ -153,7 +153,7 @@ func (h *providerHandler) getProviderCredential(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, err := h.uc.GetProvider(c.Request.Context(), id)
+	p, err := h.uc.RevealCredential(c.Request.Context(), id)
 	if err != nil {
 		fail(c, err)
 		return

@@ -68,6 +68,19 @@ func (u *ProviderUsecase) GetProvider(ctx context.Context, id int64) (*domain.Pr
 	return p, mapRepoErr(err, "供应商不存在", "")
 }
 
+// RevealCredential 返回供应商凭证明文，并记录一条审计（不含凭证内容）。
+func (u *ProviderUsecase) RevealCredential(ctx context.Context, id int64) (*domain.Provider, error) {
+	p, err := u.GetProvider(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	emitAudit(ctx, u.rec, audit.Entry{
+		Action: audit.ActionProviderRevealCredential, TargetType: "provider", TargetID: idStr(id), TargetName: p.Name, WorkspaceID: wsFrom(ctx),
+		Summary: "查看供应商 " + p.Name + " 的凭证明文",
+	})
+	return p, nil
+}
+
 func (u *ProviderUsecase) CreateProvider(ctx context.Context, name, typ, baseURL, credential string) (*domain.Provider, error) {
 	name = strings.TrimSpace(name)
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
