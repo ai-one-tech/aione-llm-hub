@@ -60,11 +60,12 @@ const (
 	ActionSceneVersionArchive   = "scene_version.archive"
 	ActionSceneVersionSetStatus = "scene_version.set_status"
 
-	ActionProviderCreate    = "provider.create"
-	ActionProviderUpdate    = "provider.update"
-	ActionProviderDelete    = "provider.delete"
-	ActionProviderSetStatus = "provider.set_status"
-	ActionProviderTransfer  = "provider.transfer"
+	ActionProviderCreate     = "provider.create"
+	ActionProviderUpdate     = "provider.update"
+	ActionProviderDelete     = "provider.delete"
+	ActionProviderSetStatus  = "provider.set_status"
+	ActionProviderTransfer   = "provider.transfer"
+	ActionProviderSyncModels = "provider.sync_models"
 
 	ActionModelCreate    = "model.create"
 	ActionModelUpdate    = "model.update"

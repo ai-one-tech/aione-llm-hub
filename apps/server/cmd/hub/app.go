@@ -46,7 +46,8 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		return nil, err
 	}
 	adminUserRepo := repository.NewAdminUserRepository(pool)
-	authUC := admin.NewAuthUsecase(adminUserRepo)
+	auditRepo := repository.NewAuditRepository(pool)
+	authUC := admin.NewAuthUsecase(adminUserRepo).WithAudit(auditRepo)
 	userUC := admin.NewUserUsecase(adminUserRepo)
 	// 首次启动（用户表为空）自动创建初始管理员，随机密码仅在此处输出一次
 	// local-dev 使用固定开发密码 admin123，其余环境生成随机密码
@@ -70,10 +71,10 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 	sceneCache := cache.NewSceneCache(sceneRepo, 60*time.Second)
 	// 供应商/模型变更后清空全部 Scene 缓存
 	providerRepo, modelRepo := repository.NewProviderRepository(pool), repository.NewModelRepository(pool)
-	providerUC := admin.NewProviderUsecase(providerRepo, modelRepo, sceneCache.InvalidateAll)
+	providerUC := admin.NewProviderUsecase(providerRepo, modelRepo, sceneCache.InvalidateAll).WithAudit(auditRepo)
 	providerUC.SetModelLister(provider.NewFactory())
 	providerUC.SetProviderFactory(provider.NewFactory())
-	sceneUC := admin.NewSceneUsecase(sceneRepo, sceneCache)
+	sceneUC := admin.NewSceneUsecase(sceneRepo, sceneCache).WithAudit(auditRepo)
 	sceneUC.SetModelResolver(providerRepo, modelRepo)
 	apiKeyRepo := repository.NewApiKeyRepository(pool)
 	apiKeyCache := cache.NewApiKeyCache(apiKeyRepo, 60*time.Second)
@@ -112,7 +113,7 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 	callLogUC := admin.NewCallLogUsecase(callLogRepo)
 	usageUC := admin.NewUsageUsecase(repository.NewUsageRepository(pool))
 
-	settingsUC := admin.NewSettingsUsecase(cfg.Settings)
+	settingsUC := admin.NewSettingsUsecase(cfg.Settings).WithAudit(auditRepo)
 	settingsUC.SetApplier(rt.Apply)
 	settingsUC.SetDBPinger(db.Ping)
 
@@ -185,7 +186,7 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		CallLog:            callLogUC,
 		Usage:              usageUC,
 		Settings:           settingsUC,
-		SQLConsole:         admin.NewSQLConsoleUsecase(repository.NewSQLConsoleRepository(sqlPool, 30*time.Second)),
+		SQLConsole:         admin.NewSQLConsoleUsecase(repository.NewSQLConsoleRepository(sqlPool, 30*time.Second)).WithAudit(auditRepo),
 		EvalDataset:        evalDatasetUC,
 		EvalTask:           evalTaskUC,
 		EvalReport:         evalReportUC,

@@ -58,7 +58,7 @@ func NewRouter(d Deps) *gin.Engine {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(gin.Recovery(), httpMetrics(d.HTTPMetrics), requestID(), accessLog(), cors(d.CORSAllowedOrigins))
+	r.Use(gin.Recovery(), httpMetrics(d.HTTPMetrics), requestID(), auditContext(), accessLog(), cors(d.CORSAllowedOrigins))
 
 	r.GET("/healthz", healthz)
 	r.GET("/docs/usage.md", usageDocMarkdown) // 公开：无需登录，供 AI Agent 读取

@@ -11,6 +11,8 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/audit"
+	"aione-llm-hub/server/internal/pkg/reqctx"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -23,6 +25,29 @@ const dummyHash = "$2a$10$7EqJtq98hPqEX7fNZaFWoOa5G0v8ZQ9m5q9Qm5uQ0Z1o3m0b8Qe4W"
 // AuthUsecase 管理端登录用例；账号存于 admin_user 表。
 type AuthUsecase struct {
 	repo port.AdminUserRepository
+	rec  port.AuditRecorder
+}
+
+// WithAudit 注入审计记录器；未注入时不记录登录/登出事件。
+func (u *AuthUsecase) WithAudit(rec port.AuditRecorder) *AuthUsecase {
+	u.rec = rec
+	return u
+}
+
+// loginFailed 记录登录失败。账号不存在与密码错误使用完全相同的摘要，operator 为尝试的账号名（截断 64 字符）。
+func (u *AuthUsecase) loginFailed(ctx context.Context, identifier string, detail map[string]any) {
+	ctx = reqctx.WithOperator(ctx, clip(identifier, 64))
+	emitAudit(ctx, u.rec, audit.Entry{
+		Action: audit.ActionLoginFailed, TargetType: "user", TargetName: clip(identifier, 64),
+		Summary: "登录失败", Failed: true, Detail: detail,
+	})
+}
+
+// RecordLogout 记录登出（会话由 HTTP 层校验后传入账号名）。
+func (u *AuthUsecase) RecordLogout(ctx context.Context, username string) {
+	emitAudit(reqctx.WithOperator(ctx, username), u.rec, audit.Entry{
+		Action: audit.ActionLogout, TargetType: "user", TargetName: username, Summary: "退出登录",
+	})
 }
 
 func NewAuthUsecase(repo port.AdminUserRepository) *AuthUsecase {
@@ -39,18 +64,24 @@ func (u *AuthUsecase) Login(ctx context.Context, identifier, password string) (*
 	}
 	if errors.Is(err, domain.ErrNotFound) {
 		_ = bcrypt.CompareHashAndPassword([]byte(dummyHash), []byte(password))
+		u.loginFailed(ctx, identifier, nil)
 		return nil, apperr.Unauthorized("用户名或密码错误")
 	}
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
+		u.loginFailed(ctx, identifier, nil)
 		return nil, apperr.Unauthorized("用户名或密码错误")
 	}
 	if user.Status != domain.StatusActive {
+		u.loginFailed(ctx, identifier, map[string]any{"reason": "账号已停用"})
 		return nil, apperr.Forbidden("账号已停用")
 	}
 	_ = u.repo.TouchLogin(ctx, user.ID) // 最近登录时间仅作展示，失败不影响登录
+	emitAudit(reqctx.WithOperatorID(reqctx.WithOperator(ctx, user.Username), user.ID), u.rec, audit.Entry{
+		Action: audit.ActionLoginSuccess, TargetType: "user", TargetID: idStr(user.ID), TargetName: user.Username, Summary: "登录成功",
+	})
 	return user, nil
 }
 

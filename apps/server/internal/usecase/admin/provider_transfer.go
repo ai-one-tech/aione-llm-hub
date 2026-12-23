@@ -7,6 +7,7 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/pkg/reqctx"
 )
 
@@ -118,6 +119,15 @@ func (u *ProviderUsecase) ImportProviders(ctx context.Context, data *TransferDat
 	}
 
 	res := &ImportResult{}
+	// 逐个供应商/模型的审计静默，结束后写一条汇总（含失败中断的情况）
+	ctx, orig := reqctx.WithAuditMuted(ctx), ctx
+	defer func() {
+		emitAudit(orig, u.rec, audit.Entry{
+			Action: audit.ActionProviderTransfer, TargetType: "provider", TargetID: "batch",
+			Summary: fmt.Sprintf("导入供应商配置：%d 个供应商，%d 个模型", res.Providers, res.Models),
+			Detail:  map[string]any{"providers": res.Providers, "models": res.Models},
+		})
+	}()
 	for _, tp := range data.Providers {
 		name := strings.TrimSpace(tp.Name)
 		baseURL := strings.TrimRight(strings.TrimSpace(tp.BaseURL), "/")

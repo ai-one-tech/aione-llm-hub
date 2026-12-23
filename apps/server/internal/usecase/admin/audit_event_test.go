@@ -1,0 +1,225 @@
+package admin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"aione-llm-hub/server/internal/domain"
+	"aione-llm-hub/server/internal/pkg/audit"
+	"aione-llm-hub/server/internal/pkg/reqctx"
+	"aione-llm-hub/server/internal/usecase/port"
+)
+
+// fakeRecorder 收集审计事件，并记下写入时 context 里的操作人与来源。
+type fakeRecorder struct {
+	entries []audit.Entry
+	ops     []string
+	sources []string
+	err     error
+}
+
+func (f *fakeRecorder) Record(ctx context.Context, e audit.Entry) error {
+	f.entries = append(f.entries, e)
+	f.ops = append(f.ops, reqctx.Operator(ctx))
+	f.sources = append(f.sources, reqctx.Source(ctx))
+	return f.err
+}
+
+func authWithUser(t *testing.T, rec *fakeRecorder) *AuthUsecase {
+	t.Helper()
+	users := newFakeUsers()
+	hash, _ := bcrypt.GenerateFromPassword([]byte("right-pass"), bcrypt.MinCost)
+	if _, err := users.Create(context.Background(), "alice", "A", string(hash), "t", false); err != nil {
+		t.Fatal(err)
+	}
+	return NewAuthUsecase(users).WithAudit(rec)
+}
+
+func TestLogin_FailedRecordsAudit(t *testing.T) {
+	rec := &fakeRecorder{}
+	u := authWithUser(t, rec)
+	ctx := context.Background()
+
+	long := strings.Repeat("x", 200)
+	_, _ = u.Login(ctx, "nobody", "whatever")  // 账号不存在
+	_, _ = u.Login(ctx, "alice", "wrong-pass") // 密码错误
+	_, _ = u.Login(ctx, long, "whatever")      // 超长账号名
+
+	if len(rec.entries) != 3 {
+		t.Fatalf("want 3 entries, got %d", len(rec.entries))
+	}
+	for _, e := range rec.entries {
+		if e.Action != audit.ActionLoginFailed || !e.Failed {
+			t.Fatalf("应为失败的 login_failed: %+v", e)
+		}
+	}
+	if rec.entries[0].Summary != rec.entries[1].Summary {
+		t.Fatalf("账号不存在与密码错误的摘要必须一致: %q vs %q", rec.entries[0].Summary, rec.entries[1].Summary)
+	}
+	if rec.ops[0] != "nobody" || rec.ops[1] != "alice" {
+		t.Fatalf("operator 应为尝试的账号名: %v", rec.ops)
+	}
+	if len(rec.ops[2]) != 64 {
+		t.Fatalf("超长账号名应截断到 64: len=%d", len(rec.ops[2]))
+	}
+}
+
+func TestLogin_SuccessRecordsAudit(t *testing.T) {
+	rec := &fakeRecorder{}
+	u := authWithUser(t, rec)
+	if _, err := u.Login(context.Background(), "alice", "right-pass"); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionLoginSuccess || rec.ops[0] != "alice" {
+		t.Fatalf("entries=%+v ops=%v", rec.entries, rec.ops)
+	}
+}
+
+func TestLogin_AuditFailureDoesNotBlockLogin(t *testing.T) {
+	rec := &fakeRecorder{err: errors.New("db down")}
+	u := authWithUser(t, rec)
+	if _, err := u.Login(context.Background(), "alice", "right-pass"); err != nil {
+		t.Fatalf("登录审计写入失败不应影响登录: %v", err)
+	}
+}
+
+type fakeSQLConsole struct{ err error }
+
+func (f fakeSQLConsole) Exec(context.Context, string, int) (*domain.SQLResult, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &domain.SQLResult{Affected: 3}, nil
+}
+
+func TestSQLConsole_FailedSQLStillAudited(t *testing.T) {
+	rec := &fakeRecorder{}
+	u := NewSQLConsoleUsecase(fakeSQLConsole{err: errors.New("syntax error")}).WithAudit(rec)
+	ctx := reqctx.WithOperator(context.Background(), "root")
+	if _, err := u.Exec(ctx, "DELETE FROM nothing"); err == nil {
+		t.Fatal("应返回执行错误")
+	}
+	if len(rec.entries) != 1 {
+		t.Fatalf("失败的 SQL 也必须记录: %d", len(rec.entries))
+	}
+	e := rec.entries[0]
+	if e.Action != audit.ActionSQLConsoleExec || !e.Failed || rec.sources[0] != audit.SourceSQLConsole {
+		t.Fatalf("entry=%+v source=%v", e, rec.sources)
+	}
+	if e.Detail["sql"] != "DELETE FROM nothing" {
+		t.Fatalf("detail 应含 SQL 原文: %v", e.Detail)
+	}
+}
+
+func TestSQLConsole_TruncatesLongSQL(t *testing.T) {
+	rec := &fakeRecorder{}
+	u := NewSQLConsoleUsecase(fakeSQLConsole{}).WithAudit(rec)
+	_, _ = u.Exec(context.Background(), "SELECT '"+strings.Repeat("a", 5000)+"'")
+	if got := rec.entries[0].Detail["sql"].(string); len(got) > 2003 {
+		t.Fatalf("SQL 应截断到 2000 字符(+省略号): len=%d", len(got))
+	}
+}
+
+func TestSettingsUpdate_AuditHidesSensitiveValue(t *testing.T) {
+	rec := &fakeRecorder{}
+	u := NewSettingsUsecase(newFake()).WithAudit(rec)
+	_, err := u.Update(context.Background(), map[string]string{
+		"LOG_LEVEL": "debug", "SESSION_SECRET": "brand-new-secret-value",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionSettingUpdate {
+		t.Fatalf("entries=%+v", rec.entries)
+	}
+	dump := rec.entries[0].Summary + " " + toJSON(rec.entries[0].Detail)
+	if strings.Contains(dump, "brand-new-secret-value") || strings.Contains(dump, "abcdefghijklmnop") {
+		t.Fatalf("审计内容含敏感值: %s", dump)
+	}
+	if !strings.Contains(dump, "SESSION_SECRET") || !strings.Contains(dump, "LOG_LEVEL") {
+		t.Fatalf("应记录被修改的键名: %s", dump)
+	}
+}
+
+func toJSON(m map[string]any) string {
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+// 记录 Create 调用时 context 是否处于逐条审计静默状态。
+type mutedScenes struct {
+	xferScenes
+	mutedSeen []bool
+}
+
+func (m *mutedScenes) Create(ctx context.Context, s *domain.Scene) (*domain.Scene, error) {
+	m.mutedSeen = append(m.mutedSeen, reqctx.AuditMuted(ctx))
+	return m.xferScenes.Create(ctx, s)
+}
+
+func TestSceneImport_MutesPerItemAndRecordsOneSummary(t *testing.T) {
+	repo := &mutedScenes{}
+	rec := &fakeRecorder{}
+	u := NewSceneUsecase(repo, noopInv{}).WithAudit(rec)
+	u.SetModelResolver(xferProviders{}, xferModels{})
+	d := xferData(ModelRef{Type: "openai_compatible", BaseURL: "https://a.com/v1", ModelID: "gpt-x"}, "imp1")
+	res, err := u.Import(reqctx.WithOperator(context.Background(), "root"), d)
+	if err != nil || len(res.Imported) != 1 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if len(repo.mutedSeen) != 1 || !repo.mutedSeen[0] {
+		t.Fatalf("导入时逐条审计必须静默: %v", repo.mutedSeen)
+	}
+	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionSceneImport {
+		t.Fatalf("应只有一条 scene.import 汇总: %+v", rec.entries)
+	}
+	if rec.entries[0].Detail["imported"] == nil {
+		t.Fatalf("汇总应带已导入编码: %v", rec.entries[0].Detail)
+	}
+}
+
+type syncProviders struct{ port.ProviderRepository }
+
+func (syncProviders) Get(context.Context, int64) (*domain.Provider, error) {
+	return &domain.Provider{ID: 1, Type: "openai_compatible", BaseURL: "https://a", Status: domain.StatusActive}, nil
+}
+
+type syncModels struct {
+	fakeModels
+	muted []bool
+}
+
+func (m *syncModels) Create(ctx context.Context, x *domain.Model) (*domain.Model, error) {
+	m.muted = append(m.muted, reqctx.AuditMuted(ctx))
+	return x, nil
+}
+
+type fixedLister struct{}
+
+func (fixedLister) ListModels(context.Context, string, string, string) ([]port.RemoteModel, error) {
+	return []port.RemoteModel{{ID: "a", Name: "a"}, {ID: "b", Name: "b"}, {ID: "c", Name: "c"}}, nil
+}
+
+func TestSyncRemoteModels_MutesPerModelAndRecordsOneSummary(t *testing.T) {
+	rec := &fakeRecorder{}
+	sm := &syncModels{}
+	u := NewProviderUsecase(syncProviders{}, sm, nil).WithAudit(rec)
+	u.SetModelLister(fixedLister{})
+	res, err := u.SyncRemoteModels(context.Background(), 1)
+	if err != nil || res.Added != 3 {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	for _, m := range sm.muted {
+		if !m {
+			t.Fatalf("同步时逐个模型的审计必须静默: %v", sm.muted)
+		}
+	}
+	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionProviderSyncModels || rec.entries[0].Detail["added"] != 3 {
+		t.Fatalf("应只有一条 sync 汇总: %+v", rec.entries)
+	}
+}

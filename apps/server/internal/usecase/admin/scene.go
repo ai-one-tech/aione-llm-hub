@@ -40,6 +40,13 @@ type SceneUsecase struct {
 	// 导入导出时在模型 ID 与供应商定位信息间转换，由 SetModelResolver 注入。
 	providers port.ProviderRepository
 	models    port.ModelRepository
+	rec       port.AuditRecorder
+}
+
+// WithAudit 注入审计记录器（用于导入汇总）。
+func (u *SceneUsecase) WithAudit(rec port.AuditRecorder) *SceneUsecase {
+	u.rec = rec
+	return u
 }
 
 func NewSceneUsecase(repo port.SceneRepository, cache port.SceneInvalidator) *SceneUsecase {

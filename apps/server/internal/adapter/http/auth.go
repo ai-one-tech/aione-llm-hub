@@ -98,6 +98,9 @@ func (h *authHandler) startSession(c *gin.Context, username string, isSuper bool
 //	@Success	204
 //	@Router		/api/admin/auth/logout [post]
 func (h *authHandler) logout(c *gin.Context) {
+	if name, ok := c.Get(usernameKey); ok {
+		h.uc.RecordLogout(c.Request.Context(), name.(string))
+	}
 	h.setCookie(c, "", -1)
 	c.Status(204)
 }

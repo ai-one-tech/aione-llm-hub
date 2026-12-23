@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/pkg/mask"
 	"aione-llm-hub/server/internal/pkg/reqctx"
 	"aione-llm-hub/server/internal/usecase/port"
@@ -50,6 +51,13 @@ type SettingsUsecase struct {
 	mu      sync.Mutex // 串行化更新
 	applier func(key, value string)
 	pinger  func(ctx context.Context, url string) error
+	rec     port.AuditRecorder
+}
+
+// WithAudit 注入审计记录器。
+func (u *SettingsUsecase) WithAudit(rec port.AuditRecorder) *SettingsUsecase {
+	u.rec = rec
+	return u
 }
 
 func NewSettingsUsecase(store port.SettingsStore) *SettingsUsecase {
@@ -196,6 +204,24 @@ func (u *SettingsUsecase) audit(ctx context.Context, cur map[string]port.Setting
 	sort.Strings(plain)
 	sort.Strings(secret)
 	slog.Info("系统设置已修改", "operator", reqctx.Operator(ctx), "changes", plain, "sensitive_keys", secret)
+
+	// 审计：敏感参数只记键名，不记新旧值
+	values := map[string]any{}
+	for k, val := range changes {
+		if !cur[k].Sensitive {
+			values[k] = map[string]any{"from": cur[k].Value, "to": val}
+		}
+	}
+	changed := make([]string, 0, len(changes))
+	for k := range changes {
+		changed = append(changed, k)
+	}
+	sort.Strings(changed)
+	emitAudit(ctx, u.rec, audit.Entry{
+		Action: audit.ActionSettingUpdate, TargetType: "setting", TargetName: strings.Join(changed, ","),
+		Summary: "修改系统设置：" + strings.Join(changed, "、"),
+		Detail:  map[string]any{"changedSettings": changed, "values": values, "maskedSettings": secret},
+	})
 }
 
 func hasPlaceholder(key, val string) bool {

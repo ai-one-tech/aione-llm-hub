@@ -7,6 +7,7 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/pkg/reqctx"
 	"aione-llm-hub/server/internal/usecase/port"
 )
@@ -282,8 +283,17 @@ func (u *SceneUsecase) Import(ctx context.Context, data *SceneTransferData) (*Sc
 		res.Skipped = []SceneImportSkipped{}
 		return res, nil
 	}
+	// 逐个场景/版本的审计静默，导入结束后写一条汇总
+	mctx := reqctx.WithAuditMuted(ctx)
+	defer func() {
+		emitAudit(ctx, u.rec, audit.Entry{
+			Action: audit.ActionSceneImport, TargetType: "scene", TargetID: "batch",
+			Summary: fmt.Sprintf("导入场景：成功 %d 个，跳过 %d 个", len(res.Imported), len(res.Skipped)),
+			Detail:  map[string]any{"imported": capList(res.Imported, 200), "importedCount": len(res.Imported), "skippedCount": len(res.Skipped)},
+		})
+	}()
 	for _, s := range todo {
-		if _, err := u.importScene(ctx, s, idx); err != nil {
+		if _, err := u.importScene(mctx, s, idx); err != nil {
 			reason := "导入失败"
 			if ae := apperr.As(err); ae.Status != 500 {
 				reason = ae.Message

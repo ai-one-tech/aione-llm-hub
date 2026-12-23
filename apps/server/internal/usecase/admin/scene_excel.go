@@ -13,6 +13,8 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/audit"
+	"aione-llm-hub/server/internal/pkg/reqctx"
 )
 
 // Excel 模板布局：第 1 行为各列填写说明，第 2 行为表头，第 3 行起为数据（一行 = 一个场景 + 其生效版本）。
@@ -471,13 +473,22 @@ func (u *SceneUsecase) ImportExcel(ctx context.Context, r io.Reader, mappings []
 	if !commit || rep.Errors > 0 {
 		return rep, nil
 	}
+	mctx := reqctx.WithAuditMuted(ctx) // 逐个场景审计静默，结束后写一条汇总
+	var importedCodes []string
+	defer func() {
+		emitAudit(ctx, u.rec, audit.Entry{
+			Action: audit.ActionSceneImport, TargetType: "scene", TargetID: "batch",
+			Summary: fmt.Sprintf("Excel 导入场景：成功 %d 个，失败 %d 个", rep.Imported, rep.Errors),
+			Detail:  map[string]any{"imported": capList(importedCodes, 200), "importedCount": rep.Imported, "errorCount": rep.Errors, "format": "excel"},
+		})
+	}()
 	for i := range rep.Rows {
 		res := &rep.Rows[i]
 		x, ok := todo[res.Row]
 		if !ok {
 			continue
 		}
-		code, err := u.importScene(ctx, x.item, idx)
+		code, err := u.importScene(mctx, x.item, idx)
 		if err != nil {
 			res.Status, res.Reason = "failed", "导入失败"
 			if ae := apperr.As(err); ae.Status != 500 {
@@ -488,6 +499,7 @@ func (u *SceneUsecase) ImportExcel(ctx context.Context, r io.Reader, mappings []
 			continue
 		}
 		res.Status, res.SceneCode = "imported", code
+		importedCodes = append(importedCodes, code)
 		rep.Imported++
 	}
 	return rep, nil

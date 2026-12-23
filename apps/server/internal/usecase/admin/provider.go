@@ -11,6 +11,7 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/pkg/apperr"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/pkg/reqctx"
 	"aione-llm-hub/server/internal/usecase/port"
 )
@@ -22,6 +23,13 @@ type ProviderUsecase struct {
 	onChange  func() // 供应商/模型变更后用于使网关缓存失效，可为空
 	lister    port.ModelLister
 	factory   port.ProviderFactory
+	rec       port.AuditRecorder
+}
+
+// WithAudit 注入审计记录器（用于导入汇总）。
+func (u *ProviderUsecase) WithAudit(rec port.AuditRecorder) *ProviderUsecase {
+	u.rec = rec
+	return u
 }
 
 func NewProviderUsecase(p port.ProviderRepository, m port.ModelRepository, onChange func()) *ProviderUsecase {
@@ -265,12 +273,24 @@ func (u *ProviderUsecase) SyncRemoteModels(ctx context.Context, providerID int64
 		have[m.ModelID] = true
 	}
 	res := &SyncResult{}
+	// 逐个模型的审计静默，结束后若有新增则写一条汇总
+	mctx := reqctx.WithAuditMuted(ctx)
+	defer func() {
+		if res.Added == 0 {
+			return
+		}
+		emitAudit(ctx, u.rec, audit.Entry{
+			Action: audit.ActionProviderSyncModels, TargetType: "provider", TargetID: idStr(providerID), TargetName: p.Name, WorkspaceID: wsFrom(ctx),
+			Summary: fmt.Sprintf("同步供应商 %s 的远端模型：新增 %d 个", p.Name, res.Added),
+			Detail:  map[string]any{"added": res.Added, "existing": res.Existing},
+		})
+	}()
 	for _, r := range remote {
 		if have[r.ID] {
 			res.Existing++
 			continue
 		}
-		_, err := u.models.Create(ctx, &domain.Model{
+		_, err := u.models.Create(mctx, &domain.Model{
 			ProviderID: providerID, Name: r.Name, ModelID: r.ID, TaskType: domain.TaskTypeChat,
 			Capabilities: []string{}, CreatedBy: reqctx.Operator(ctx),
 		})
