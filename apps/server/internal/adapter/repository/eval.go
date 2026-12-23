@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -12,6 +13,7 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -108,7 +110,13 @@ func (r *evalDatasetRepository) Create(ctx context.Context, d *domain.EvalDatase
 		id, err = q.CreateEvalDataset(ctx, sqlc.CreateEvalDatasetParams{
 			WorkspaceID: ws, SceneID: d.SceneID, Name: d.Name, Description: d.Description, CreatedBy: d.CreatedBy,
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalDatasetCreate, TargetType: "eval_dataset", TargetID: idStr(id), TargetName: d.Name, WorkspaceID: ws,
+			Summary: "创建评测集 " + d.Name, Detail: map[string]any{"sceneId": d.SceneID},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -123,10 +131,16 @@ func (r *evalDatasetRepository) Update(ctx context.Context, id int64, name, desc
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		n, err := q.UpdateEvalDataset(ctx, sqlc.UpdateEvalDatasetParams{WorkspaceID: ws, ID: id, Name: name, Description: description})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalDatasetUpdate, TargetType: "eval_dataset", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "更新评测集 " + name, Detail: map[string]any{"changedFields": []string{"name", "description"}, "description": description},
+		})
 	}))
 }
 
@@ -136,11 +150,21 @@ func (r *evalDatasetRepository) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		name := ""
+		if d, err := q.GetEvalDataset(ctx, sqlc.GetEvalDatasetParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = d.Name
+		}
 		n, err := q.DeleteEvalDataset(ctx, sqlc.DeleteEvalDatasetParams{WorkspaceID: ws, ID: id})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalDatasetDelete, TargetType: "eval_dataset", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "删除评测集 " + name,
+		})
 	}))
 }
 
@@ -295,7 +319,12 @@ func (r *evalDatasetRepository) AddItems(ctx context.Context, datasetID int64, i
 			}
 			added += int(n)
 		}
-		return nil
+		// 一次调用只记一条汇总（导入也经此处），不逐条展开
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalItemCreate, TargetType: "eval_dataset", TargetID: idStr(datasetID), WorkspaceID: ws,
+			Summary: fmt.Sprintf("向评测集 #%d 添加样本（提交 %d 条，新增 %d 条）", datasetID, len(items), added),
+			Detail:  map[string]any{"submitted": len(items), "added": added},
+		})
 	})
 	if err != nil {
 		return 0, mapErr(err)
@@ -317,10 +346,16 @@ func (r *evalDatasetRepository) UpdateItem(ctx context.Context, datasetID int64,
 		n, err := q.UpdateEvalItem(ctx, sqlc.UpdateEvalItemParams{
 			WorkspaceID: ws, DatasetID: datasetID, ID: it.ID, Input: in, ExpectedOutput: jsonOrNil(it.ExpectedOutput), Tags: tags, InputHash: it.InputHash,
 		})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalItemUpdate, TargetType: "eval_dataset_item", TargetID: idStr(it.ID), WorkspaceID: ws,
+			Summary: fmt.Sprintf("更新评测集 #%d 的样本 #%d", datasetID, it.ID), Detail: map[string]any{"datasetId": datasetID},
+		})
 	}))
 }
 
@@ -331,10 +366,16 @@ func (r *evalDatasetRepository) DeleteItem(ctx context.Context, datasetID, itemI
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		n, err := q.DeleteEvalItem(ctx, sqlc.DeleteEvalItemParams{WorkspaceID: ws, DatasetID: datasetID, ID: itemID})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalItemDelete, TargetType: "eval_dataset_item", TargetID: idStr(itemID), WorkspaceID: ws,
+			Summary: fmt.Sprintf("删除评测集 #%d 的样本 #%d", datasetID, itemID), Detail: map[string]any{"datasetId": datasetID},
+		})
 	}))
 }
 
@@ -399,7 +440,10 @@ func (r *evalTaskRepository) Create(ctx context.Context, t *domain.EvalTask, can
 			}
 			outC = append(outC, toEvalCandidate(cr))
 		}
-		return nil
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalTaskCreate, TargetType: "eval_task", TargetID: idStr(row.ID), TargetName: t.Name, WorkspaceID: ws,
+			Summary: "创建评测任务 " + t.Name, Detail: map[string]any{"datasetId": t.DatasetID, "sceneId": t.SceneID, "candidates": len(cands)},
+		})
 	})
 	if err != nil {
 		return nil, nil, mapErr(err)
@@ -504,7 +548,12 @@ func (r *evalTaskRepository) Start(ctx context.Context, id int64) (bool, error) 
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		var err error
 		n, err = q.StartEvalTask(ctx, sqlc.StartEvalTaskParams{WorkspaceID: ws, ID: id})
-		return err
+		if err != nil {
+			return err
+		}
+		return auditAffected(ctx, q, n, audit.Entry{
+			Action: audit.ActionEvalTaskStart, TargetType: "eval_task", TargetID: idStr(id), WorkspaceID: ws, Summary: fmt.Sprintf("启动评测任务 #%d", id),
+		})
 	})
 	return n > 0, mapErr(err)
 }
@@ -518,7 +567,12 @@ func (r *evalTaskRepository) Cancel(ctx context.Context, id int64) (bool, error)
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		var err error
 		n, err = q.CancelEvalTask(ctx, sqlc.CancelEvalTaskParams{WorkspaceID: ws, ID: id})
-		return err
+		if err != nil {
+			return err
+		}
+		return auditAffected(ctx, q, n, audit.Entry{
+			Action: audit.ActionEvalTaskCancel, TargetType: "eval_task", TargetID: idStr(id), WorkspaceID: ws, Summary: fmt.Sprintf("取消评测任务 #%d", id),
+		})
 	})
 	return n > 0, mapErr(err)
 }
@@ -535,11 +589,21 @@ func (r *evalTaskRepository) Delete(ctx context.Context, id int64) error {
 		if err := q.SoftDeleteEvalCandidates(ctx, sqlc.SoftDeleteEvalCandidatesParams{WorkspaceID: ws, TaskID: id}); err != nil {
 			return err
 		}
+		name := ""
+		if t, err := q.GetEvalTask(ctx, sqlc.GetEvalTaskParams{WorkspaceID: ws, ID: id}); err == nil {
+			name = t.Name
+		}
 		n, err := q.SoftDeleteEvalTask(ctx, sqlc.SoftDeleteEvalTaskParams{WorkspaceID: ws, ID: id})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalTaskDelete, TargetType: "eval_task", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "删除评测任务 " + name,
+		})
 	}))
 }
 
@@ -552,10 +616,17 @@ func (r *evalTaskRepository) SetCandidatePublished(ctx context.Context, taskID, 
 		n, err := q.SetEvalCandidatePublished(ctx, sqlc.SetEvalCandidatePublishedParams{
 			WorkspaceID: ws, TaskID: taskID, ID: candidateID, PublishedVersionID: pgtype.Int8{Int64: versionID, Valid: true},
 		})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalCandidatePublish, TargetType: "eval_candidate", TargetID: idStr(candidateID), WorkspaceID: ws,
+			Summary: fmt.Sprintf("发布评测任务 #%d 的候选 #%d 为场景版本 #%d", taskID, candidateID, versionID),
+			Detail:  map[string]any{"taskId": taskID, "versionId": versionID},
+		})
 	}))
 }
 
@@ -761,7 +832,10 @@ func (r *evalResultRepository) SetManual(ctx context.Context, taskID, id int64, 
 			return err
 		}
 		out = toEvalResult(x)
-		return nil
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionEvalResultSetScore, TargetType: "eval_result", TargetID: idStr(id), WorkspaceID: ws,
+			Summary: fmt.Sprintf("人工评分：评测任务 #%d 的结果 #%d", taskID, id), Detail: map[string]any{"taskId": taskID, "score": score, "note": note},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)

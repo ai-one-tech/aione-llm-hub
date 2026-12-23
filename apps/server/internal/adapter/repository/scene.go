@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -11,6 +12,7 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/pkg/reqctx"
 	"aione-llm-hub/server/internal/usecase/port"
 )
@@ -124,8 +126,14 @@ func (r *sceneRepository) Create(ctx context.Context, s *domain.Scene) (*domain.
 		row, err := q.CreateScene(ctx, sqlc.CreateSceneParams{
 			WorkspaceID: ws, SceneCode: s.Code, Name: s.Name, Description: s.Description, TaskType: s.TaskType, CreatedBy: s.CreatedBy,
 		})
+		if err != nil {
+			return err
+		}
 		out = toScene(row)
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionSceneCreate, TargetType: "scene", TargetID: idStr(row.ID), TargetName: s.Name, WorkspaceID: ws,
+			Summary: "创建场景 " + s.Name, Detail: map[string]any{"code": s.Code, "taskType": s.TaskType},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -141,8 +149,15 @@ func (r *sceneRepository) Update(ctx context.Context, id int64, code, name, desc
 	var out domain.Scene
 	err = withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
 		row, err := q.UpdateScene(ctx, sqlc.UpdateSceneParams{WorkspaceID: ws, ID: id, Name: name, Description: description, SceneCode: code})
+		if err != nil {
+			return err
+		}
 		out = toScene(row)
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionSceneUpdate, TargetType: "scene", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "更新场景 " + name,
+			Detail:  map[string]any{"changedFields": []string{"code", "name", "description"}, "code": code, "name": name, "description": description},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -156,11 +171,21 @@ func (r *sceneRepository) Delete(ctx context.Context, id int64) error {
 		return err
 	}
 	return mapErr(withWorkspace(ctx, r.pool, ws, func(q *sqlc.Queries) error {
+		name, code := "", ""
+		if row, err := q.GetScene(ctx, sqlc.GetSceneParams{WorkspaceID: ws, ID: id}); err == nil {
+			name, code = row.Name, row.SceneCode
+		}
 		n, err := q.DeleteScene(ctx, sqlc.DeleteSceneParams{WorkspaceID: ws, ID: id})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionSceneDelete, TargetType: "scene", TargetID: idStr(id), TargetName: name, WorkspaceID: ws,
+			Summary: "删除场景 " + name, Detail: map[string]any{"code": code},
+		})
 	}))
 }
 
@@ -211,7 +236,14 @@ func (r *sceneRepository) CreateVersion(ctx context.Context, sceneID int64, v *d
 			return err
 		}
 		out, err = toVersion(row)
-		return err
+		if err != nil {
+			return err
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionSceneVersionCreate, TargetType: "scene_version", TargetID: idStr(row.ID), TargetName: fmt.Sprintf("v%d", no), WorkspaceID: ws,
+			Summary: fmt.Sprintf("为场景 #%d 创建版本 v%d", sceneID, no),
+			Detail:  map[string]any{"sceneId": sceneID, "versionNo": no, "modelId": v.ModelID, "remark": v.Remark},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -245,7 +277,16 @@ func (r *sceneRepository) UpdateVersion(ctx context.Context, sceneID, versionID 
 			return err
 		}
 		out, err = toVersion(row)
-		return err
+		if err != nil {
+			return err
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionSceneVersionUpdate, TargetType: "scene_version", TargetID: idStr(versionID), TargetName: fmt.Sprintf("v%d", row.VersionNo), WorkspaceID: ws,
+			Summary: fmt.Sprintf("更新场景 #%d 的版本 v%d", sceneID, row.VersionNo),
+			Detail: map[string]any{"sceneId": sceneID, "versionNo": row.VersionNo,
+				"changedFields": []string{"messages", "variables", "params", "modelId", "fallbackModelId", "timeoutMs", "retryTimes", "remark"},
+				"modelId":       v.ModelID, "remark": v.Remark},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -305,10 +346,16 @@ func (r *sceneRepository) ArchiveVersion(ctx context.Context, sceneID, versionID
 		n, err := q.SetSceneVersionStatus(ctx, sqlc.SetSceneVersionStatusParams{
 			WorkspaceID: ws, SceneID: sceneID, ID: versionID, Status: domain.VersionArchived,
 		})
-		if err == nil && n == 0 {
+		if err != nil {
+			return err
+		}
+		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionSceneVersionArchive, TargetType: "scene_version", TargetID: idStr(versionID), WorkspaceID: ws,
+			Summary: fmt.Sprintf("归档场景 #%d 的版本 #%d", sceneID, versionID), Detail: map[string]any{"sceneId": sceneID},
+		})
 	}))
 }
 
@@ -336,8 +383,19 @@ func (r *sceneRepository) Activate(ctx context.Context, sceneID, versionID int64
 		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return q.InsertSceneActivation(ctx, sqlc.InsertSceneActivationParams{
+		if err := q.InsertSceneActivation(ctx, sqlc.InsertSceneActivationParams{
 			WorkspaceID: ws, SceneID: sceneID, FromVersionID: from, ToVersionID: versionID, Operator: operator,
+		}); err != nil {
+			return err
+		}
+		var fromID any
+		if from.Valid {
+			fromID = from.Int64
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionSceneVersionActivate, TargetType: "scene", TargetID: idStr(sceneID), WorkspaceID: ws,
+			Summary: fmt.Sprintf("切换场景 #%d 的生效版本为 #%d", sceneID, versionID),
+			Detail:  map[string]any{"fromVersionId": fromID, "toVersionId": versionID},
 		})
 	}))
 }

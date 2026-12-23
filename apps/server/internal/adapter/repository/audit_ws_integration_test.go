@@ -107,3 +107,32 @@ func TestApiKeyCreate_AuditNoPlaintext(t *testing.T) {
 		t.Fatalf("api_key.create 应恰有一条且不含明文: %v", rows)
 	}
 }
+
+func TestActivateSceneVersion_SingleAuditEntry(t *testing.T) {
+	ctx, ws := auditTestCtx(t)
+	pool := testPool(t)
+	prov, err := NewProviderRepository(pool).Create(ctx, &domain.Provider{Name: "sp", Type: "openai", BaseURL: "http://x", Credential: "c", CreatedBy: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, err := NewModelRepository(pool).Create(ctx, &domain.Model{ProviderID: prov.ID, Name: "m", ModelID: "m", CreatedBy: "t", Capabilities: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewSceneRepository(pool)
+	sc, err := repo.Create(ctx, &domain.Scene{Code: fmt.Sprint("sc-", time.Now().UnixNano()), Name: "s", TaskType: "chat", CreatedBy: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := repo.CreateVersion(ctx, sc.ID, &domain.SceneVersion{ModelID: model.ID, TimeoutMS: 1000, CreatedBy: "t"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Activate(ctx, sc.ID, v.ID, "tester"); err != nil {
+		t.Fatal(err)
+	}
+	rows := auditRows(t, "scene_version.activate", ws)
+	if len(rows) != 1 || !strings.Contains(rows[0], fmt.Sprintf(`"toVersionId": %d`, v.ID)) {
+		t.Fatalf("激活应恰有一条且含 toVersionId: %v", rows)
+	}
+}

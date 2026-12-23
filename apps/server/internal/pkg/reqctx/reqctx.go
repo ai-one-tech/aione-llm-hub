@@ -11,6 +11,7 @@ const (
 	operatorIDKey
 	sourceKey
 	clientIPKey
+	auditMutedKey
 )
 
 func WithOperator(ctx context.Context, name string) context.Context {
@@ -66,4 +67,16 @@ func WithClientIP(ctx context.Context, ip string) context.Context {
 func ClientIP(ctx context.Context) string {
 	s, _ := ctx.Value(clientIPKey).(string)
 	return s
+}
+
+// WithAuditMuted 让后续仓储层的逐条审计静默。仅供批量导入等场景使用：
+// 调用方必须自行写入一条汇总审计，否则这些写入将无迹可查。
+func WithAuditMuted(ctx context.Context) context.Context {
+	return context.WithValue(ctx, auditMutedKey, true)
+}
+
+// AuditMuted 是否处于逐条审计静默状态。
+func AuditMuted(ctx context.Context) bool {
+	b, _ := ctx.Value(auditMutedKey).(bool)
+	return b
 }

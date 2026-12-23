@@ -3,11 +3,13 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -102,8 +104,14 @@ func (r *playgroundRepository) Create(ctx context.Context, s *domain.PlaygroundS
 			WorkspaceID: ws, CreatedBy: s.CreatedBy, Title: s.Title, ApiKeyID: s.ApiKeyID, SceneCode: s.SceneCode,
 			InputMode: s.InputMode, Options: optionsJSON(s.Options),
 		})
+		if err != nil {
+			return err
+		}
 		out = toPlaygroundSession(row)
-		return err
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionPlaygroundCreate, TargetType: "playground_session", TargetID: idStr(row.ID), TargetName: s.Title, WorkspaceID: ws,
+			Summary: "创建调试台会话 " + s.Title, Detail: map[string]any{"sceneCode": s.SceneCode},
+		})
 	})
 	if err != nil {
 		return nil, mapErr(err)
@@ -177,7 +185,10 @@ func (r *playgroundRepository) Delete(ctx context.Context, owner string, id int6
 		if n == 0 {
 			return domain.ErrNotFound
 		}
-		return nil
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionPlaygroundDelete, TargetType: "playground_session", TargetID: idStr(id), WorkspaceID: ws,
+			Summary: fmt.Sprintf("删除调试台会话 #%d", id),
+		})
 	})
 	return mapErr(err)
 }

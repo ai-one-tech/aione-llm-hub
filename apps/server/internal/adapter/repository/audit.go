@@ -36,6 +36,9 @@ func recordAudit(ctx context.Context, q *sqlc.Queries, e audit.Entry) error {
 	if e.Summary == "" || e.Action == "" {
 		return errors.New("audit: action 与 summary 不能为空")
 	}
+	if reqctx.AuditMuted(ctx) {
+		return nil // 批量场景由调用方写汇总
+	}
 	detail := []byte("{}")
 	if len(e.Detail) > 0 {
 		b, err := json.Marshal(audit.Redact(e.Detail))
