@@ -16,10 +16,12 @@ export function AppSidebar() {
   const { collapsible, variant } = useLayout()
   const isSuper = useAuthStore((s) => s.auth.user?.isSuper)
   // 用户、系统设置仅超级管理员可见
-  const navGroups = sidebarData.navGroups.map((g) => ({
-    ...g,
-    items: g.items.filter((i) => isSuper || !superOnlyUrls.includes(i.url ?? '')),
-  }))
+  const navGroups = sidebarData.navGroups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => isSuper || !superOnlyUrls.includes(i.url ?? '')),
+    }))
+    .filter((g) => g.items.length > 0)
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
       <SidebarHeader>

@@ -56,6 +56,11 @@ export const sidebarData: SidebarData = {
       items: [
         { title: '供应商与模型', url: '/providers', icon: Cpu },
         { title: '工作空间', url: '/workspaces', icon: Building2 },
+      ],
+    },
+    {
+      title: '超管',
+      items: [
         { title: '用户', url: '/users', icon: Users },
         { title: '数据库管理', url: '/sql-console', icon: Database },
         { title: '审计', url: '/audit', icon: ClipboardList },
