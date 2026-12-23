@@ -40,6 +40,23 @@ type ApiKey struct {
 	DeletedAt      pgtype.Timestamptz
 }
 
+type AuditLog struct {
+	ID          int64
+	CreatedAt   time.Time
+	Operator    string
+	OperatorID  pgtype.Int8
+	WorkspaceID pgtype.Int8
+	Source      string
+	Ip          string
+	Action      string
+	TargetType  string
+	TargetID    string
+	TargetName  string
+	Success     bool
+	Summary     string
+	Detail      []byte
+}
+
 type CallLog struct {
 	ID               int64
 	WorkspaceID      int64
