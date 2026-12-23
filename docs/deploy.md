@@ -40,7 +40,7 @@ docker build -t aione-llm-hub .
 
 管理端「系统设置」页面保存的修改写入 `ENV_DIR` 下的 `settings.<APP_ENV>.json`（权限 0600，含敏感值，已加入 `.gitignore`），不会改动 `.env.<APP_ENV>`：
 
-- 即时生效：`LOG_LEVEL`、`GLOBAL_DEBUG`（开启后所有网关调用都记录原始请求/响应日志，但不改变响应内容；响应附带 debug 仍需请求显式传 debug=true；默认关闭）、`LOG_RETENTION_DAYS`（下一轮分区维护起算）、`SESSION_TTL_HOURS`（仅新会话）、`MAX_REQUEST_BODY_BYTES`；其余参数保存后需重启服务。
+- 即时生效：`LOG_LEVEL`、`GLOBAL_DEBUG`（开启后所有网关调用都记录原始请求/响应日志，但不改变响应内容；响应附带 debug 仍需请求显式传 debug=true；默认关闭）、`LOG_RETENTION_DAYS`（下一轮分区维护起算）、`AUDIT_RETENTION_DAYS`（审计日志保留天数，0 为永久保留，下一次每日清理起生效）、`SESSION_TTL_HOURS`（仅新会话）、`MAX_REQUEST_BODY_BYTES`；其余参数保存后需重启服务。
 - 被进程环境变量设置的参数在页面上锁定，只能在部署侧修改。
 - 镜像中 `/app/env` 已对运行用户 `app` 授权可写；若把卷挂载到 `/app/env`，需保证该卷对 `app` 用户可写，并把实际的 `.env.<APP_ENV>` 一并放入卷中。目录不可写时保存会报错，但不影响运行。
 - 多实例部署时设置只对接收请求的实例生效，需逐个实例修改。
@@ -63,6 +63,7 @@ docker build -t aione-llm-hub .
 | `HTTP_ADDR` | 否 | 监听地址，默认 `:40001` |
 | `DB_MAX_CONNS` | 否 | 连接池上限，默认 10 |
 | `LOG_RETENTION_DAYS` | 否 | 请求日志保留天数，默认 30 |
+| `AUDIT_RETENTION_DAYS` | 否 | 审计日志保留天数，默认 365，0 表示永久保留 |
 | `GLOBAL_DEBUG` | 否 | 全局记录 debug 日志，默认 false；开启后所有调用都记录原始请求/响应，但不在响应中附带 debug 内容（需请求显式传 debug=true） |
 | `LOG_QUEUE_SIZE` | 否 | 日志异步队列容量，默认 10000 |
 | `MAX_REQUEST_BODY_BYTES` | 否 | 调用入口请求体上限，默认 67108864（64 MiB，需容纳 base64 图片）；反向代理的 `client_max_body_size` 须不小于该值 |
