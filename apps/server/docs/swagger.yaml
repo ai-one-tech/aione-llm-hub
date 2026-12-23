@@ -446,6 +446,52 @@ definitions:
     required:
     - name
     type: object
+  http.AuditLogDTO:
+    properties:
+      action:
+        type: string
+      createdAt:
+        type: string
+      detail:
+        additionalProperties: {}
+        type: object
+      id:
+        type: integer
+      ip:
+        type: string
+      operator:
+        type: string
+      operatorId:
+        type: integer
+      source:
+        description: http / mcp / sql_console / system
+        type: string
+      success:
+        type: boolean
+      summary:
+        type: string
+      targetId:
+        type: string
+      targetName:
+        type: string
+      targetType:
+        type: string
+      workspaceId:
+        type: integer
+    type: object
+  http.AuditLogPageDTO:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/http.AuditLogDTO'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
   http.BatchStatusRequest:
     properties:
       ids:
@@ -475,6 +521,9 @@ definitions:
         type: integer
       cachedTokens:
         type: integer
+      clientIp:
+        description: 请求方来源 IP，历史日志为空
+        type: string
       clientRequest:
         type: string
       completionTokens:
@@ -559,6 +608,9 @@ definitions:
       apiKeyName:
         type: string
       bizId:
+        type: string
+      clientIp:
+        description: 请求方来源 IP，历史日志为空
         type: string
       completionTokens:
         type: integer
@@ -2510,6 +2562,7 @@ definitions:
       failCount:
         type: integer
       id:
+        description: 来源 IP 维度下恒为 0，以 label 为准
         type: integer
       label:
         type: string
@@ -2796,6 +2849,93 @@ paths:
       summary: 启用/停用 API Key
       tags:
       - admin-apikey
+  /api/admin/audit-logs:
+    get:
+      parameters:
+      - description: 操作人账号（精确）
+        in: query
+        name: operator
+        type: string
+      - description: 动作码，精确或前缀（如 user 匹配 user.*）
+        in: query
+        name: action
+        type: string
+      - description: 对象类型
+        in: query
+        name: targetType
+        type: string
+      - description: 来源 http/mcp/sql_console/system
+        in: query
+        name: source
+        type: string
+      - description: 结果
+        in: query
+        name: success
+        type: boolean
+      - description: 开始时间 RFC3339（含）
+        in: query
+        name: from
+        type: string
+      - description: 结束时间 RFC3339（含）
+        in: query
+        name: to
+        type: string
+      - description: 关键字，匹配摘要与对象名
+        in: query
+        name: keyword
+        type: string
+      - description: 页码，默认 1
+        in: query
+        name: page
+        type: integer
+      - description: 每页条数，默认 20，最大 200
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.AuditLogPageDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 审计日志列表（仅超级管理员）
+      tags:
+      - admin-audit
+  /api/admin/audit-logs/{id}:
+    get:
+      parameters:
+      - description: 审计记录 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/http.AuditLogDTO'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: 审计日志详情（仅超级管理员）
+      tags:
+      - admin-audit
   /api/admin/auth/login:
     post:
       consumes:
@@ -2978,6 +3118,10 @@ paths:
         in: query
         name: apiKeyId
         type: integer
+      - description: 来源 IP（精确匹配）
+        in: query
+        name: clientIp
+        type: string
       - description: traceId
         in: query
         name: traceId
@@ -5018,7 +5162,7 @@ paths:
         name: X-Workspace-Id
         required: true
         type: integer
-      - description: scene/version/model/apiKey
+      - description: scene/version/model/apiKey/clientIp
         in: query
         name: by
         required: true

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"aione-llm-hub/server/internal/domain"
@@ -116,5 +117,14 @@ func TestBuildToolsWrapsIsolatedGroupsOnly(t *testing.T) {
 	req, _ := tools["workspace_get"].InputSchema["required"].([]string)
 	if len(req) != 1 || req[0] != "workspaceId" {
 		t.Fatalf("workspace_get 的 workspaceId 应仍为必填（未被二次包装）: %v", tools["workspace_get"].InputSchema)
+	}
+}
+
+// 审计日志只提供给超级管理员的页面与接口，不开放 MCP 工具。
+func TestBuildTools_NoAuditTool(t *testing.T) {
+	for _, tool := range BuildTools(Deps{}) {
+		if strings.Contains(strings.ToLower(tool.Name), "audit") {
+			t.Fatalf("不应存在审计相关 MCP 工具: %s", tool.Name)
+		}
 	}
 }

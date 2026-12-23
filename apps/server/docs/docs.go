@@ -232,6 +232,139 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/admin/audit-logs": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-audit"
+                ],
+                "summary": "审计日志列表（仅超级管理员）",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "操作人账号（精确）",
+                        "name": "operator",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "动作码，精确或前缀（如 user 匹配 user.*）",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "对象类型",
+                        "name": "targetType",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "来源 http/mcp/sql_console/system",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "结果",
+                        "name": "success",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "开始时间 RFC3339（含）",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束时间 RFC3339（含）",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "关键字，匹配摘要与对象名",
+                        "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，默认 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页条数，默认 20，最大 200",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.AuditLogPageDTO"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/audit-logs/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin-audit"
+                ],
+                "summary": "审计日志详情（仅超级管理员）",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "审计记录 ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/http.AuditLogDTO"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/auth/login": {
             "post": {
                 "consumes": [
@@ -517,6 +650,12 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "API Key ID",
                         "name": "apiKeyId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "来源 IP（精确匹配）",
+                        "name": "clientIp",
                         "in": "query"
                     },
                     {
@@ -3621,7 +3760,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "scene/version/model/apiKey",
+                        "description": "scene/version/model/apiKey/clientIp",
                         "name": "by",
                         "in": "query",
                         "required": true
@@ -5766,6 +5905,75 @@ const docTemplate = `{
                 }
             }
         },
+        "http.AuditLogDTO": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "operator": {
+                    "type": "string"
+                },
+                "operatorId": {
+                    "type": "integer"
+                },
+                "source": {
+                    "description": "http / mcp / sql_console / system",
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                },
+                "summary": {
+                    "type": "string"
+                },
+                "targetId": {
+                    "type": "string"
+                },
+                "targetName": {
+                    "type": "string"
+                },
+                "targetType": {
+                    "type": "string"
+                },
+                "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "http.AuditLogPageDTO": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/http.AuditLogDTO"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "http.BatchStatusRequest": {
             "type": "object",
             "required": [
@@ -5808,6 +6016,10 @@ const docTemplate = `{
                 },
                 "cachedTokens": {
                     "type": "integer"
+                },
+                "clientIp": {
+                    "description": "请求方来源 IP，历史日志为空",
+                    "type": "string"
                 },
                 "clientRequest": {
                     "type": "string"
@@ -5934,6 +6146,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "bizId": {
+                    "type": "string"
+                },
+                "clientIp": {
+                    "description": "请求方来源 IP，历史日志为空",
                     "type": "string"
                 },
                 "completionTokens": {
@@ -8867,6 +9083,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "id": {
+                    "description": "来源 IP 维度下恒为 0，以 label 为准",
                     "type": "integer"
                 },
                 "label": {

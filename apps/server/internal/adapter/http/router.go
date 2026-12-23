@@ -37,6 +37,7 @@ type Deps struct {
 	Gateway            *gateway.Service
 	Settings           *admin.SettingsUsecase
 	SQLConsole         *admin.SQLConsoleUsecase
+	Audit              *admin.AuditUsecase
 	McpToken           *admin.McpTokenUsecase
 	McpServer          *mcp.Server // MCP 工具集；为空则不开放 /mcp
 	Playground         *admin.PlaygroundUsecase
@@ -195,6 +196,13 @@ func NewRouter(d Deps) *gin.Engine {
 	api.PUT("/settings", super, sth.update)
 
 	api.POST("/sql/exec", super, (&sqlConsoleHandler{uc: d.SQLConsole}).exec)
+
+	// 审计日志：仅超级管理员可查看
+	if d.Audit != nil {
+		audh := &auditHandler{uc: d.Audit}
+		api.GET("/audit-logs", super, audh.list)
+		api.GET("/audit-logs/:id", super, audh.get)
+	}
 
 	sh := &sceneHandler{uc: d.Scene}
 	wsAPI.GET("/scenes", sh.list)

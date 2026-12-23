@@ -186,6 +186,7 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		CallLog:            callLogUC,
 		Usage:              usageUC,
 		Settings:           settingsUC,
+		Audit:              admin.NewAuditUsecase(auditRepo),
 		SQLConsole:         admin.NewSQLConsoleUsecase(repository.NewSQLConsoleRepository(sqlPool, 30*time.Second)).WithAudit(auditRepo),
 		EvalDataset:        evalDatasetUC,
 		EvalTask:           evalTaskUC,
