@@ -22,6 +22,7 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/
 import { Route as InvitationsTokenRouteImport } from './routes/invitations.$token'
 import { Route as AuthenticatedAccountIndexRouteImport } from './routes/_authenticated/account/index'
 import { Route as AuthenticatedApiKeysIndexRouteImport } from './routes/_authenticated/api-keys/index'
+import { Route as AuthenticatedAuditIndexRouteImport } from './routes/_authenticated/audit/index'
 import { Route as AuthenticatedCallLogsIndexRouteImport } from './routes/_authenticated/call-logs/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedEvalDatasetsIndexRouteImport } from './routes/_authenticated/eval-datasets/index'
@@ -106,6 +107,11 @@ const AuthenticatedApiKeysIndexRoute =
     path: '/api-keys/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAuditIndexRoute = AuthenticatedAuditIndexRouteImport.update({
+  id: '/audit/',
+  path: '/audit/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedCallLogsIndexRoute =
   AuthenticatedCallLogsIndexRouteImport.update({
     id: '/call-logs/',
@@ -225,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
   '/account/': typeof AuthenticatedAccountIndexRoute
   '/api-keys/': typeof AuthenticatedApiKeysIndexRoute
+  '/audit/': typeof AuthenticatedAuditIndexRoute
   '/call-logs/': typeof AuthenticatedCallLogsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/eval-datasets/': typeof AuthenticatedEvalDatasetsIndexRoute
@@ -256,6 +263,7 @@ export interface FileRoutesByTo {
   '/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
   '/account': typeof AuthenticatedAccountIndexRoute
   '/api-keys': typeof AuthenticatedApiKeysIndexRoute
+  '/audit': typeof AuthenticatedAuditIndexRoute
   '/call-logs': typeof AuthenticatedCallLogsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/eval-datasets': typeof AuthenticatedEvalDatasetsIndexRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/_authenticated/scenes/$sceneId': typeof AuthenticatedScenesSceneIdRoute
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
   '/_authenticated/api-keys/': typeof AuthenticatedApiKeysIndexRoute
+  '/_authenticated/audit/': typeof AuthenticatedAuditIndexRoute
   '/_authenticated/call-logs/': typeof AuthenticatedCallLogsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/eval-datasets/': typeof AuthenticatedEvalDatasetsIndexRoute
@@ -322,6 +331,7 @@ export interface FileRouteTypes {
     | '/scenes/$sceneId'
     | '/account/'
     | '/api-keys/'
+    | '/audit/'
     | '/call-logs/'
     | '/dashboard/'
     | '/eval-datasets/'
@@ -353,6 +363,7 @@ export interface FileRouteTypes {
     | '/scenes/$sceneId'
     | '/account'
     | '/api-keys'
+    | '/audit'
     | '/call-logs'
     | '/dashboard'
     | '/eval-datasets'
@@ -385,6 +396,7 @@ export interface FileRouteTypes {
     | '/_authenticated/scenes/$sceneId'
     | '/_authenticated/account/'
     | '/_authenticated/api-keys/'
+    | '/_authenticated/audit/'
     | '/_authenticated/call-logs/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/eval-datasets/'
@@ -504,6 +516,13 @@ declare module '@tanstack/react-router' {
       path: '/api-keys'
       fullPath: '/api-keys/'
       preLoaderRoute: typeof AuthenticatedApiKeysIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/audit/': {
+      id: '/_authenticated/audit/'
+      path: '/audit'
+      fullPath: '/audit/'
+      preLoaderRoute: typeof AuthenticatedAuditIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/call-logs/': {
@@ -636,6 +655,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedScenesSceneIdRoute: typeof AuthenticatedScenesSceneIdRoute
   AuthenticatedAccountIndexRoute: typeof AuthenticatedAccountIndexRoute
   AuthenticatedApiKeysIndexRoute: typeof AuthenticatedApiKeysIndexRoute
+  AuthenticatedAuditIndexRoute: typeof AuthenticatedAuditIndexRoute
   AuthenticatedCallLogsIndexRoute: typeof AuthenticatedCallLogsIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedEvalDatasetsIndexRoute: typeof AuthenticatedEvalDatasetsIndexRoute
@@ -660,6 +680,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedScenesSceneIdRoute: AuthenticatedScenesSceneIdRoute,
   AuthenticatedAccountIndexRoute: AuthenticatedAccountIndexRoute,
   AuthenticatedApiKeysIndexRoute: AuthenticatedApiKeysIndexRoute,
+  AuthenticatedAuditIndexRoute: AuthenticatedAuditIndexRoute,
   AuthenticatedCallLogsIndexRoute: AuthenticatedCallLogsIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
   AuthenticatedEvalDatasetsIndexRoute: AuthenticatedEvalDatasetsIndexRoute,

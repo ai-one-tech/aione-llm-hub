@@ -62,6 +62,25 @@ export type VersionCompare = { a: SceneVersion; b: SceneVersion; diffs: VersionD
 export type CallLogItem = Req<S['http.CallLogItemDTO']>
 export type CallLogDetail = Req<S['http.CallLogDetailDTO']> // price 为调用当时的单价快照（缓存价已解析）
 export type CallLogPage = { total: number; page: number; pageSize: number; items: CallLogItem[] }
+// 审计日志（仅超级管理员）
+export type AuditLog = Omit<Req<S['http.AuditLogDTO']>, 'detail' | 'operatorId' | 'workspaceId'> & {
+  detail: Record<string, unknown>
+  operatorId: number | null
+  workspaceId: number | null
+}
+export type AuditLogPage = { total: number; page: number; pageSize: number; items: AuditLog[] }
+export type AuditLogQuery = {
+  operator?: string
+  action?: string
+  targetType?: string
+  source?: string
+  success?: boolean
+  from?: string
+  to?: string
+  keyword?: string
+  page?: number
+  pageSize?: number
+}
 export type UsagePoint = Req<S['http.UsagePointDTO']>
 export type UsageRank = Req<S['http.UsageRankDTO']>
 

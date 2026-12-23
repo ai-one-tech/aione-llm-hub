@@ -6,6 +6,9 @@ import type {
   McpToken,
   McpTokenCreated,
   CallLogDetail,
+  AuditLog,
+  AuditLogPage,
+  AuditLogQuery,
   CallLogPage,
   CallLogQuery,
   EvalComparePage,
@@ -268,6 +271,11 @@ export const mcpTokenApi = {
 export const callLogApi = {
   search: (q: CallLogQuery) => get<CallLogPage>(`${A}/call-logs`, q),
   get: (id: number) => get<CallLogDetail>(`${A}/call-logs/${id}`),
+}
+
+export const auditApi = {
+  list: (q: AuditLogQuery) => get<AuditLogPage>(`${A}/audit-logs`, q),
+  get: (id: number) => get<AuditLog>(`${A}/audit-logs/${id}`),
 }
 
 export const playgroundApi = {

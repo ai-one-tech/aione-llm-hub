@@ -198,6 +198,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 审计日志列表（仅超级管理员） */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 操作人账号（精确） */
+                    operator?: string;
+                    /** @description 动作码，精确或前缀（如 user 匹配 user.*） */
+                    action?: string;
+                    /** @description 对象类型 */
+                    targetType?: string;
+                    /** @description 来源 http/mcp/sql_console/system */
+                    source?: string;
+                    /** @description 结果 */
+                    success?: boolean;
+                    /** @description 开始时间 RFC3339（含） */
+                    from?: string;
+                    /** @description 结束时间 RFC3339（含） */
+                    to?: string;
+                    /** @description 关键字，匹配摘要与对象名 */
+                    keyword?: string;
+                    /** @description 页码，默认 1 */
+                    page?: number;
+                    /** @description 每页条数，默认 20，最大 200 */
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.AuditLogPageDTO"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/audit-logs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 审计日志详情（仅超级管理员） */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 审计记录 ID */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.AuditLogDTO"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["http.ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/auth/login": {
         parameters: {
             query?: never;
@@ -553,6 +685,8 @@ export interface paths {
                     entryType?: string;
                     /** @description API Key ID */
                     apiKeyId?: number;
+                    /** @description 来源 IP（精确匹配） */
+                    clientIp?: string;
                     /** @description traceId */
                     traceId?: string;
                     /** @description 业务 ID */
@@ -3799,7 +3933,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    /** @description scene/version/model/apiKey */
+                    /** @description scene/version/model/apiKey/clientIp */
                     by: string;
                     /** @description 开始日期 YYYY-MM-DD */
                     from?: string;
@@ -5868,6 +6002,31 @@ export interface components {
             name: string;
             sceneWhitelist?: string[];
         };
+        "http.AuditLogDTO": {
+            action?: string;
+            createdAt?: string;
+            detail?: {
+                [key: string]: unknown;
+            };
+            id?: number;
+            ip?: string;
+            operator?: string;
+            operatorId?: number;
+            /** @description http / mcp / sql_console / system */
+            source?: string;
+            success?: boolean;
+            summary?: string;
+            targetId?: string;
+            targetName?: string;
+            targetType?: string;
+            workspaceId?: number;
+        };
+        "http.AuditLogPageDTO": {
+            items?: components["schemas"]["http.AuditLogDTO"][];
+            page?: number;
+            pageSize?: number;
+            total?: number;
+        };
         "http.BatchStatusRequest": {
             ids: number[];
             status: string;
@@ -5880,6 +6039,8 @@ export interface components {
             bizId?: string;
             cacheWriteTokens?: number;
             cachedTokens?: number;
+            /** @description 请求方来源 IP，历史日志为空 */
+            clientIp?: string;
             clientRequest?: string;
             completionTokens?: number;
             /** @description 费用（元），写入时固化 */
@@ -5925,6 +6086,8 @@ export interface components {
             apiKeyMasked?: string;
             apiKeyName?: string;
             bizId?: string;
+            /** @description 请求方来源 IP，历史日志为空 */
+            clientIp?: string;
             completionTokens?: number;
             /** @description 费用（元），写入时固化 */
             cost?: number;
@@ -6890,6 +7053,7 @@ export interface components {
             /** @description 中文描述：Scene 名称 / 模型所属供应商 */
             desc?: string;
             failCount?: number;
+            /** @description 来源 IP 维度下恒为 0，以 label 为准 */
             id?: number;
             label?: string;
             promptTokens?: number;
