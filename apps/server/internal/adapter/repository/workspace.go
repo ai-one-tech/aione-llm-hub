@@ -8,16 +8,18 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
 type workspaceRepository struct {
-	q *sqlc.Queries
+	pool *pgxpool.Pool
+	q    *sqlc.Queries
 }
 
 // NewWorkspaceRepository 创建工作空间仓储。
 func NewWorkspaceRepository(pool *pgxpool.Pool) port.WorkspaceRepository {
-	return &workspaceRepository{q: sqlc.New(pool)}
+	return &workspaceRepository{pool: pool, q: sqlc.New(pool)}
 }
 
 func toWorkspace(r sqlc.Workspace) domain.Workspace {
@@ -49,30 +51,59 @@ func (r *workspaceRepository) Get(ctx context.Context, id int64) (*domain.Worksp
 }
 
 func (r *workspaceRepository) Create(ctx context.Context, code, name, createdBy string) (*domain.Workspace, error) {
-	row, err := r.q.CreateWorkspace(ctx, sqlc.CreateWorkspaceParams{Code: code, Name: name, CreatedBy: createdBy})
+	var out domain.Workspace
+	err := withTx(ctx, r.pool, func(q *sqlc.Queries) error {
+		row, err := q.CreateWorkspace(ctx, sqlc.CreateWorkspaceParams{Code: code, Name: name, CreatedBy: createdBy})
+		if err != nil {
+			return err
+		}
+		out = toWorkspace(row)
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionWorkspaceCreate, TargetType: "workspace", TargetID: idStr(row.ID), TargetName: name, WorkspaceID: row.ID,
+			Summary: "创建工作空间 " + name, Detail: map[string]any{"code": code},
+		})
+	})
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	w := toWorkspace(row)
-	return &w, nil
+	return &out, nil
 }
 
 func (r *workspaceRepository) Update(ctx context.Context, id int64, name string) (*domain.Workspace, error) {
-	row, err := r.q.UpdateWorkspace(ctx, sqlc.UpdateWorkspaceParams{ID: id, Name: name})
+	var out domain.Workspace
+	err := withTx(ctx, r.pool, func(q *sqlc.Queries) error {
+		row, err := q.UpdateWorkspace(ctx, sqlc.UpdateWorkspaceParams{ID: id, Name: name})
+		if err != nil {
+			return err
+		}
+		out = toWorkspace(row)
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionWorkspaceUpdate, TargetType: "workspace", TargetID: idStr(id), TargetName: name, WorkspaceID: id,
+			Summary: "更新工作空间 " + name, Detail: map[string]any{"changedFields": []string{"name"}, "name": name},
+		})
+	})
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	w := toWorkspace(row)
-	return &w, nil
+	return &out, nil
 }
 
 func (r *workspaceRepository) Delete(ctx context.Context, id int64) error {
-	n, err := r.q.DeleteWorkspace(ctx, id)
-	if err != nil {
-		return mapErr(err)
-	}
-	if n == 0 {
-		return domain.ErrNotFound
-	}
-	return nil
+	return mapErr(withTx(ctx, r.pool, func(q *sqlc.Queries) error {
+		name := ""
+		if w, err := q.GetWorkspace(ctx, id); err == nil {
+			name = w.Name
+		}
+		n, err := q.DeleteWorkspace(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return domain.ErrNotFound
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionWorkspaceDelete, TargetType: "workspace", TargetID: idStr(id), TargetName: name, WorkspaceID: id,
+			Summary: "删除工作空间 " + name,
+		})
+	}))
 }

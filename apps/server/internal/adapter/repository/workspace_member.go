@@ -2,11 +2,13 @@ package repository
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -58,7 +60,13 @@ func (r *membershipRepository) SetWorkspaceMembers(ctx context.Context, workspac
 		if err := q.DeleteMembersByWorkspaceNotIn(ctx, sqlc.DeleteMembersByWorkspaceNotInParams{WorkspaceID: workspaceID, UserIds: userIDs}); err != nil {
 			return err
 		}
-		return q.AddWorkspaceMembers(ctx, sqlc.AddWorkspaceMembersParams{WorkspaceID: workspaceID, UserIds: userIDs})
+		if err := q.AddWorkspaceMembers(ctx, sqlc.AddWorkspaceMembersParams{WorkspaceID: workspaceID, UserIds: userIDs}); err != nil {
+			return err
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionMemberSetWorkspaceUser, TargetType: "workspace", TargetID: idStr(workspaceID), WorkspaceID: workspaceID,
+			Summary: fmt.Sprintf("设置工作空间 #%d 的成员（共 %d 人）", workspaceID, len(userIDs)), Detail: map[string]any{"userIds": userIDs},
+		})
 	})
 }
 
@@ -67,7 +75,14 @@ func (r *membershipRepository) SetUserWorkspaces(ctx context.Context, userID int
 		if err := q.DeleteMembersByUserNotIn(ctx, sqlc.DeleteMembersByUserNotInParams{UserID: userID, WorkspaceIds: workspaceIDs}); err != nil {
 			return err
 		}
-		return q.AddUserWorkspaces(ctx, sqlc.AddUserWorkspacesParams{UserID: userID, WorkspaceIds: workspaceIDs})
+		if err := q.AddUserWorkspaces(ctx, sqlc.AddUserWorkspacesParams{UserID: userID, WorkspaceIds: workspaceIDs}); err != nil {
+			return err
+		}
+		name := usernameOf(ctx, q, userID)
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionUserSetWorkspaces, TargetType: "user", TargetID: idStr(userID), TargetName: name,
+			Summary: fmt.Sprintf("设置用户 %s 所属的工作空间（共 %d 个）", name, len(workspaceIDs)), Detail: map[string]any{"workspaceIds": workspaceIDs},
+		})
 	})
 }
 

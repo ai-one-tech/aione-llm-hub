@@ -9,6 +9,8 @@ import (
 
 	"aione-llm-hub/server/internal/domain"
 	"aione-llm-hub/server/internal/infra/db/sqlc"
+	"aione-llm-hub/server/internal/pkg/audit"
+	"aione-llm-hub/server/internal/pkg/reqctx"
 	"aione-llm-hub/server/internal/usecase/port"
 )
 
@@ -38,9 +40,25 @@ func oneInvitation(row sqlc.WorkspaceInvitation, err error) (*domain.Invitation,
 }
 
 func (r *invitationRepository) Create(ctx context.Context, workspaceID int64, email, role, tokenHash, invitedBy string, expiresAt time.Time) (*domain.Invitation, error) {
-	return oneInvitation(r.q.CreateInvitation(ctx, sqlc.CreateInvitationParams{
-		WorkspaceID: workspaceID, Email: email, Role: role, TokenHash: tokenHash, InvitedBy: invitedBy, ExpiresAt: expiresAt,
-	}))
+	var out *domain.Invitation
+	err := r.inTx(ctx, func(q *sqlc.Queries) error {
+		row, err := q.CreateInvitation(ctx, sqlc.CreateInvitationParams{
+			WorkspaceID: workspaceID, Email: email, Role: role, TokenHash: tokenHash, InvitedBy: invitedBy, ExpiresAt: expiresAt,
+		})
+		if err != nil {
+			return err
+		}
+		i := toInvitation(row)
+		out = &i
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionInvitationCreate, TargetType: "invitation", TargetID: idStr(row.ID), TargetName: email, WorkspaceID: workspaceID,
+			Summary: "邀请 " + email + " 加入工作空间", Detail: map[string]any{"role": role, "expiresAt": expiresAt},
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (r *invitationRepository) ListPending(ctx context.Context, workspaceID int64) ([]domain.Invitation, error) {
@@ -77,9 +95,25 @@ func (r *invitationRepository) GetByTokenHash(ctx context.Context, tokenHash str
 }
 
 func (r *invitationRepository) Refresh(ctx context.Context, id int64, tokenHash, role, invitedBy string, expiresAt time.Time) (*domain.Invitation, error) {
-	return oneInvitation(r.q.RefreshInvitation(ctx, sqlc.RefreshInvitationParams{
-		ID: id, TokenHash: tokenHash, Role: role, InvitedBy: invitedBy, ExpiresAt: expiresAt,
-	}))
+	var out *domain.Invitation
+	err := r.inTx(ctx, func(q *sqlc.Queries) error {
+		row, err := q.RefreshInvitation(ctx, sqlc.RefreshInvitationParams{
+			ID: id, TokenHash: tokenHash, Role: role, InvitedBy: invitedBy, ExpiresAt: expiresAt,
+		})
+		if err != nil {
+			return err
+		}
+		i := toInvitation(row)
+		out = &i
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionInvitationResend, TargetType: "invitation", TargetID: idStr(id), TargetName: row.Email, WorkspaceID: row.WorkspaceID,
+			Summary: "重新发送对 " + row.Email + " 的邀请", Detail: map[string]any{"role": role, "expiresAt": expiresAt},
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (r *invitationRepository) MarkSent(ctx context.Context, id int64, sendErr string) error {
@@ -87,7 +121,19 @@ func (r *invitationRepository) MarkSent(ctx context.Context, id int64, sendErr s
 }
 
 func (r *invitationRepository) Revoke(ctx context.Context, id, workspaceID int64) error {
-	return affected(r.q.RevokeInvitation(ctx, sqlc.RevokeInvitationParams{ID: id, WorkspaceID: workspaceID}))
+	return r.inTx(ctx, func(q *sqlc.Queries) error {
+		email := ""
+		if inv, err := q.GetInvitation(ctx, sqlc.GetInvitationParams{ID: id, WorkspaceID: workspaceID}); err == nil {
+			email = inv.Email
+		}
+		if err := affected(q.RevokeInvitation(ctx, sqlc.RevokeInvitationParams{ID: id, WorkspaceID: workspaceID})); err != nil {
+			return err
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionInvitationRevoke, TargetType: "invitation", TargetID: idStr(id), TargetName: email, WorkspaceID: workspaceID,
+			Summary: "撤销对 " + email + " 的邀请",
+		})
+	})
 }
 
 // accept 在事务内加入空间并核销邀请；核销 0 行说明已被并发使用，整体回滚。
@@ -97,9 +143,15 @@ func (r *invitationRepository) accept(ctx context.Context, q *sqlc.Queries, inv 
 	}); err != nil {
 		return err
 	}
-	return affected(q.AcceptInvitation(ctx, sqlc.AcceptInvitationParams{
+	if err := affected(q.AcceptInvitation(ctx, sqlc.AcceptInvitationParams{
 		ID: inv.ID, AcceptedUserID: pgtype.Int8{Int64: userID, Valid: true},
-	}))
+	})); err != nil {
+		return err
+	}
+	return recordAudit(ctx, q, audit.Entry{
+		Action: audit.ActionInvitationAccept, TargetType: "invitation", TargetID: idStr(inv.ID), TargetName: inv.Email, WorkspaceID: inv.WorkspaceID,
+		Summary: inv.Email + " 接受邀请加入工作空间", Detail: map[string]any{"role": inv.Role, "userId": userID},
+	})
 }
 
 func (r *invitationRepository) AcceptExisting(ctx context.Context, inv *domain.Invitation, userID int64, emailToBind string) error {
@@ -125,7 +177,15 @@ func (r *invitationRepository) AcceptWithNewUser(ctx context.Context, inv *domai
 		}
 		u := toAdminUser(row)
 		user = &u
-		return r.accept(ctx, q, inv, u.ID)
+		// 受邀注册时操作人尚未登录，以新账号自身作为操作人
+		actx := reqctx.WithOperatorID(reqctx.WithOperator(ctx, username), u.ID)
+		if err := recordAudit(actx, q, audit.Entry{
+			Action: audit.ActionRegister, TargetType: "user", TargetID: idStr(u.ID), TargetName: username,
+			Summary: "通过邀请注册账号 " + username, Detail: map[string]any{"email": inv.Email},
+		}); err != nil {
+			return err
+		}
+		return r.accept(actx, q, inv, u.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -166,11 +226,29 @@ func (r *invitationRepository) RolesByUser(ctx context.Context, userID int64) (m
 }
 
 func (r *invitationRepository) SetMemberRole(ctx context.Context, workspaceID, userID int64, role string) error {
-	return affected(r.q.SetWorkspaceMemberRole(ctx, sqlc.SetWorkspaceMemberRoleParams{WorkspaceID: workspaceID, UserID: userID, Role: role}))
+	return r.inTx(ctx, func(q *sqlc.Queries) error {
+		if err := affected(q.SetWorkspaceMemberRole(ctx, sqlc.SetWorkspaceMemberRoleParams{WorkspaceID: workspaceID, UserID: userID, Role: role})); err != nil {
+			return err
+		}
+		name := usernameOf(ctx, q, userID)
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionMemberSetRole, TargetType: "user", TargetID: idStr(userID), TargetName: name, WorkspaceID: workspaceID,
+			Summary: "将成员 " + name + " 的角色设为 " + role, Detail: map[string]any{"role": role},
+		})
+	})
 }
 
 func (r *invitationRepository) RemoveMember(ctx context.Context, workspaceID, userID int64) error {
-	return affected(r.q.RemoveWorkspaceMember(ctx, sqlc.RemoveWorkspaceMemberParams{WorkspaceID: workspaceID, UserID: userID}))
+	return r.inTx(ctx, func(q *sqlc.Queries) error {
+		name := usernameOf(ctx, q, userID)
+		if err := affected(q.RemoveWorkspaceMember(ctx, sqlc.RemoveWorkspaceMemberParams{WorkspaceID: workspaceID, UserID: userID})); err != nil {
+			return err
+		}
+		return recordAudit(ctx, q, audit.Entry{
+			Action: audit.ActionMemberRemove, TargetType: "user", TargetID: idStr(userID), TargetName: name, WorkspaceID: workspaceID,
+			Summary: "移除成员 " + name,
+		})
+	})
 }
 
 func (r *invitationRepository) inTx(ctx context.Context, fn func(q *sqlc.Queries) error) error {
