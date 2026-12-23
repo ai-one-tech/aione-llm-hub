@@ -51,6 +51,7 @@ type Input struct {
 	EntryType     string
 	Source        string            // 调用来源，空视为 api
 	APIPath       string            // 客户端调用的 API 路径
+	ClientIP      string            // 请求方来源 IP
 	ClientHeaders map[string]string // debug 时客户端原始请求头
 	ClientBody    string            // debug 时客户端原始请求体
 	Debug         bool              // 为 true 时在响应中附带发给上游的请求参数（不含凭证），同时记录原始请求/响应
@@ -334,7 +335,7 @@ type attemptResult struct {
 func (s *Service) Execute(ctx context.Context, in Input, sink Sink) (err error) {
 	start := s.now()
 	ev := &domain.CallEvent{
-		TraceID: "tr_" + mustHex(12), EntryType: in.EntryType, APIPath: in.APIPath, BizID: in.BizID, Source: sourceOf(in.Source), WorkspaceID: in.Key.WorkspaceID,
+		TraceID: "tr_" + mustHex(12), EntryType: in.EntryType, APIPath: in.APIPath, BizID: in.BizID, Source: sourceOf(in.Source), ClientIP: in.ClientIP, WorkspaceID: in.Key.WorkspaceID,
 		ApiKeyID: in.Key.ID, SceneCode: in.SceneCode, InputVars: in.Variables, Stream: in.Stream, CreatedAt: start,
 	}
 	sink.SetHeader("X-Trace-Id", ev.TraceID)

@@ -1,7 +1,7 @@
 -- name: SearchCallLogs :many
 SELECT c.id, c.trace_id, c.created_at, c.entry_type, c.biz_id, c.scene_id, c.scene_code, c.scene_version_id, c.version_no,
        c.model_id, c.status, c.prompt_tokens, c.completion_tokens, c.latency_ms, c.fallback_used, c.usage_estimated, c.stream,
-       c.source, c.cost, c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
+       c.source, c.cost, c.client_ip, c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
 FROM call_log c
 LEFT JOIN api_key k ON k.id = c.api_key_id AND k.workspace_id = c.workspace_id
 WHERE c.workspace_id = @workspace_id
@@ -15,6 +15,7 @@ WHERE c.workspace_id = @workspace_id
   AND (sqlc.narg('trace_id')::text IS NULL OR c.trace_id = sqlc.narg('trace_id')::text)
   AND (sqlc.narg('biz_id')::text IS NULL OR c.biz_id = sqlc.narg('biz_id')::text)
   AND (sqlc.narg('api_key_id')::bigint IS NULL OR c.api_key_id = sqlc.narg('api_key_id')::bigint)
+  AND (sqlc.narg('client_ip')::text IS NULL OR c.client_ip = sqlc.narg('client_ip')::text)
 ORDER BY c.created_at DESC, c.id DESC
 LIMIT @lim OFFSET @off;
 
@@ -30,7 +31,8 @@ WHERE workspace_id = @workspace_id
   AND (sqlc.narg('source')::text IS NULL OR source = sqlc.narg('source')::text)
   AND (sqlc.narg('trace_id')::text IS NULL OR trace_id = sqlc.narg('trace_id')::text)
   AND (sqlc.narg('biz_id')::text IS NULL OR biz_id = sqlc.narg('biz_id')::text)
-  AND (sqlc.narg('api_key_id')::bigint IS NULL OR api_key_id = sqlc.narg('api_key_id')::bigint);
+  AND (sqlc.narg('api_key_id')::bigint IS NULL OR api_key_id = sqlc.narg('api_key_id')::bigint)
+  AND (sqlc.narg('client_ip')::text IS NULL OR client_ip = sqlc.narg('client_ip')::text);
 
 -- name: GetCallLog :one
 SELECT * FROM call_log WHERE workspace_id = $1 AND id = $2 ORDER BY created_at DESC LIMIT 1;

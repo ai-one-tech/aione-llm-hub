@@ -2,6 +2,7 @@ package http
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -23,6 +24,7 @@ type CallLogItemDTO struct {
 	EntryType        string    `json:"entryType"`
 	BizID            string    `json:"bizId"`
 	Source           string    `json:"source"`
+	ClientIP         string    `json:"clientIp"` // 请求方来源 IP，历史日志为空
 	SceneID          int64     `json:"sceneId"`
 	SceneCode        string    `json:"sceneCode"`
 	SceneVersionID   int64     `json:"sceneVersionId"`
@@ -78,7 +80,7 @@ type CallLogDetailDTO struct {
 
 func toLogItemDTO(i *domain.CallLogItem) CallLogItemDTO {
 	return CallLogItemDTO{
-		ID: i.ID, ApiKeyID: i.ApiKeyID, ApiKeyName: i.ApiKeyName, ApiKeyMasked: maskApiKey(i.ApiKeyValue), TraceID: i.TraceID, CreatedAt: i.CreatedAt, EntryType: i.EntryType, BizID: i.BizID, Source: i.Source,
+		ID: i.ID, ApiKeyID: i.ApiKeyID, ApiKeyName: i.ApiKeyName, ApiKeyMasked: maskApiKey(i.ApiKeyValue), TraceID: i.TraceID, CreatedAt: i.CreatedAt, EntryType: i.EntryType, BizID: i.BizID, Source: i.Source, ClientIP: i.ClientIP,
 		SceneID: i.SceneID, SceneCode: i.SceneCode, SceneVersionID: i.SceneVersionID, VersionNo: i.VersionNo,
 		ModelID: i.ModelID, Status: i.Status, PromptTokens: i.PromptTokens, CompletionTokens: i.CompletionTokens,
 		LatencyMs: i.LatencyMS, FallbackUsed: i.FallbackUsed, UsageEstimated: i.UsageEstimated, Stream: i.Stream, Cost: i.Cost,
@@ -138,6 +140,7 @@ func optInt(c *gin.Context, name string) int {
 //	@Param			status			query		string	false	"success/failed/interrupted"
 //	@Param			entryType		query		string	false	"invoke/openai"
 //	@Param			apiKeyId		query		int		false	"API Key ID"
+//	@Param			clientIp		query		string	false	"来源 IP（精确匹配）"
 //	@Param			traceId			query		string	false	"traceId"
 //	@Param			bizId			query		string	false	"业务 ID"
 //	@Param			page			query		int		false	"页码，默认 1"
@@ -172,7 +175,7 @@ func (h *callLogHandler) search(c *gin.Context) {
 	}
 	f := port.CallLogFilter{
 		From: from, To: to, ApiKeyID: apiKeyID, SceneCode: c.Query("sceneCode"), VersionID: versionID, ModelID: modelID,
-		Status: c.Query("status"), EntryType: c.Query("entryType"), Source: c.Query("source"), TraceID: c.Query("traceId"), BizID: c.Query("bizId"),
+		Status: c.Query("status"), EntryType: c.Query("entryType"), Source: c.Query("source"), TraceID: c.Query("traceId"), BizID: c.Query("bizId"), ClientIP: strings.TrimSpace(c.Query("clientIp")),
 		Page: optInt(c, "page"), PageSize: optInt(c, "pageSize"),
 	}
 	items, total, err := h.uc.Search(c.Request.Context(), f)
@@ -239,7 +242,7 @@ type UsagePointDTO struct {
 
 // UsageRankDTO 排行项。
 type UsageRankDTO struct {
-	ID               int64   `json:"id"`
+	ID               int64   `json:"id"` // 来源 IP 维度下恒为 0，以 label 为准
 	Label            string  `json:"label"`
 	Desc             string  `json:"desc"` // 中文描述：Scene 名称 / 模型所属供应商
 	CallCount        int64   `json:"callCount"`
@@ -310,7 +313,7 @@ func (h *usageHandler) trend(c *gin.Context) {
 //	@Tags		admin-usage
 //	@Produce	json
 //	@Param		X-Workspace-Id	header	int		true	"当前工作空间"
-//	@Param		by				query	string	true	"scene/version/model/apiKey"
+//	@Param		by				query	string	true	"scene/version/model/apiKey/clientIp"
 //	@Param		from			query	string	false	"开始日期 YYYY-MM-DD"
 //	@Param		to				query	string	false	"结束日期 YYYY-MM-DD"
 //	@Param		limit			query	int		false	"条数，默认 10，最大 100"

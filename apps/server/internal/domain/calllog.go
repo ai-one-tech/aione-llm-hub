@@ -13,6 +13,7 @@ type CallLogItem struct {
 	EntryType        string
 	BizID            string
 	Source           string // 调用来源：api / playground
+	ClientIP         string // 请求方来源 IP
 	SceneID          int64
 	SceneCode        string
 	SceneVersionID   int64
@@ -66,6 +67,7 @@ type UsagePoint struct {
 type UsageRankItem struct {
 	KeyID            int64
 	Label            string
+	KeyText          string // 非数值维度（来源 IP）的分组键
 	Desc             string // 中文描述（Scene 名称 / 模型供应商 等）
 	CallCount        int64
 	FailCount        int64

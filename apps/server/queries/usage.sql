@@ -12,13 +12,14 @@ ORDER BY stat_date;
 -- name: UsageRank :many
 SELECT (CASE @dim::text
           WHEN 'scene' THEN scene_id WHEN 'version' THEN version_id
-          WHEN 'model' THEN model_id ELSE api_key_id END)::bigint AS key_id,
+          WHEN 'model' THEN model_id WHEN 'clientIp' THEN 0 ELSE api_key_id END)::bigint AS key_id,
+       (CASE WHEN @dim::text = 'clientIp' THEN client_ip ELSE '' END)::text AS key_text,
        sum(call_count)::bigint AS call_count, sum(fail_count)::bigint AS fail_count,
        sum(prompt_tokens)::bigint AS prompt_tokens, sum(completion_tokens)::bigint AS completion_tokens,
        sum(total_tokens)::bigint AS total_tokens, sum(cost)::float8 AS cost
 FROM usage_daily_stat
 WHERE workspace_id = @workspace_id AND stat_date >= @from_date::date AND stat_date <= @to_date::date
-GROUP BY 1
+GROUP BY 1, 2
 ORDER BY (CASE WHEN @sort::text = 'cost' THEN sum(cost) ELSE 0 END) DESC, total_tokens DESC, call_count DESC
 LIMIT @lim;
 

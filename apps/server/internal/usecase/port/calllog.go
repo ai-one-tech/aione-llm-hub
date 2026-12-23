@@ -19,6 +19,7 @@ type CallLogFilter struct {
 	VersionID   *int64
 	ModelID     *int64
 	ApiKeyID    *int64
+	ClientIP    string
 	Status      string
 	EntryType   string
 	Source      string

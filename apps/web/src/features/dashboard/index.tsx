@@ -26,9 +26,9 @@ import { WorkspaceGate } from '@/components/workspace-gate'
 const RANGES = { today: '今日', yesterday: '昨日', '7': '最近 7 天', '14': '最近 14 天', '30': '最近 30 天' } as const
 // 整数形式的 key 会被 JS 排到最前，下拉顺序需显式指定
 const RANGE_ORDER: (keyof typeof RANGES)[] = ['today', 'yesterday', '7', '14', '30']
-const DIMS = { scene: '场景', version: '版本', model: '模型', apiKey: '虚拟密钥' } as const
+const DIMS = { scene: '场景', version: '版本', model: '模型', apiKey: '虚拟密钥', clientIp: '来源 IP' } as const
 
-type LogSearch = { sceneCode?: string; versionId?: string; modelId?: string; apiKeyId?: string; status?: string; from?: string; to?: string }
+type LogSearch = { sceneCode?: string; versionId?: string; modelId?: string; apiKeyId?: string; clientIp?: string; status?: string; from?: string; to?: string }
 
 function Stat({ title, value, sub, raw, onClick }: { title: string; value: string; sub?: string; raw?: string; onClick?: () => void }) {
   return (
@@ -78,6 +78,7 @@ export function Dashboard() {
       case 'scene': return { sceneCode: r.desc } // 场景排行：label 是名称，desc 才是 sceneCode
       case 'version': return { versionId: String(r.id) }
       case 'model': return { modelId: String(r.id) }
+      case 'clientIp': return r.label === '未知' ? {} : { clientIp: r.label } // 历史数据无 IP，无法按其筛选
       default: return { apiKeyId: String(r.id) }
     }
   }
@@ -178,7 +179,7 @@ export function Dashboard() {
               <TableBody>
                 {rank.data?.length === 0 && <TableRow><TableCell colSpan={8} className='h-20 text-center text-muted-foreground'>暂无数据</TableCell></TableRow>}
                 {rank.data?.map((r, i) => (
-                  <TableRow key={r.id} className='cursor-pointer' title='点击查看对应请求日志' onClick={() => goLogs(rankFilter(r))}>
+                  <TableRow key={`${r.id}-${r.label}`} className='cursor-pointer' title='点击查看对应请求日志' onClick={() => goLogs(rankFilter(r))}>
                     <TableCell>{i + 1}</TableCell>
                     <TableCell>
                       <div className='font-medium'>{r.label}</div>

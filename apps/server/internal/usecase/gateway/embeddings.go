@@ -20,6 +20,7 @@ type EmbeddingInput struct {
 	BizID         string
 	Source        string
 	APIPath       string
+	ClientIP      string
 	ClientHeaders map[string]string
 	ClientBody    string
 	LogDebug      bool // 为 true 时额外记录上游原始响应（向量体积大，默认不记）
@@ -30,7 +31,7 @@ type EmbeddingInput struct {
 func (s *Service) Embeddings(ctx context.Context, in EmbeddingInput, sink Sink) (err error) {
 	start := s.now()
 	ev := &domain.CallEvent{
-		TraceID: "tr_" + mustHex(12), EntryType: domain.EntryOpenAI, APIPath: in.APIPath, BizID: in.BizID, Source: sourceOf(in.Source), WorkspaceID: in.Key.WorkspaceID,
+		TraceID: "tr_" + mustHex(12), EntryType: domain.EntryOpenAI, APIPath: in.APIPath, BizID: in.BizID, Source: sourceOf(in.Source), ClientIP: in.ClientIP, WorkspaceID: in.Key.WorkspaceID,
 		ApiKeyID: in.Key.ID, SceneCode: in.SceneCode, CreatedAt: start,
 	}
 	sink.SetHeader("X-Trace-Id", ev.TraceID)

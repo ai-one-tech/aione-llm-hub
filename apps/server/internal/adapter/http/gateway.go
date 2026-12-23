@@ -439,7 +439,7 @@ func (h *gatewayHandler) chatCompletions(c *gin.Context) {
 	logDebug := h.logDebugOn(req.Debug)
 	ch, cb := clientRequest(c, logDebug)
 	in := gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, LogDebug: logDebug, ClientHeaders: ch, ClientBody: cb,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, ClientIP: c.ClientIP(), BizID: bizID, Debug: req.Debug, LogDebug: logDebug, ClientHeaders: ch, ClientBody: cb,
 		Extra: passthroughFields(c, "model", "messages", "stream", "debug", "biz_id"),
 	}
 	if len(raw) > 0 {
@@ -500,7 +500,7 @@ func (h *gatewayHandler) embeddings(c *gin.Context) {
 	sink := &ginSink{c: c}
 	in := gateway.EmbeddingInput{
 		Key: key, SceneCode: req.Model, Body: passthroughFields(c, "biz_id"), BizID: bizID, Source: callSourceOf(c),
-		APIPath: c.Request.URL.Path, ClientHeaders: ch, ClientBody: cb, LogDebug: logDebug,
+		APIPath: c.Request.URL.Path, ClientIP: c.ClientIP(), ClientHeaders: ch, ClientBody: cb, LogDebug: logDebug,
 	}
 	if err := h.svc.Embeddings(c.Request.Context(), in, sink); err != nil && !sink.started {
 		openAIError(c, err)

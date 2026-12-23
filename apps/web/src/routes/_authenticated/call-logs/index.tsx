@@ -13,6 +13,7 @@ export const Route = createFileRoute('/_authenticated/call-logs/')({
     versionId: str,
     modelId: str,
     apiKeyId: str,
+    clientIp: str,
     status: str,
     from: str, // datetime-local：yyyy-MM-ddTHH:mm
     to: str,

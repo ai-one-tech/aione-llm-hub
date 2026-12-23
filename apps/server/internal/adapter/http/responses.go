@@ -122,7 +122,7 @@ func (h *gatewayHandler) responses(c *gin.Context) {
 	logDebug := h.logDebugOn(req.Debug)
 	ch, cb := clientRequest(c, logDebug)
 	in := gateway.Input{
-		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, BizID: bizID, Debug: req.Debug, LogDebug: logDebug, ClientHeaders: ch, ClientBody: cb,
+		Key: key, SceneCode: req.Model, Variables: vars, Messages: raw, Stream: req.Stream, EntryType: domain.EntryOpenAI, Source: callSourceOf(c), APIPath: c.Request.URL.Path, ClientIP: c.ClientIP(), BizID: bizID, Debug: req.Debug, LogDebug: logDebug, ClientHeaders: ch, ClientBody: cb,
 		Protocol: port.ProtocolResponses,
 		Extra:    passthroughFields(c, exclude...),
 	}

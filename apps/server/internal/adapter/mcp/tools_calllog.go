@@ -28,6 +28,7 @@ type clItemView struct {
 	EntryType        string    `json:"entryType"`
 	BizID            string    `json:"bizId"`
 	Source           string    `json:"source"`
+	ClientIP         string    `json:"clientIp"`
 	SceneID          int64     `json:"sceneId"`
 	SceneCode        string    `json:"sceneCode"`
 	SceneVersionID   int64     `json:"sceneVersionId"`
@@ -50,7 +51,7 @@ func clToItem(i *domain.CallLogItem) clItemView {
 	}
 	return clItemView{
 		ID: i.ID, ApiKeyID: i.ApiKeyID, ApiKeyName: i.ApiKeyName, ApiKeyMasked: masked, TraceID: i.TraceID, CreatedAt: i.CreatedAt,
-		EntryType: i.EntryType, BizID: i.BizID, Source: i.Source, SceneID: i.SceneID, SceneCode: i.SceneCode,
+		EntryType: i.EntryType, BizID: i.BizID, Source: i.Source, ClientIP: i.ClientIP, SceneID: i.SceneID, SceneCode: i.SceneCode,
 		SceneVersionID: i.SceneVersionID, VersionNo: i.VersionNo, ModelID: i.ModelID, Status: i.Status,
 		PromptTokens: i.PromptTokens, CompletionTokens: i.CompletionTokens, LatencyMs: i.LatencyMS,
 		FallbackUsed: i.FallbackUsed, UsageEstimated: i.UsageEstimated, Stream: i.Stream, Cost: i.Cost,
@@ -143,6 +144,7 @@ func callLogTools(d Deps) []Tool {
 				"versionId": intProp("场景版本 ID"),
 				"modelId":   intProp("模型 ID（按工作空间隔离，属于目标空间）"),
 				"apiKeyId":  intProp("虚拟密钥 ID"),
+				"clientIp":  strProp("来源 IP（精确匹配）"),
 				"status":    enumProp("调用状态", domain.CallSuccess, domain.CallFailed, domain.CallInterrupted),
 				"entryType": enumProp("入口类型", domain.EntryInvoke, domain.EntryOpenAI),
 				"source":    enumProp("调用来源", domain.SourceAPI, domain.SourcePlayground),
@@ -159,6 +161,7 @@ func callLogTools(d Deps) []Tool {
 					VersionID *int64 `json:"versionId"`
 					ModelID   *int64 `json:"modelId"`
 					ApiKeyID  *int64 `json:"apiKeyId"`
+					ClientIP  string `json:"clientIp"`
 					Status    string `json:"status"`
 					EntryType string `json:"entryType"`
 					Source    string `json:"source"`
@@ -179,7 +182,7 @@ func callLogTools(d Deps) []Tool {
 					return nil, err
 				}
 				f := port.CallLogFilter{
-					From: from, To: to, SceneCode: a.SceneCode, VersionID: a.VersionID, ModelID: a.ModelID, ApiKeyID: a.ApiKeyID,
+					From: from, To: to, SceneCode: a.SceneCode, VersionID: a.VersionID, ModelID: a.ModelID, ApiKeyID: a.ApiKeyID, ClientIP: strings.TrimSpace(a.ClientIP),
 					Status: a.Status, EntryType: a.EntryType, Source: a.Source, TraceID: a.TraceID, BizID: a.BizID,
 					Page: a.Page, PageSize: a.PageSize,
 				}

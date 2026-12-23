@@ -25,6 +25,7 @@ WHERE workspace_id = $1
   AND ($10::text IS NULL OR trace_id = $10::text)
   AND ($11::text IS NULL OR biz_id = $11::text)
   AND ($12::bigint IS NULL OR api_key_id = $12::bigint)
+  AND ($13::text IS NULL OR client_ip = $13::text)
 `
 
 type CountCallLogsParams struct {
@@ -40,6 +41,7 @@ type CountCallLogsParams struct {
 	TraceID     pgtype.Text
 	BizID       pgtype.Text
 	ApiKeyID    pgtype.Int8
+	ClientIp    pgtype.Text
 }
 
 func (q *Queries) CountCallLogs(ctx context.Context, arg CountCallLogsParams) (int64, error) {
@@ -56,6 +58,7 @@ func (q *Queries) CountCallLogs(ctx context.Context, arg CountCallLogsParams) (i
 		arg.TraceID,
 		arg.BizID,
 		arg.ApiKeyID,
+		arg.ClientIp,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -128,7 +131,7 @@ func (q *Queries) GetApiKeyBrief(ctx context.Context, arg GetApiKeyBriefParams) 
 }
 
 const getCallLog = `-- name: GetCallLog :one
-SELECT id, workspace_id, trace_id, api_key_id, entry_type, biz_id, scene_id, scene_code, scene_version_id, version_no, model_id, task_type, input, output, prompt_tokens, completion_tokens, status, error_msg, fallback_used, usage_estimated, stream, latency_ms, created_at, source, cached_tokens, cache_write_tokens, cost, price_input, price_output, price_cache_hit, price_cache_write FROM call_log WHERE workspace_id = $1 AND id = $2 ORDER BY created_at DESC LIMIT 1
+SELECT id, workspace_id, trace_id, api_key_id, entry_type, biz_id, scene_id, scene_code, scene_version_id, version_no, model_id, task_type, input, output, prompt_tokens, completion_tokens, status, error_msg, fallback_used, usage_estimated, stream, latency_ms, created_at, source, cached_tokens, cache_write_tokens, cost, price_input, price_output, price_cache_hit, price_cache_write, client_ip FROM call_log WHERE workspace_id = $1 AND id = $2 ORDER BY created_at DESC LIMIT 1
 `
 
 type GetCallLogParams struct {
@@ -171,6 +174,7 @@ func (q *Queries) GetCallLog(ctx context.Context, arg GetCallLogParams) (CallLog
 		&i.PriceOutput,
 		&i.PriceCacheHit,
 		&i.PriceCacheWrite,
+		&i.ClientIp,
 	)
 	return i, err
 }
@@ -338,7 +342,7 @@ func (q *Queries) ListCallLogInputs(ctx context.Context, arg ListCallLogInputsPa
 const searchCallLogs = `-- name: SearchCallLogs :many
 SELECT c.id, c.trace_id, c.created_at, c.entry_type, c.biz_id, c.scene_id, c.scene_code, c.scene_version_id, c.version_no,
        c.model_id, c.status, c.prompt_tokens, c.completion_tokens, c.latency_ms, c.fallback_used, c.usage_estimated, c.stream,
-       c.source, c.cost, c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
+       c.source, c.cost, c.client_ip, c.api_key_id, COALESCE(k.name, '')::text AS api_key_name, COALESCE(k.key, '')::text AS api_key
 FROM call_log c
 LEFT JOIN api_key k ON k.id = c.api_key_id AND k.workspace_id = c.workspace_id
 WHERE c.workspace_id = $1
@@ -352,8 +356,9 @@ WHERE c.workspace_id = $1
   AND ($10::text IS NULL OR c.trace_id = $10::text)
   AND ($11::text IS NULL OR c.biz_id = $11::text)
   AND ($12::bigint IS NULL OR c.api_key_id = $12::bigint)
+  AND ($13::text IS NULL OR c.client_ip = $13::text)
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $14 OFFSET $13
+LIMIT $15 OFFSET $14
 `
 
 type SearchCallLogsParams struct {
@@ -369,6 +374,7 @@ type SearchCallLogsParams struct {
 	TraceID     pgtype.Text
 	BizID       pgtype.Text
 	ApiKeyID    pgtype.Int8
+	ClientIp    pgtype.Text
 	Off         int32
 	Lim         int32
 }
@@ -393,6 +399,7 @@ type SearchCallLogsRow struct {
 	Stream           bool
 	Source           string
 	Cost             float64
+	ClientIp         string
 	ApiKeyID         int64
 	ApiKeyName       string
 	ApiKey           string
@@ -412,6 +419,7 @@ func (q *Queries) SearchCallLogs(ctx context.Context, arg SearchCallLogsParams) 
 		arg.TraceID,
 		arg.BizID,
 		arg.ApiKeyID,
+		arg.ClientIp,
 		arg.Off,
 		arg.Lim,
 	)
@@ -442,6 +450,7 @@ func (q *Queries) SearchCallLogs(ctx context.Context, arg SearchCallLogsParams) 
 			&i.Stream,
 			&i.Source,
 			&i.Cost,
+			&i.ClientIp,
 			&i.ApiKeyID,
 			&i.ApiKeyName,
 			&i.ApiKey,

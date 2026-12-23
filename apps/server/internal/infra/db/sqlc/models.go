@@ -89,6 +89,7 @@ type CallLog struct {
 	PriceOutput      float64
 	PriceCacheHit    float64
 	PriceCacheWrite  float64
+	ClientIp         string
 }
 
 type EmailVerificationCode struct {
@@ -338,6 +339,7 @@ type UsageDailyStat struct {
 	TotalTokens      int64
 	UpdatedAt        time.Time
 	Cost             float64
+	ClientIp         string
 }
 
 type Workspace struct {

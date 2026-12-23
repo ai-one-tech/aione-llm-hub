@@ -24,9 +24,9 @@ const PAGE_SIZE_OPTIONS = [50, 100, 200, 300, 500]
 
 type Filters = {
   sceneCode: string; versionId: string; modelId: string; status: string; source: string
-  apiKeyId: string; traceId: string; bizId: string; from: string; to: string
+  apiKeyId: string; clientIp: string; traceId: string; bizId: string; from: string; to: string
 }
-const EMPTY: Filters = { sceneCode: '', versionId: '', modelId: '', status: ALL, source: ALL, apiKeyId: '', traceId: '', bizId: '', from: '', to: '' }
+const EMPTY: Filters = { sceneCode: '', versionId: '', modelId: '', status: ALL, source: ALL, apiKeyId: '', clientIp: '', traceId: '', bizId: '', from: '', to: '' }
 
 // datetime-local（本地时区）→ RFC3339
 const iso = (s: string) => (s ? new Date(s).toISOString() : undefined)
@@ -49,6 +49,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
     status: applied.status === ALL ? undefined : applied.status,
     source: applied.source === ALL ? undefined : applied.source,
     apiKeyId: applied.apiKeyId ? Number(applied.apiKeyId) : undefined,
+    clientIp: applied.clientIp || undefined,
     traceId: applied.traceId || undefined,
     bizId: applied.bizId || undefined,
     from: iso(applied.from),
@@ -132,6 +133,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
               options={(apiKeys.data ?? []).map((k) => ({ value: String(k.id), label: k.name, hint: k.keyMasked }))}
             />
           </Field>
+          <Field label='来源 IP'><Input value={draft.clientIp} onChange={(e) => set({ clientIp: e.target.value })} placeholder='精确匹配' /></Field>
           <Field label='traceId'><Input value={draft.traceId} onChange={(e) => set({ traceId: e.target.value })} /></Field>
           <Field label='bizId'><Input value={draft.bizId} onChange={(e) => set({ bizId: e.target.value })} /></Field>
           <div className='flex items-end gap-2'>
@@ -147,6 +149,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
                 <TableHead>时间 / traceId</TableHead>
 <TableHead>场景 / bizId</TableHead>
 <TableHead>虚拟密钥</TableHead>
+<TableHead>来源 IP</TableHead>
 <TableHead>模型 / 入口</TableHead>
 <TableHead>状态</TableHead>
 <TableHead className='text-end'>token（入/出）</TableHead>
@@ -155,8 +158,8 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
 </TableRow>
             </TableHeader>
             <TableBody>
-              {isLoading && <TableRow><TableCell colSpan={8} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
-              {data?.items.length === 0 && <TableRow><TableCell colSpan={8} className='h-24 text-center text-muted-foreground'>没有符合条件的日志</TableCell></TableRow>}
+              {isLoading && <TableRow><TableCell colSpan={9} className='h-24 text-center text-muted-foreground'>加载中…</TableCell></TableRow>}
+              {data?.items.length === 0 && <TableRow><TableCell colSpan={9} className='h-24 text-center text-muted-foreground'>没有符合条件的日志</TableCell></TableRow>}
               {data?.items.map((l: CallLogItem) => (
                 <TableRow key={l.id} className='cursor-pointer' onClick={() => setDetailId(l.id)}>
                   <TableCell className='whitespace-nowrap'>
@@ -175,6 +178,7 @@ export function CallLogs({ initial: init = {} }: { initial?: Partial<Filters> })
                     <div className='text-sm'>{l.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div>
                     <div className='font-mono text-xs text-muted-foreground'>{l.apiKeyMasked || '-'}</div>
                   </TableCell>
+                  <TableCell className='whitespace-nowrap font-mono text-xs'>{l.clientIp || <span className='text-muted-foreground'>-</span>}</TableCell>
                   <TableCell className='whitespace-nowrap'>
                     <div>{modelName(l.modelId)}{l.fallbackUsed && <Badge variant='outline' className='ms-1'>降级</Badge>}</div>
                     <div className='text-xs text-muted-foreground'>{l.entryType === 'openai' ? 'OpenAI' : '自有'}{l.stream && ' · 流式'}{l.source === 'playground' && <Badge variant='secondary' className='ms-1'>测试</Badge>}</div>

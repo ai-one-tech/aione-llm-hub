@@ -113,13 +113,14 @@ func (q *Queries) SceneLabels(ctx context.Context, arg SceneLabelsParams) ([]Sce
 const usageRank = `-- name: UsageRank :many
 SELECT (CASE $1::text
           WHEN 'scene' THEN scene_id WHEN 'version' THEN version_id
-          WHEN 'model' THEN model_id ELSE api_key_id END)::bigint AS key_id,
+          WHEN 'model' THEN model_id WHEN 'clientIp' THEN 0 ELSE api_key_id END)::bigint AS key_id,
+       (CASE WHEN $1::text = 'clientIp' THEN client_ip ELSE '' END)::text AS key_text,
        sum(call_count)::bigint AS call_count, sum(fail_count)::bigint AS fail_count,
        sum(prompt_tokens)::bigint AS prompt_tokens, sum(completion_tokens)::bigint AS completion_tokens,
        sum(total_tokens)::bigint AS total_tokens, sum(cost)::float8 AS cost
 FROM usage_daily_stat
 WHERE workspace_id = $2 AND stat_date >= $3::date AND stat_date <= $4::date
-GROUP BY 1
+GROUP BY 1, 2
 ORDER BY (CASE WHEN $5::text = 'cost' THEN sum(cost) ELSE 0 END) DESC, total_tokens DESC, call_count DESC
 LIMIT $6
 `
@@ -135,6 +136,7 @@ type UsageRankParams struct {
 
 type UsageRankRow struct {
 	KeyID            int64
+	KeyText          string
 	CallCount        int64
 	FailCount        int64
 	PromptTokens     int64
@@ -161,6 +163,7 @@ func (q *Queries) UsageRank(ctx context.Context, arg UsageRankParams) ([]UsageRa
 		var i UsageRankRow
 		if err := rows.Scan(
 			&i.KeyID,
+			&i.KeyText,
 			&i.CallCount,
 			&i.FailCount,
 			&i.PromptTokens,

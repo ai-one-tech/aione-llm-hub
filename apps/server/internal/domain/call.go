@@ -34,6 +34,7 @@ type CallEvent struct {
 	Source           string // 调用来源：api / playground
 	WorkspaceID      int64
 	ApiKeyID         int64
+	ClientIP         string // 请求方来源 IP
 	SceneID          int64
 	SceneCode        string
 	SceneVersionID   int64

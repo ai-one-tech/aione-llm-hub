@@ -135,6 +135,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                   ['token（入 / 出）', <span className='tabular-nums'>{data.promptTokens} / {data.completionTokens}{data.usageEstimated && <span className='ms-1 text-xs text-muted-foreground' title='上游未返回 usage，为估算值'>≈ 估算</span>}</span>],
                   ['缓存（命中 / 创建）', <span className='tabular-nums'>{data.cachedTokens} / {data.cacheWriteTokens}</span>],
                   ['费用', <span className='tabular-nums' title={`单价快照（元/百万 token）：输入 ${data.price.input} · 输出 ${data.price.output} · 缓存命中 ${data.price.cacheHit} · 缓存创建 ${data.price.cacheWrite}`}>¥{fmtCost(data.cost)}<span className='mt-0.5 block text-xs font-normal text-muted-foreground'>¥/百万 token：入 {data.price.input} / 出 {data.price.output} · 缓存 {data.price.cacheHit} / {data.price.cacheWrite}</span></span>],
+                  ['来源 IP', <span className='font-mono text-xs'>{data.clientIp || '-'}</span>],
                   ['虚拟密钥', <><div>{data.apiKeyName || <span className='text-muted-foreground'>（已删除）</span>}</div><div className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked || '-'}</div></>],
                 ].map(([k, v], i) => (
                   <div key={i} className='bg-background px-3 py-2.5'>
@@ -158,6 +159,7 @@ export function LogDetailSheet({ id, modelName, onClose }: { id: number | null; 
                     <Meta k='API 路径'><span className='font-mono'>{data.apiPath || '-'}</span></Meta>
                     <Meta k='虚拟密钥'>{data.apiKeyName || '-'} <span className='font-mono text-xs text-muted-foreground'>{data.apiKeyMasked}</span></Meta>
                     <Meta k='bizId'>{data.bizId || '-'}</Meta>
+                    <Meta k='来源 IP'><span className='font-mono'>{data.clientIp || '-'}</span></Meta>
                   </div>
                   <PanelTabs defaultKey='body' tabs={[
                     { key: 'path', label: '请求地址', text: clientReq.path, empty: `${debugHint}请求地址` },

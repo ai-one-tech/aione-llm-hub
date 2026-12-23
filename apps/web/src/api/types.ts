@@ -172,6 +172,7 @@ export type CallLogQuery = {
   /** 调用来源：api / playground（调试台） */
   source?: string
   apiKeyId?: number
+  clientIp?: string
   traceId?: string
   bizId?: string
   page?: number

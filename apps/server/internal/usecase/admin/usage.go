@@ -83,9 +83,9 @@ func (u *UsageUsecase) Rank(ctx context.Context, dim string, from, to time.Time,
 		return nil, apperr.BadRequest("缺少工作空间")
 	}
 	switch dim {
-	case "scene", "version", "model", "apiKey":
+	case "scene", "version", "model", "apiKey", "clientIp":
 	default:
-		return nil, apperr.BadRequest("by 仅支持 scene / version / model / apiKey")
+		return nil, apperr.BadRequest("by 仅支持 scene / version / model / apiKey / clientIp")
 	}
 	switch sort {
 	case "", "token", "cost":
