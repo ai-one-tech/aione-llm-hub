@@ -52,3 +52,18 @@ func TestMetricThresholdApplyHot(t *testing.T) {
 		t.Fatalf("热更新后的阈值不符: %+v", th)
 	}
 }
+
+func TestApplyAuditRetentionDays(t *testing.T) {
+	r := New(&config.Config{AuditRetentionDays: 365})
+	if r.AuditRetentionDays() != 365 {
+		t.Fatal("初始值不符")
+	}
+	r.Apply("AUDIT_RETENTION_DAYS", "0")
+	if r.AuditRetentionDays() != 0 {
+		t.Fatal("0（永久保留）应可热更新")
+	}
+	r.Apply("AUDIT_RETENTION_DAYS", "30")
+	if r.AuditRetentionDays() != 30 {
+		t.Fatal("热更新后的值不符")
+	}
+}

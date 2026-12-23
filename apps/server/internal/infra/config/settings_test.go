@@ -225,3 +225,23 @@ func TestMetricSettingsValidationAndDefaults(t *testing.T) {
 		t.Fatal("Effective 应返回默认值")
 	}
 }
+
+func TestAuditRetentionDays_DefaultAndValidation(t *testing.T) {
+	c := loadWith(t, "", "")
+	if v := find(t, c.Settings, "AUDIT_RETENTION_DAYS"); v.Value != "365" || v.Mode != port.SettingHot {
+		t.Fatalf("默认应为 365 且即时生效: %+v", v)
+	}
+	if c.AuditRetentionDays != 365 {
+		t.Fatalf("Config.AuditRetentionDays=%d", c.AuditRetentionDays)
+	}
+	for _, ok := range []string{"0", "1", "365"} {
+		if err := c.Settings.Validate("AUDIT_RETENTION_DAYS", ok); err != nil {
+			t.Errorf("%s 应合法（0 表示永久保留）: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"-1", "abc", "1.5", ""} {
+		if err := c.Settings.Validate("AUDIT_RETENTION_DAYS", bad); err == nil {
+			t.Errorf("%q 应被拒绝", bad)
+		}
+	}
+}

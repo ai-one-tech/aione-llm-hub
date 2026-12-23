@@ -107,6 +107,10 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 	}
 	runWorker(partitionJob.Run)
 
+	// 审计日志：按保留期限每日清理（0 表示永久保留）
+	auditUC := admin.NewAuditUsecase(auditRepo)
+	runWorker(worker.NewAuditPurgeJob(auditUC.PurgeExpired, rt.AuditRetentionDays).Run)
+
 	callLogRepo := repository.NewCallLogRepository(pool)
 	callLogWorker := worker.NewCallLogWorker(callLogRepo, partitions, cfg.LogQueueSize)
 	runWorker(callLogWorker.Run)
@@ -186,7 +190,7 @@ func buildApp(ctx context.Context, cfg *config.Config, rt *runtimecfg.Runtime, p
 		CallLog:            callLogUC,
 		Usage:              usageUC,
 		Settings:           settingsUC,
-		Audit:              admin.NewAuditUsecase(auditRepo),
+		Audit:              auditUC,
 		SQLConsole:         admin.NewSQLConsoleUsecase(repository.NewSQLConsoleRepository(sqlPool, 30*time.Second)).WithAudit(auditRepo),
 		EvalDataset:        evalDatasetUC,
 		EvalTask:           evalTaskUC,

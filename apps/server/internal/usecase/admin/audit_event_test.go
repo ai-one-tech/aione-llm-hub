@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -221,5 +222,57 @@ func TestSyncRemoteModels_MutesPerModelAndRecordsOneSummary(t *testing.T) {
 	}
 	if len(rec.entries) != 1 || rec.entries[0].Action != audit.ActionProviderSyncModels || rec.entries[0].Detail["added"] != 3 {
 		t.Fatalf("应只有一条 sync 汇总: %+v", rec.entries)
+	}
+}
+
+type purgeRepo struct {
+	fakeRecorder
+	purgedBefore time.Time
+	n            int64
+	calls        int
+}
+
+func (p *purgeRepo) List(context.Context, domain.AuditFilter, int, int) ([]domain.AuditLog, int64, error) {
+	return nil, 0, nil
+}
+func (p *purgeRepo) Get(context.Context, int64) (*domain.AuditLog, error) {
+	return nil, domain.ErrNotFound
+}
+func (p *purgeRepo) Purge(_ context.Context, before time.Time) (int64, error) {
+	p.calls++
+	p.purgedBefore = before
+	return p.n, nil
+}
+
+func TestPurgeExpired_ZeroDaysKeepsForever(t *testing.T) {
+	repo := &purgeRepo{n: 5}
+	n, err := NewAuditUsecase(repo).PurgeExpired(context.Background(), time.Now(), 0)
+	if err != nil || n != 0 || repo.calls != 0 {
+		t.Fatalf("days=0 不应执行清理: n=%d err=%v calls=%d", n, err, repo.calls)
+	}
+}
+
+func TestPurgeExpired_RecordsPurgeEntry(t *testing.T) {
+	repo := &purgeRepo{n: 7}
+	now := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	n, err := NewAuditUsecase(repo).PurgeExpired(context.Background(), now, 365)
+	if err != nil || n != 7 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if !repo.purgedBefore.Equal(now.AddDate(0, 0, -365)) {
+		t.Fatalf("截止时间错误: %v", repo.purgedBefore)
+	}
+	if len(repo.entries) != 1 || repo.entries[0].Action != audit.ActionAuditPurge || repo.entries[0].Detail["deleted"] != int64(7) {
+		t.Fatalf("应记录一条 audit.purge: %+v", repo.entries)
+	}
+}
+
+func TestPurgeExpired_NothingDeletedNoEntry(t *testing.T) {
+	repo := &purgeRepo{n: 0}
+	if _, err := NewAuditUsecase(repo).PurgeExpired(context.Background(), time.Now(), 30); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.entries) != 0 {
+		t.Fatalf("没有删除任何行时不应记录: %+v", repo.entries)
 	}
 }

@@ -56,6 +56,8 @@ var specs = []spec{
 		Default: constDefault("false"), Validate: validBool},
 	{SettingDef: port.SettingDef{Key: "LOG_RETENTION_DAYS", Group: groupLog, Label: "调用日志保留天数（下一轮分区维护起生效）", Kind: "int", Mode: port.SettingHot},
 		Default: constDefault("30"), Validate: validPositiveInt},
+	{SettingDef: port.SettingDef{Key: "AUDIT_RETENTION_DAYS", Group: groupLog, Label: "审计日志保留天数（0 表示永久保留）", Kind: "int", Mode: port.SettingHot},
+		Default: constDefault("365"), Validate: validNonNegativeInt},
 	{SettingDef: port.SettingDef{Key: "LOG_QUEUE_SIZE", Group: groupLog, Label: "调用日志队列长度", Kind: "int", Mode: port.SettingRestart},
 		Default: constDefault("10000"), Validate: validPositiveInt},
 	{SettingDef: port.SettingDef{Key: "SESSION_SECRET", Group: groupSecurity, Label: "会话签名密钥（重启后所有现有会话失效）", Kind: "secret", Mode: port.SettingRestart, Sensitive: true},
@@ -110,6 +112,17 @@ func findSpec(key string) (spec, bool) {
 		}
 	}
 	return spec{}, false
+}
+
+func validNonNegativeInt(v string) error {
+	n, err := strconv.ParseInt(v, 10, 32)
+	if err != nil {
+		return errors.New("必须为整数")
+	}
+	if n < 0 {
+		return errors.New("不能为负数")
+	}
+	return nil
 }
 
 func validPositiveInt(v string) error {

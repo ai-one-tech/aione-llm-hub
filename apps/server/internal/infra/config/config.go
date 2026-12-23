@@ -35,10 +35,12 @@ type Config struct {
 	DatabaseURL      string
 	DBMaxConns       int32
 	LogRetentionDays int
-	SessionSecret    string
-	LogLevel         string
-	SwaggerEnabled   bool
-	GlobalDebug      bool // 全局记录 debug 日志：开启后所有调用记录原始请求/响应，不改变响应内容
+	// AuditRetentionDays 审计日志保留天数，0 表示永久保留
+	AuditRetentionDays int
+	SessionSecret      string
+	LogLevel           string
+	SwaggerEnabled     bool
+	GlobalDebug        bool // 全局记录 debug 日志：开启后所有调用记录原始请求/响应，不改变响应内容
 
 	SessionTTLHours     int
 	LogQueueSize        int
@@ -107,17 +109,18 @@ func Load() (*Config, error) {
 	get := store.Lookup
 
 	c := &Config{
-		Env:              env,
-		HTTPAddr:         getString(get, "HTTP_ADDR", ":40001"),
-		DatabaseURL:      get("DATABASE_URL"),
-		LogRetentionDays: 30,
-		SessionSecret:    get("SESSION_SECRET"),
-		LogLevel:         getString(get, "LOG_LEVEL", "info"),
-		EmailEndpoint:    get("EMAIL_ENDPOINT"),
-		EmailAPIKey:      get("EMAIL_API_KEY"),
-		EmailFromAddress: get("EMAIL_FROM_ADDRESS"),
-		EmailFromName:    getString(get, "EMAIL_FROM_NAME", "AiOne LLM Hub"),
-		Settings:         store,
+		Env:                env,
+		HTTPAddr:           getString(get, "HTTP_ADDR", ":40001"),
+		DatabaseURL:        get("DATABASE_URL"),
+		LogRetentionDays:   30,
+		AuditRetentionDays: 365,
+		SessionSecret:      get("SESSION_SECRET"),
+		LogLevel:           getString(get, "LOG_LEVEL", "info"),
+		EmailEndpoint:      get("EMAIL_ENDPOINT"),
+		EmailAPIKey:        get("EMAIL_API_KEY"),
+		EmailFromAddress:   get("EMAIL_FROM_ADDRESS"),
+		EmailFromName:      getString(get, "EMAIL_FROM_NAME", "AiOne LLM Hub"),
+		Settings:           store,
 	}
 
 	var errs []error
@@ -128,6 +131,11 @@ func Load() (*Config, error) {
 		errs = append(errs, err)
 	} else {
 		c.LogRetentionDays = int(days)
+	}
+	if days, err := getInt32(get, "AUDIT_RETENTION_DAYS", 365); err != nil {
+		errs = append(errs, err)
+	} else {
+		c.AuditRetentionDays = int(days)
 	}
 	if v, err := getInt32(get, "SESSION_TTL_HOURS", 12); err != nil {
 		errs = append(errs, err)
@@ -201,6 +209,9 @@ func Load() (*Config, error) {
 	// 安装模式（无数据库连接串）不要求会话密钥，由安装向导在初始化时生成并持久化
 	if !c.SetupMode && c.SessionSecret == "" {
 		errs = append(errs, errors.New("SESSION_SECRET 必填"))
+	}
+	if c.AuditRetentionDays < 0 {
+		errs = append(errs, errors.New("AUDIT_RETENTION_DAYS 不能为负数（0 表示永久保留）"))
 	}
 	if c.LogRetentionDays <= 0 {
 		errs = append(errs, errors.New("LOG_RETENTION_DAYS 必须大于 0"))
