@@ -50,7 +50,7 @@ func (h *mcpHandler) post(c *gin.Context) {
 		fail(c, apperr.BadRequest("读取请求体失败"))
 		return
 	}
-	ctx := reqctx.WithWorkspace(reqctx.WithOperator(c.Request.Context(), p.User.Username), p.Token.WorkspaceID)
+	ctx := withAuditCtx(reqctx.WithWorkspace(reqctx.WithOperator(c.Request.Context(), p.User.Username), p.Token.WorkspaceID), c, "mcp", p.User.ID)
 	resp := h.srv.Handle(ctx, p, body)
 	if resp == nil {
 		c.Status(http.StatusAccepted)

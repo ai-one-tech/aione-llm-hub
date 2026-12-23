@@ -170,7 +170,7 @@ func (h *authHandler) requireSession() gin.HandlerFunc {
 		c.Set(usernameKey, name)
 		c.Set(userIDKey, user.ID)
 		c.Set(isSuperKey, user.IsSuper)
-		c.Request = c.Request.WithContext(reqctx.WithOperator(c.Request.Context(), name))
+		c.Request = c.Request.WithContext(withAuditCtx(reqctx.WithOperator(c.Request.Context(), name), c, "http", user.ID))
 		c.Next()
 	}
 }

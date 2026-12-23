@@ -153,7 +153,8 @@ func newMcpHTTP(t *testing.T) *mcpEnvT {
 	probe := mcp.Tool{Name: "whoami", Description: "返回上下文", InputSchema: map[string]any{"type": "object"},
 		Handler: func(ctx context.Context, p *admin.McpPrincipal, _ json.RawMessage) (any, error) {
 			id, _ := reqctx.WorkspaceID(ctx)
-			return map[string]any{"workspaceId": id, "operator": reqctx.Operator(ctx), "userId": p.User.ID}, nil
+			return map[string]any{"workspaceId": id, "operator": reqctx.Operator(ctx), "userId": p.User.ID,
+				"source": reqctx.Source(ctx), "operatorId": reqctx.OperatorID(ctx)}, nil
 		}}
 	h := NewRouter(Deps{
 		Env: "local-dev", Auth: admin.NewAuthUsecase(users), Workspace: admin.NewWorkspaceUsecase(ws),
